@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Risultati Report MSC API</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+
+    <style>
+        body {
+            background-color: #f8f9fa;
+        }
+        .card {
+            transition: transform 0.3s;
+        }
+        .card:hover {
+            transform: scale(1.03);
+        }
+        .card-title i {
+            color: #007bff;
+        }
+        .success-text {
+            color: #28a745;
+        }
+        .error-text {
+            color: #dc3545;
+        }
+    </style>
+</head>
+<body>
+    <div class="container mt-5">
+        <h1 class="text-center mb-4">Risultati Report MSC API <i class="fas fa-chart-line"></i></h1>
+
+        {% if data %}
+            <div class="row">
+                {% for result in data %}
+                <div class="col-md-6 mb-4">
+                    <div class="card shadow-sm">
+                        <div class="card-body">
+                            <h5 class="card-title"><i class="fas fa-plug"></i> Nome API: {{ result.ApiName }}</h5>
+                            <p><strong><i class="fas fa-id-badge"></i> Client ID:</strong> {{ result.ClientId }}</p>
+                            <p><strong><i class="fas fa-user"></i> Nome Caller:</strong> {{ result.Caller }}</p>
+                            <p><strong><i class="fas fa-phone"></i> Totale Chiamate:</strong> {{ result.TotalCount }}</p>
+
+                            <!-- Successi -->
+                            <p class="success-text"><strong><i class="fas fa-check-circle"></i> Chiamate Riuscite:</strong> {{ result.SuccessCount }}</p>
+                            <p class="success-text"><strong>Percentuale di Successo:</strong> {{ result.PercentageOfSuccess }}%</p>
+
+                            <!-- Fallimenti -->
+                            <p class="error-text"><strong><i class="fas fa-times-circle"></i> Chiamate Fallite:</strong> {{ result.FailedRequestsCount }}</p>
+                            <p class="error-text"><strong>Percentuale di Errori:</strong> {{ result.PercentageOfError }}%</p>
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="alert alert-warning text-center">
+                <i class="fas fa-exclamation-circle"></i> Nessun risultato trovato per la data fornita.
+            </div>
+        {% endif %}
+
+        <div class="text-center mt-4">
+            <a href="/" class="btn btn-secondary">
+                <i class="fas fa-arrow-left"></i> Torna indietro
+            </a>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

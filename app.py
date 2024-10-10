@@ -1,0 +1,156 @@
+import sys
+import os
+import logging
+from pathlib import Path
+from flask import Flask, render_template, request, jsonify
+import requests
+import datetime
+
+
+# Flask app
+app = Flask(__name__)
+
+# Configurazione per l'API DCSA e MSC Routing Sailings
+DCSA_API_URL = "https://ovhweportalapim.azure-api.net/dpo/trackandtrace/v2.2/events"
+MSC_API_URL = "https://ovhweportalapim.azure-api.net/dpo/ovconnectsch/routes/v1/sailingRoutes"
+
+# Home page
+@app.route('/')
+def index():
+    return render_template('index.html')
+
+# Funzione di tracking per DCSA Track and Trace
+@app.route('/track', methods=['POST'])
+def track():
+    carrier_booking_ref = request.form.get('carrierBookingReference').strip() or None
+    transport_doc_ref = request.form.get('transportDocumentReference').strip() or None
+    equipment_ref = request.form.get('equipmentReference').strip() or None
+
+    # Parametri di query: deve essere presente uno e uno solo
+    params = {}
+    provided_params = [ref for ref in [carrier_booking_ref, transport_doc_ref, equipment_ref] if ref]
+
+    if len(provided_params) != 1:
+        return render_template('error.html', error="Devi fornire solo uno dei riferimenti richiesti.")
+
+    if carrier_booking_ref:
+        params['carrierBookingReference'] = carrier_booking_ref
+    elif transport_doc_ref:
+        params['transportDocumentReference'] = transport_doc_ref
+    elif equipment_ref:
+        params['equipmentReference'] = equipment_ref
+
+    try:
+        response = requests.get(DCSA_API_URL, params=params)
+        if response.status_code == 200:
+            data = response.json()
+            return render_template('results.html', data=data)
+        else:
+            return render_template('error.html', error="Errore nella risposta dell'API DCSA", details=response.text)
+    except Exception as e:
+        return render_template('error.html', error="Errore di connessione all'API", details=str(e))
+
+# Funzione per cercare le rotte di navigazione MSC Routing Sailings
+@app.route('/routes', methods=['POST'])
+def routes():
+    from_port = request.form.get('fromPortUNCode').strip()
+    to_port = request.form.get('toPortUNCode').strip()
+    from_date = request.form.get('fromDate').strip()
+    to_date = request.form.get('toDate').strip()
+    include_live_port_calls = request.form.get('isIncludeLivePortCall', 'false')
+
+    # Verifica che tutti i parametri obbligatori siano presenti
+    if not (from_port and to_port and from_date and to_date):
+        return render_template('error.html', error="Tutti i campi sono obbligatori per la ricerca delle rotte.")
+
+    # Parametri per la query
+    params = {
+        'fromPortUNCode': from_port,
+        'toPortUNCode': to_port,
+        'fromDate': from_date,
+        'toDate': to_date,
+        'isIncludeLivePortCall': include_live_port_calls,
+        'datesRelated': 'POL'  # Puoi cambiare a 'POD' se necessario
+    }
+
+    try:
+        response = requests.get(MSC_API_URL, params=params)
+        if response.status_code == 200:
+            data = response.json()
+            return render_template('routes.html', data=data)
+        else:
+            return render_template('error.html', error="Errore nella risposta dell'API MSC Routing Sailings", details=response.text)
+    except Exception as e:
+        return render_template('error.html', error="Errore di connessione all'API", details=str(e))
+
+# Funzione per cercare le offerte MSC Rate Integration
+@app.route('/mscOffer', methods=['POST'])
+def msc_offer():
+    offer_reference = request.form.get('offerReference').strip()
+    rate_holder_code = request.form.get('rateHolderCode').strip()
+    reason = request.form.get('reason').strip()
+
+    # Verifica che tutti i parametri obbligatori siano presenti
+    if not (offer_reference and rate_holder_code and reason):
+        return render_template('error.html', error="Tutti i campi sono obbligatori per cercare le offerte MSC.")
+
+    # Parametri per la query
+    params = {
+        'offerReference': offer_reference,
+        'rateHolderCode': rate_holder_code,
+        'reason': reason
+    }
+
+    try:
+        response = requests.get("https://ovhweportalapim.azure-api.net/dpo/quooffer/v1/mscOffer", params=params)
+        if response.status_code == 200:
+            data = response.json()
+            return render_template('msc_offer_results.html', data=data)
+        else:
+            return render_template('error.html', error="Errore nella risposta dell'API MSC Rate Integration", details=response.text)
+    except Exception as e:
+        return render_template('error.html', error="Errore di connessione all'API", details=str(e))
+# Funzione per ottenere il report delle API MSC
+@app.route('/mscReport', methods=['POST'])
+def msc_report():
+    report_date = request.form.get('reportDate').strip()
+
+    # Verifica che il campo reportDate sia fornito
+    if not report_date:
+        return render_template('error.html', error="Il campo data è obbligatorio per ottenere il report MSC.")
+
+    # URL dell'API di reporting MSC
+    REPORT_API_URL = f"https://ovhweportalapim.azure-api.net/dpo/ovconnectstatistics/v1/report/{report_date}"
+
+    try:
+        response = requests.get(REPORT_API_URL)
+        if response.status_code == 200:
+            data = response.json().get('data', [])
+            return render_template('msc_report_results.html', data=data)
+        else:
+            return render_template('error.html', error="Errore nella risposta dell'API MSC Reporting", details=response.text)
+    except Exception as e:
+        return render_template('error.html', error="Errore di connessione all'API", details=str(e))
+
+# Route per visualizzare i codici di attività degli equipaggiamenti
+@app.route('/equipment-activity-codes')
+def equipment_activity_codes():
+    api_url = "https://ovhweportalapim.azure-api.net/dpo/referential/v1/equipment-activity-codes"
+
+    try:
+        # Effettua la richiesta GET all'API
+        response = requests.get(api_url)
+
+        # Verifica che la richiesta sia stata completata con successo
+        if response.status_code == 200:
+            data = response.json()  # Ottieni il JSON della risposta
+            return render_template('equipment_codes.html', data=data)
+        else:
+            return f"Errore nell'ottenere i dati dall'API. Status code: {response.status_code}", response.status_code
+    except Exception as e:
+        return f"Errore durante la connessione all'API: {str(e)}"
+
+
+# Esegui l'app Flask con uWSGI
+if __name__ == "__main__":
+    app.run(debug=False)
