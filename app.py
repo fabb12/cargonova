@@ -1,10 +1,5 @@
-import sys
-import os
-import logging
-from pathlib import Path
 from flask import Flask, render_template, request, jsonify
 import requests
-import datetime
 
 
 # Flask app
