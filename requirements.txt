@@ -1,7 +1,5 @@
-﻿Flask==3.0.3
+Flask==3.0.3
 gunicorn==23.0.0
-httpx==0.23.0 
+requests==2.32.3
 gevent>=1.4
-Flask[async]==2.1.1
-
 
