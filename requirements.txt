@@ -2,4 +2,6 @@
 gunicorn==23.0.0
 httpx==0.23.0 
 gevent>=1.4
+Flask[async]==2.1.1
+
 
