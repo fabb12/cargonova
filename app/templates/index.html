@@ -43,12 +43,11 @@
             transform: scale(1.02);
             box-shadow: 0 10px 20px rgba(0, 0, 0, 0.15);
         }
-        h2 {
+        h2, h3 {
             color: #003366;
             border-bottom: 2px solid #e2e6ea;
             padding-bottom: 10px;
             margin-bottom: 20px;
-            font-size: 1.8rem;
         }
         label {
             font-weight: bold;
@@ -123,34 +122,93 @@
     <div class="container mt-5">
         <h1 class="header-title">CARGONOVA - Richiesta di Spedizione</h1>
 
-        <!-- Sezione per la richiesta di spedizione -->
-        <div id="shipping-request" class="section">
-            <h2><i class="fas fa-shipping-fast"></i> Richiesta di Spedizione</h2>
-            <p>Compila i seguenti campi per inviare la tua richiesta di spedizione:</p>
-            <form method="POST" action="/shipping_request">
-                <div class="mb-3">
-                    <label for="colli" class="form-label">Numero di Colli</label>
-                    <input type="number" class="form-control" id="colli" name="colli" placeholder="Es. 10" required>
-                </div>
-                <div class="mb-3">
-                    <label for="peso" class="form-label">Peso Totale (in kg)</label>
-                    <input type="number" class="form-control" id="peso" name="peso" step="0.01" placeholder="Es. 250.5" required>
-                </div>
-                <div class="mb-3">
-                    <label for="volume" class="form-label">Volume Totale (in m³)</label>
-                    <input type="number" class="form-control" id="volume" name="volume" step="0.01" placeholder="Es. 35.8" required>
-                </div>
-                <div class="mb-3">
-                    <label for="modalita_spedizione" class="form-label">Modalità di Spedizione</label>
-                    <select class="form-control" id="modalita_spedizione" name="modalita_spedizione" required>
-                        <option value="mare">Via Mare</option>
-                        <option value="aerea">Via Aerea</option>
-                        <option value="entrambe">Entrambe</option>
-                    </select>
-                </div>
-                <button type="submit" class="btn btn-primary">Invia Richiesta</button>
-            </form>
-        </div>
+       <!-- Sezione per la richiesta di spedizione -->
+    <div id="shipping-request" class="section">
+        <h2><i class="fas fa-shipping-fast"></i> Richiesta di Spedizione</h2>
+        <p>Compila i seguenti campi per inviare la tua richiesta di spedizione (puoi modificare i valori predefiniti se necessario):</p>
+        <form method="POST" action="/shipping_request">
+            <!-- Mittente -->
+            <h3>Dettagli Mittente</h3>
+            <div class="mb-3">
+                <label for="shipper_name" class="form-label">Nome Mittente</label>
+                <input type="text" class="form-control" id="shipper_name" name="shipper_name" value="John Doe" required>
+            </div>
+            <div class="mb-3">
+                <label for="shipper_company" class="form-label">Azienda Mittente</label>
+                <input type="text" class="form-control" id="shipper_company" name="shipper_company" value="John Do">
+            </div>
+            <div class="mb-3">
+                <label for="shipper_phone" class="form-label">Telefono Mittente</label>
+                <input type="text" class="form-control" id="shipper_phone" name="shipper_phone" value="+61 4 1234 5678" required>
+            </div>
+            <div class="mb-3">
+                <label for="shipper_email" class="form-label">Email Mittente</label>
+                <input type="email" class="form-control" id="shipper_email" name="shipper_email" value="john.doe@gmail.com" required>
+            </div>
+            <div class="mb-3">
+                <label for="shipper_postal" class="form-label">Codice Postale Mittente</label>
+                <input type="text" class="form-control" id="shipper_postal" name="shipper_postal" value="65125" required>
+            </div>
+            <div class="mb-3">
+                <label for="shipper_address" class="form-label">Indirizzo Mittente</label>
+                <input type="text" class="form-control" id="shipper_address" name="shipper_address" value="Derebasovskaya 1" required>
+            </div>
+
+            <!-- Destinatario -->
+            <h3>Dettagli Destinatario</h3>
+            <div class="mb-3">
+                <label for="receiver_name" class="form-label">Nome Destinatario</label>
+                <input type="text" class="form-control" id="receiver_name" name="receiver_name" value="Jane Doe" required>
+            </div>
+            <div class="mb-3">
+                <label for="receiver_company" class="form-label">Azienda Destinatario</label>
+                <input type="text" class="form-control" id="receiver_company" name="receiver_company" value="Jane Doe">
+            </div>
+            <div class="mb-3">
+                <label for="receiver_phone" class="form-label">Telefono Destinatario</label>
+                <input type="text" class="form-control" id="receiver_phone" name="receiver_phone" value="+44 0161 98765432" required>
+            </div>
+            <div class="mb-3">
+                <label for="receiver_email" class="form-label">Email Destinatario</label>
+                <input type="email" class="form-control" id="receiver_email" name="receiver_email" value="jane.doe@gmail.com" required>
+            </div>
+            <div class="mb-3">
+                <label for="receiver_postal" class="form-label">Codice Postale Destinatario</label>
+                <input type="text" class="form-control" id="receiver_postal" name="receiver_postal" value="10005" required>
+            </div>
+            <div class="mb-3">
+                <label for="receiver_address" class="form-label">Indirizzo Destinatario</label>
+                <input type="text" class="form-control" id="receiver_address" name="receiver_address" value="North Hill Street" required>
+            </div>
+
+            <!-- Pacco -->
+            <h3>Dettagli Pacco</h3>
+            <div class="mb-3">
+                <label for="peso" class="form-label">Peso Totale (in kg)</label>
+                <input type="number" class="form-control" id="peso" name="peso" value="15" required>
+            </div>
+            <div class="mb-3">
+                <label for="length" class="form-label">Lunghezza Pacco (cm)</label>
+                <input type="number" class="form-control" id="length" name="length" value="20" required>
+            </div>
+            <div class="mb-3">
+                <label for="width" class="form-label">Larghezza Pacco (cm)</label>
+                <input type="number" class="form-control" id="width" name="width" value="20" required>
+            </div>
+            <div class="mb-3">
+                <label for="height" class="form-label">Altezza Pacco (cm)</label>
+                <input type="number" class="form-control" id="height" name="height" value="20" required>
+            </div>
+            <div class="mb-3">
+                <label for="planned_shipping_date" class="form-label">Data di Spedizione</label>
+                <input type="date" class="form-control" id="planned_shipping_date" name="planned_shipping_date" value="2024-03-18" required>
+            </div>
+
+            <button type="submit" class="btn btn-primary">Invia Richiesta</button>
+        </form>
+    </div>
+
+
 
         <!-- Sezione per i servizi MSC -->
         <div id="msc-services" class="section">

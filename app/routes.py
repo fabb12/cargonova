@@ -143,34 +143,94 @@ def equipment_activity_codes():
     except Exception as e:
         return f"Errore durante la connessione all'API: {str(e)}"
 
-
-# Route per la gestione della richiesta di spedizione
 @app.route('/shipping_request', methods=['POST'])
 def shipping_request():
-    # Raccogliere i dati dal form
-    colli = request.form.get('colli')
+    # Raccogliere i dati dal form (valori già preimpostati)
     peso = request.form.get('peso')
-    volume = request.form.get('volume')
-    modalita_spedizione = request.form.get('modalita_spedizione')
+    length = request.form.get('length')
+    width = request.form.get('width')
+    height = request.form.get('height')
+    shipper_postal = request.form.get('shipper_postal')
+    shipper_address = request.form.get('shipper_address')
+    receiver_postal = request.form.get('receiver_postal')
+    receiver_address = request.form.get('receiver_address')
 
-    # Controllo sui dati ricevuti
-    if not colli or not peso or not volume or not modalita_spedizione:
-        return render_template('error.html', error="Tutti i campi sono obbligatori per la richiesta di spedizione.")
-
-    # Simulazione del processo di invio dei dati al sistema (qui puoi aggiungere logica di salvataggio o inoltro)
-    try:
-        # Simula il salvataggio o la richiesta API verso un sistema di gestione spedizioni
-        spedizione = {
-            "colli": colli,
-            "peso": peso,
-            "volume": volume,
-            "modalita_spedizione": modalita_spedizione
+    # Dati per la richiesta API di SeaRates
+    url = "https://delivery-api.searates.com/graphql"
+    query = """
+    {
+      calculateRates(
+        carrier: DHLEXPRESS
+        shipmentDetails: {
+          shipperDetails: {
+            postalAddress: {
+              postalCode: "%s"
+              cityName: "Odesa"
+              countryCode: "UA"
+              street: "%s"
+              state: ""
+            }
+            contactInformation: {
+              fullName: "John Doe"
+              companyName: "John Do"
+              phone: "+61 4 1234 5678"
+              email: "john.doe@gmail.com"
+            }
+          }
+          receiverDetails: {
+            postalAddress: {
+              postalCode: "%s"
+              cityName: "New York"
+              countryCode: "US"
+              street: "%s"
+              state: "NY"
+            }
+            contactInformation: {
+              fullName: "Jane Doe"
+              companyName: "Jane Doe"
+              phone: "+44 0161 98765432"
+              email: "jane.doe@gmail.com"
+            }
+          }
+          packages: [
+            {
+              weight: { 
+                value: %s
+                unit: KG 
+              }
+              dimensions: { 
+                length: %s
+                width: %s
+                height: %s
+                unit: CM
+              }
+            }
+          ]
+          plannedShippingDate: "2024-03-18"
         }
-        # Puoi inviare i dati tramite API a un altro sistema o salvare nel database (esempio: request.post(api_url, data=spedizione))
+      ) {
+        price
+        priceCurrency
+        serviceName
+        serviceCode
+      }
+    }
+    """ % (shipper_postal, shipper_address, receiver_postal, receiver_address, peso, length, width, height)
 
-        # Se tutto va bene, restituisci una pagina di conferma
-        return render_template('shipping_success.html', spedizione=spedizione)
+    # Header con autorizzazione Bearer
+    headers = {
+        'Authorization': 'Bearer eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJwcm9maWxlIjpudWxsLCJwbGF0Zm9ybSI6MSwibmFtZSI6IiIsImlzcyI6InNlYXJhdGVzLmNvbSIsImlhdCI6MTcyODk5MjU0MiwiZXhwIjoxNzI5MDI4NTQyLCJ0b2tlbiI6bnVsbH0.0BOSZxJv84FxepQaOxAvOEFCQGuAxpPUnnUAndjHvKU',
+        'Content-Type': 'application/json'
+    }
 
+    # Effettua la richiesta all'API SeaRates
+    try:
+        response = requests.post(url, json={"query": query}, headers=headers)
+        if response.status_code == 200:
+            data = response.json().get('data', {}).get('calculateRates', [])
+            # Restituisce la pagina con i risultati delle tariffe
+            return render_template('shipping_quotes.html', quotes=data)
+        else:
+            return render_template('error.html', error="Errore nella risposta dell'API SeaRates", details=response.text)
     except Exception as e:
-        return render_template('error.html', error="Errore durante l'invio della richiesta di spedizione.",
-                               details=str(e))
+        return render_template('error.html', error="Errore di connessione all'API", details=str(e))
