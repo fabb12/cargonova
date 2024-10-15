@@ -1,13 +1,10 @@
-from flask import Flask, render_template, request, jsonify
+from flask import render_template, request, jsonify
 import requests
+from app import app
 
-
-# Flask app
-app = Flask(__name__)
-
-# Configurazione per l'API DCSA e MSC Routing Sailings
-DCSA_API_URL = "https://ovhweportalapim.azure-api.net/dpo/trackandtrace/v2.2/events"
-MSC_API_URL = "https://ovhweportalapim.azure-api.net/dpo/ovconnectsch/routes/v1/sailingRoutes"
+# DCSA e MSC API URLs (opzionalmente puoi spostarli nel file config.py)
+DCSA_API_URL = app.config.get("DCSA_API_URL")
+MSC_API_URL = app.config.get("MSC_API_URL")
 
 # Home page
 @app.route('/')
@@ -105,6 +102,7 @@ def msc_offer():
             return render_template('error.html', error="Errore nella risposta dell'API MSC Rate Integration", details=response.text)
     except Exception as e:
         return render_template('error.html', error="Errore di connessione all'API", details=str(e))
+
 # Funzione per ottenere il report delle API MSC
 @app.route('/mscReport', methods=['POST'])
 def msc_report():
@@ -146,7 +144,33 @@ def equipment_activity_codes():
         return f"Errore durante la connessione all'API: {str(e)}"
 
 
-import os
-if __name__ == "__main__":
-    port = int(os.environ.get("PORT", 5000))
-    app.run(host='0.0.0.0', port=port, debug=False)
+# Route per la gestione della richiesta di spedizione
+@app.route('/shipping_request', methods=['POST'])
+def shipping_request():
+    # Raccogliere i dati dal form
+    colli = request.form.get('colli')
+    peso = request.form.get('peso')
+    volume = request.form.get('volume')
+    modalita_spedizione = request.form.get('modalita_spedizione')
+
+    # Controllo sui dati ricevuti
+    if not colli or not peso or not volume or not modalita_spedizione:
+        return render_template('error.html', error="Tutti i campi sono obbligatori per la richiesta di spedizione.")
+
+    # Simulazione del processo di invio dei dati al sistema (qui puoi aggiungere logica di salvataggio o inoltro)
+    try:
+        # Simula il salvataggio o la richiesta API verso un sistema di gestione spedizioni
+        spedizione = {
+            "colli": colli,
+            "peso": peso,
+            "volume": volume,
+            "modalita_spedizione": modalita_spedizione
+        }
+        # Puoi inviare i dati tramite API a un altro sistema o salvare nel database (esempio: request.post(api_url, data=spedizione))
+
+        # Se tutto va bene, restituisci una pagina di conferma
+        return render_template('shipping_success.html', spedizione=spedizione)
+
+    except Exception as e:
+        return render_template('error.html', error="Errore durante l'invio della richiesta di spedizione.",
+                               details=str(e))

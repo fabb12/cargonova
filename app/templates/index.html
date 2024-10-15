@@ -127,7 +127,36 @@
     </nav>
 
     <div class="container mt-5">
-        <h1 class="header-title">Track and Trace - Spedizioni Marittime</h1>
+        <h1 class="header-title">CARGONOVA - Richieste e Spedizioni Marittime</h1>
+
+        <!-- Sezione per la richiesta di spedizione -->
+        <div id="shipping-request" class="section">
+            <h2><i class="fas fa-shipping-fast"></i> Richiesta di Spedizione</h2>
+            <p>Compila i seguenti campi per inviare la tua richiesta di spedizione:</p>
+            <form method="POST" action="/shipping_request">
+                <div class="mb-3">
+                    <label for="colli" class="form-label">Numero di Colli</label>
+                    <input type="number" class="form-control" id="colli" name="colli" placeholder="Es. 10" required>
+                </div>
+                <div class="mb-3">
+                    <label for="peso" class="form-label">Peso Totale (in kg)</label>
+                    <input type="number" class="form-control" id="peso" name="peso" step="0.01" placeholder="Es. 250.5" required>
+                </div>
+                <div class="mb-3">
+                    <label for="volume" class="form-label">Volume Totale (in m³)</label>
+                    <input type="number" class="form-control" id="volume" name="volume" step="0.01" placeholder="Es. 35.8" required>
+                </div>
+                <div class="mb-3">
+                    <label for="modalita_spedizione" class="form-label">Modalità di Spedizione</label>
+                    <select class="form-control" id="modalita_spedizione" name="modalita_spedizione" required>
+                        <option value="mare">Via Mare</option>
+                        <option value="aerea">Via Aerea</option>
+                        <option value="entrambe">Entrambe</option>
+                    </select>
+                </div>
+                <button type="submit" class="btn btn-primary">Invia Richiesta</button>
+            </form>
+        </div>
 
         <!-- Track and Trace Form (DCSA) -->
         <div id="track-and-trace" class="section">

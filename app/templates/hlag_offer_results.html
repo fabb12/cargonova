@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Risultati Offerte Hapag-Lloyd</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body>
+    <div class="container mt-5">
+        <h1>Risultati Offerte Hapag-Lloyd</h1>
+
+        {% if data %}
+            <div class="card">
+                <div class="card-header">
+                    <strong>Riferimento Commerciale:</strong> {{ data.request.commercial_reference }}
+                </div>
+                <div class="card-body">
+                    <p><strong>RA Number:</strong> {{ data.raNumber }}</p>
+                    <p><strong>Validità:</strong> {{ data.validity.validFrom }} - {{ data.validity.validTo }}</p>
+
+                    <h5>Servizi di Rotte Offerti:</h5>
+                    <ul class="list-group">
+                        {% for service in data.routeServices %}
+                        <li class="list-group-item">
+                            <strong>Numero di Servizio:</strong> {{ service.serviceRelativeNumber }}<br>
+                            <strong>Modalità di Trasporto:</strong> {{ service.routing.mainCarriageLegs[0].modeOfTransport }}<br>
+                            <strong>Da:</strong> {{ service.routing.mainCarriageLegs[0].departureLocation[0].locationName }} ({{ service.routing.mainCarriageLegs[0].departureLocation[0].locationCode }})<br>
+                            <strong>A:</strong> {{ service.routing.mainCarriageLegs[0].arrivalLocation[0].locationName }} ({{ service.routing.mainCarriageLegs[0].arrivalLocation[0].locationCode }})<br>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            </div>
+        {% else %}
+            <p>Nessuna offerta trovata per il riferimento fornito.</p>
+        {% endif %}
+
+        <a href="/" class="btn btn-secondary mt-3">Torna indietro</a>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
