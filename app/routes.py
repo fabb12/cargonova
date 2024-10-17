@@ -78,7 +78,7 @@ def calculate_shipping(peso, length, width, height, shipper_postal, shipper_addr
     """ % (shipper_postal, shipper_address, receiver_postal, receiver_address, peso, length, width, height)
 
     headers = {
-        "Authorization": "Bearer YOUR_SEARATES_API_TOKEN",
+        "Authorization": "Bearer eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJwcm9maWxlIjpudWxsLCJwbGF0Zm9ybSI6MSwibmFtZSI6IiIsImlzcyI6InNlYXJhdGVzLmNvbSIsImlhdCI6MTcyOTEwNTIzNSwiZXhwIjoxNzI5MTQxMjM1LCJ0b2tlbiI6bnVsbH0.3XtBsj3huIS2kc9gMfX9t4fxm2qp5kXD2mEpadTvn5g",
         'Content-Type': 'application/json'
     }
 
