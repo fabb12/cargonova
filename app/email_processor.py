@@ -24,18 +24,27 @@ class EmailProcessor:
     def gmail_authenticate(self):
         """Autenticazione e creazione del servizio Gmail API"""
         creds = None
-        if os.path.exists('token.pickle'):
-            with open('token.pickle', 'rb') as token:
-                creds = pickle.load(token)
-        if not creds or not creds.valid:
-            if creds and creds.expired and creds.refresh_token:
-                creds.refresh(Request())
-            else:
-                flow = InstalledAppFlow.from_client_secrets_file('credentials.json', SCOPES)
-                creds = flow.run_local_server(port=0)
-            with open('token.pickle', 'wb') as token:
-                pickle.dump(creds, token)
-        return build('gmail', 'v1', credentials=creds)
+        try:
+            if os.path.exists('token.pickle'):
+                with open('token.pickle', 'rb') as token:
+                    creds = pickle.load(token)
+
+            # Se non ci sono credenziali o sono scadute, effettua il login
+            if not creds or not creds.valid:
+                if creds and creds.expired and creds.refresh_token:
+                    creds.refresh(Request())
+                else:
+                    flow = InstalledAppFlow.from_client_secrets_file('credentials.json', SCOPES)
+                    creds = flow.run_local_server(port=0)  # Questo avvia il flusso di autenticazione OAuth2
+                # Salva il token per le sessioni future
+                with open('token.pickle', 'wb') as token:
+                    pickle.dump(creds, token)
+
+            logging.info("Autenticazione Gmail riuscita.")
+            return build('gmail', 'v1', credentials=creds)
+        except Exception as e:
+            logging.error(f"Errore durante l'autenticazione: {str(e)}")
+            raise e
 
     def check_email(self):
         """Controlla la casella email per nuovi messaggi."""
