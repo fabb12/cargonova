@@ -4,8 +4,7 @@ import imaplib
 import email
 import logging
 from googleapiclient.discovery import build
-from google_auth_oauthlib.flow import InstalledAppFlow
-from google.auth.transport.requests import Request
+from google.oauth2 import service_account  # Importa l'autenticazione tramite account di servizio
 from base64 import urlsafe_b64encode
 from email.mime.text import MIMEText
 from .process_ai import ProcessTextAI  # Importa la classe di elaborazione AI
@@ -22,25 +21,11 @@ class EmailProcessor:
         logging.basicConfig(filename='email_processor.log', level=logging.INFO, format='%(asctime)s - %(message)s')
 
     def gmail_authenticate(self):
-        """Autenticazione e creazione del servizio Gmail API"""
-        creds = None
+        """Autenticazione con account di servizio e creazione del servizio Gmail API"""
         try:
-            if os.path.exists('token.pickle'):
-                with open('token.pickle', 'rb') as token:
-                    creds = pickle.load(token)
-
-            # Se non ci sono credenziali o sono scadute, effettua il login
-            if not creds or not creds.valid:
-                if creds and creds.expired and creds.refresh_token:
-                    creds.refresh(Request())
-                else:
-                    flow = InstalledAppFlow.from_client_secrets_file('credentials.json', SCOPES)
-                    creds = flow.run_local_server(port=0)  # Questo avvia il flusso di autenticazione OAuth2
-                # Salva il token per le sessioni future
-                with open('token.pickle', 'wb') as token:
-                    pickle.dump(creds, token)
-
-            logging.info("Autenticazione Gmail riuscita.")
+            # Assicurati di avere un file JSON dell'account di servizio
+            creds = service_account.Credentials.from_service_account_file('service_account_credentials.json', scopes=SCOPES)
+            logging.info("Autenticazione Gmail riuscita con account di servizio.")
             return build('gmail', 'v1', credentials=creds)
         except Exception as e:
             logging.error(f"Errore durante l'autenticazione: {str(e)}")
