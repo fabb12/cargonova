@@ -6,7 +6,12 @@ from threading import Thread
 import time, json
 
 # Configurazione delle API e dell'email
-email_processor = EmailProcessor()
+# Aggiungi i dettagli del server IMAP, account email e password
+email_processor = EmailProcessor(
+    imap_server='imap.gmail.com',
+    email_account='cargonova2024@gmail.com',
+    email_password='cogitoErgoSum'  # Assicurati di proteggere questa informazione
+)
 
 # Home page
 @app.route('/')
@@ -189,5 +194,3 @@ def periodic_email_check():
 email_check_thread = Thread(target=periodic_email_check)
 email_check_thread.daemon = True  # Il thread si chiude quando l'app Flask viene terminata
 email_check_thread.start()
-
-
