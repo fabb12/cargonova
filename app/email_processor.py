@@ -1,20 +1,41 @@
+import os
+import pickle
 import imaplib
 import email
 import logging
-from mailersend import emails  # Importa MailerSend per inviare email
+from googleapiclient.discovery import build
+from google_auth_oauthlib.flow import InstalledAppFlow
+from google.auth.transport.requests import Request
+from base64 import urlsafe_b64encode
+from email.mime.text import MIMEText
 from .process_ai import ProcessTextAI  # Importa la classe di elaborazione AI
 
-# Carica le variabili d'ambiente
-MAILERSEND_API_KEY="mlsn.5ddfc2318b997282b5ce607ceba97971f46aff35fa5f994bc785df29f3f265f0"
+# Gmail API scope
+SCOPES = ['https://mail.google.com/']
 
-
-# Classe che gestisce le email
 class EmailProcessor:
     def __init__(self, imap_server, email_account, email_password):
         self.imap_server = imap_server
         self.email_account = email_account
         self.email_password = email_password
+        self.service = self.gmail_authenticate()  # Autentica con l'API Gmail
         logging.basicConfig(filename='email_processor.log', level=logging.INFO, format='%(asctime)s - %(message)s')
+
+    def gmail_authenticate(self):
+        """Autenticazione e creazione del servizio Gmail API"""
+        creds = None
+        if os.path.exists('token.pickle'):
+            with open('token.pickle', 'rb') as token:
+                creds = pickle.load(token)
+        if not creds or not creds.valid:
+            if creds and creds.expired and creds.refresh_token:
+                creds.refresh(Request())
+            else:
+                flow = InstalledAppFlow.from_client_secrets_file('credentials.json', SCOPES)
+                creds = flow.run_local_server(port=0)
+            with open('token.pickle', 'wb') as token:
+                pickle.dump(creds, token)
+        return build('gmail', 'v1', credentials=creds)
 
     def check_email(self):
         """Controlla la casella email per nuovi messaggi."""
@@ -54,53 +75,37 @@ class EmailProcessor:
             return None, None
 
     def send_response(self, recipient_email, response_message):
-        """Invia una risposta al mittente con il riassunto dell'offerta e i link per accettare o rifiutare utilizzando MailerSend."""
+        """Invia una risposta al mittente tramite Gmail API."""
         try:
-            mailer = emails.NewEmail(MAILERSEND_API_KEY)
-
-            mail_body = {}
-
-            mail_from = {
-                "name": "Cargonova Support",
-                "email": self.email_account,  # Il tuo indirizzo email configurato su MailerSend
-            }
-
-            recipients = [
-                {
-                    "name": "Cliente",
-                    "email": recipient_email,
-                }
-            ]
-
-            reply_to = {
-                "name": "Cargonova Support",
-                "email": self.email_account,
-            }
-
-            # Link per accettare o rifiutare l'offerta
-            accept_link = f"https://cargonova.onrender.com/response?status=accepted&email={recipient_email}"
-            reject_link = f"https://cargonova.onrender.com/response?status=rejected&email={recipient_email}"
-
-            # Corpo dell'email
-            html_content = f"""
-            <p>Riassunto dell'offerta:</p><p>{response_message}</p>
-            <p>Accetti l'offerta per procedere?</p>
-            <p><a href="{accept_link}">Accetta</a> | <a href="{reject_link}">Rifiuta</a></p>
-            """
-
-            # Configurazione del corpo dell'email
-            mailer.set_mail_from(mail_from, mail_body)
-            mailer.set_mail_to(recipients, mail_body)
-            mailer.set_subject("Riassunto dell'Offerta - Conferma Richiesta", mail_body)
-            mailer.set_html_content(html_content, mail_body)
-            mailer.set_reply_to(reply_to, mail_body)
-
-            # Invio dell'email
-            mailer.send(mail_body)
-            logging.info(f"Email inviata a {recipient_email} tramite MailerSend")
-
+            message = self.create_message(
+                sender=self.email_account,
+                to=recipient_email,
+                subject="Riassunto dell'Offerta - Conferma Richiesta",
+                message_text=response_message
+            )
+            self.send_message(message)
+            logging.info(f"Email inviata a {recipient_email} tramite Gmail API")
         except Exception as e:
-            logging.error(f"Errore durante l'invio dell'email tramite MailerSend: {str(e)}")
+            logging.error(f"Errore durante l'invio dell'email tramite Gmail API: {str(e)}")
+
+    def create_message(self, sender, to, subject, message_text):
+        """Crea un messaggio email MIME."""
+        message = MIMEText(message_text)
+        message['to'] = to
+        message['from'] = sender
+        message['subject'] = subject
+        raw = urlsafe_b64encode(message.as_bytes()).decode()
+        return {'raw': raw}
+
+    def send_message(self, message):
+        """Invia un'email utilizzando il servizio Gmail API."""
+        try:
+            sent_message = self.service.users().messages().send(userId="me", body=message).execute()
+            logging.info(f"Messaggio inviato con ID: {sent_message['id']}")
+            return sent_message
+        except Exception as error:
+            logging.error(f"Errore durante l'invio del messaggio: {error}")
+            raise error
 
     def process_and_respond(self, sender, email_content):
         """Esegue l'elaborazione del contenuto dell'email e invia una risposta."""
