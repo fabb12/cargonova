@@ -5,22 +5,13 @@ from .email_processor import EmailProcessor, ProcessTextAI
 from threading import Thread
 import time, json
 
-
 # Configurazione delle API e dell'email
-imap_server = 'imap.gmail.com'
-email_account = 'cargonova2024@gmail.com'
-email_password = 'cogitoErgoSum'  # Password per app generata
-
-
+email_processor = EmailProcessor()
 
 # Home page
 @app.route('/')
 def index():
     return render_template('index.html')
-
-
-# Inizializza l'oggetto EmailProcessor
-email_processor = EmailProcessor(imap_server, email_account, email_password)
 
 
 # Funzione per inviare una richiesta di spedizione e ottenere un preventivo
@@ -87,7 +78,7 @@ def calculate_shipping(peso, length, width, height, shipper_postal, shipper_addr
     """ % (shipper_postal, shipper_address, receiver_postal, receiver_address, peso, length, width, height)
 
     headers = {
-        "Authorization": "Bearer eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJwcm9maWxlIjpudWxsLCJwbGF0Zm9ybSI6MSwibmFtZSI6IiIsImlzcyI6InNlYXJhdGVzLmNvbSIsImlhdCI6MTcyOTEwNTIzNSwiZXhwIjoxNzI5MTQxMjM1LCJ0b2tlbiI6bnVsbH0.3XtBsj3huIS2kc9gMfX9t4fxm2qp5kXD2mEpadTvn5g",
+        "Authorization": "Bearer YOUR_SEARATES_API_TOKEN",
         'Content-Type': 'application/json'
     }
 
@@ -191,7 +182,7 @@ def periodic_email_check():
             process_thread.callback = on_complete
             process_thread.start()
 
-        time.sleep(5)
+        time.sleep(60)
 
 
 # Avvia il thread per il controllo periodico delle email
