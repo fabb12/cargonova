@@ -190,5 +190,4 @@ email_check_thread = Thread(target=periodic_email_check)
 email_check_thread.daemon = True  # Il thread si chiude quando l'app Flask viene terminata
 email_check_thread.start()
 
-if __name__ == '__main__':
-    app.run(host='0.0.0.0', port=5050, debug=True)
+
