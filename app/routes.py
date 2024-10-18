@@ -19,7 +19,113 @@ email_processor = EmailProcessor(
 def index():
     return render_template('index.html')
 
+# services.py
+
+import requests
+import logging
+
+
+def send_shipping_request(peso, length, width, height, shipper_postal, shipper_address, receiver_postal,
+                          receiver_address):
+    """
+    Funzione per inviare una richiesta di spedizione a SeaRates e ottenere un preventivo.
+    Se la richiesta non restituisce dati, vengono forniti dati fittizi.
+    """
+    url = "https://delivery-api.searates.com/graphql"
+    query = """
+    {
+      calculateRates(
+        carrier: DHLEXPRESS
+        shipmentDetails: {
+          shipperDetails: {
+            postalAddress: {
+              postalCode: "%s"
+              cityName: "Odesa"
+              countryCode: "UA"
+              street: "%s"
+              state: ""
+            }
+            contactInformation: {
+              fullName: "John Doe"
+              companyName: "John Do"
+              phone: "+61 4 1234 5678"
+              email: "john.doe@gmail.com"
+            }
+          }
+          receiverDetails: {
+            postalAddress: {
+              postalCode: "%s"
+              cityName: "New York"
+              countryCode: "US"
+              street: "%s"
+              state: "NY"
+            }
+            contactInformation: {
+              fullName: "Jane Doe"
+              companyName: "Jane Doe"
+              phone: "+44 0161 98765432"
+              email: "jane.doe@gmail.com"
+            }
+          }
+          packages: [
+            {
+              weight: { 
+                value: %s
+                unit: KG 
+              }
+              dimensions: { 
+                length: %s
+                width: %s
+                height: %s
+                unit: CM
+              }
+            }
+          ]
+          plannedShippingDate: "2024-03-18"
+        }
+      ) {
+        price
+        priceCurrency
+        serviceName
+        serviceCode
+      }
+    }
+    """ % (shipper_postal, shipper_address, receiver_postal, receiver_address, peso, length, width, height)
+
+    headers = {
+        "Authorization": "Bearer eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJwcm9maWxlIjpudWxsLCJwbGF0Zm9ybSI6MSwibmFtZSI6IiIsImlzcyI6InNlYXJhdGVzLmNvbSIsImlhdCI6MTcyOTIzNDUzOCwiZXhwIjoxNzI5MjcwNTM4LCJ0b2tlbiI6bnVsbH0.2v1py32NaHsGd3oScXNLLkpEIkmVNQ9lq2vy3rNRaOw",
+        'Content-Type': 'application/json'
+    }
+
+    try:
+        # Invio della richiesta all'API SeaRates
+        response = requests.post(url, json={"query": query}, headers=headers)
+
+        # Verifica se la risposta è stata ricevuta correttamente
+        if response.status_code == 200:
+            data = response.json().get('data', {}).get('calculateRates', [])
+
+            # Se non ci sono dati, inserisci dati fittizi
+            if not data:
+                logging.warning("Nessun risultato dalla richiesta di spedizione. Inserisco dati fittizi.")
+                data = [{
+                    'serviceName': 'DHL Express (Fittizio)',
+                    'price': 99.99,
+                    'priceCurrency': 'USD',
+                    'serviceCode': 'EXPRESS_FITTIZIO'
+                }]
+            return data, None
+
+        else:
+            return None, f"Errore API SeaRates: {response.status_code} - {response.text}"
+
+    except requests.exceptions.RequestException as e:
+        logging.error(f"Errore HTTP: {str(e)}")
+        return None, str(e)
+
+
 # Funzione per processare l'email ricevuta e generare un preventivo
+
 def process_email():
     with app.app_context():
         sender, email_content = email_processor.check_email()
@@ -51,10 +157,13 @@ def process_email():
                         logging.error("Dati incompleti per il preventivo di spedizione.")
                         return
 
-                    shipping_result, error = shipping_request(peso, length, width, height, shipper_postal, shipper_address, receiver_postal, receiver_address)
+                    # Chiamata alla funzione per inviare la richiesta di spedizione
+                    shipping_result, error = send_shipping_request(
+                        peso, length, width, height, shipper_postal, shipper_address, receiver_postal, receiver_address
+                    )
 
                     if error:
-                        logging.error(f"Errore nella richiesta DHL: {error}")
+                        logging.error(f"Errore nella richiesta di spedizione: {error}")
                         return
 
                     if not shipping_result:
