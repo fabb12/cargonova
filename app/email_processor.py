@@ -129,7 +129,7 @@ class EmailProcessor:
             # Link o pulsante per accettare l'offerta
             accept_offer_link = f"""
             <p>
-                <a href="https://cargonova.onrender.com/response_email_page?email={sender}" 
+                <a href="https://cargonova.onrender.com/response_email_page" 
                    style="background-color: #4CAF50; color: white; padding: 10px 20px; text-align: center; text-decoration: none; display: inline-block; font-size: 16px; border-radius: 5px;">
                    Accetta Offerta
                 </a>
