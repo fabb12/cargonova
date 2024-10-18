@@ -192,7 +192,7 @@ def check_email_periodically():
             print('controllo mail...')
         except Exception as e:
             logging.error(f"Errore durante il controllo delle email: {str(e)}")
-        time.sleep(120)  # Attendi 60 secondi prima di controllare di nuovo
+        time.sleep(60)  # Attendi 60 secondi prima di controllare di nuovo
 
 # Inizia il thread per il controllo periodico delle email
 email_check_thread = Thread(target=check_email_periodically)
