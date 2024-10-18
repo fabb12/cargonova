@@ -9,7 +9,7 @@ from google.auth.transport.requests import Request
 from base64 import urlsafe_b64encode
 from email.mime.text import MIMEText
 from .process_ai import ProcessTextAI  # Nessun ciclo qui!
-
+import json
 SCOPES = ['https://www.googleapis.com/auth/gmail.send']
 
 
@@ -114,17 +114,39 @@ class EmailProcessor:
             raise error
 
     def process_and_respond(self, sender, email_content):
-        """Esegue il processo di elaborazione AI e invia una risposta con formattazione HTML e un riassunto dei dati."""
+        """Esegue il processo di elaborazione AI e invia una risposta con formattazione HTML e un riassunto dettagliato dei dati."""
 
         def ai_callback(result):
             logging.info(f"Risultato dell'elaborazione AI: {result}")
 
-            # Esempio di riassunto dei dati ricevuti
-            extracted_data_summary = f"""
-            <ul>
-                <li><strong>Riassunto dell'elaborazione:</strong> {result}</li>
-            </ul>
-            """
+            # Supponiamo che 'result' sia un dizionario con i dati strutturati estratti dall'AI
+            try:
+                extracted_data = json.loads(result)  # Se 'result' è una stringa JSON, la convertiamo in un dizionario
+
+                # Estrai i dati per il riassunto
+                peso = extracted_data.get('weight', 'N/A')
+                dimensions = extracted_data.get('dimensions', {})
+                length = dimensions.get('length', 'N/A')
+                width = dimensions.get('width', 'N/A')
+                height = dimensions.get('height', 'N/A')
+                shipper_postal = extracted_data.get('shipper', {}).get('postalCode', 'N/A')
+                shipper_address = extracted_data.get('shipper', {}).get('address', 'N/A')
+                receiver_postal = extracted_data.get('receiver', {}).get('postalCode', 'N/A')
+                receiver_address = extracted_data.get('receiver', {}).get('address', 'N/A')
+
+                # Creazione del riassunto con i dati estratti
+                extracted_data_summary = f"""
+                <ul>
+                    <li><strong>Peso:</strong> {peso} kg</li>
+                    <li><strong>Dimensioni:</strong> {length} x {width} x {height} cm</li>
+                    <li><strong>Indirizzo del mittente:</strong> {shipper_address}, CAP: {shipper_postal}</li>
+                    <li><strong>Indirizzo del destinatario:</strong> {receiver_address}, CAP: {receiver_postal}</li>
+                </ul>
+                """
+
+            except json.JSONDecodeError as e:
+                logging.error(f"Errore nel parsing dei dati JSON: {str(e)}")
+                extracted_data_summary = f"<p>Errore nell'elaborazione dei dati: {str(e)}</p>"
 
             # Link o pulsante per accettare l'offerta
             accept_offer_link = f"""
@@ -142,11 +164,9 @@ class EmailProcessor:
             <body>
                 <p>Gentile {sender},</p>
 
-                <p>Grazie per la tua richiesta. Ecco il riassunto dell'elaborazione:</p>
+                <p>Grazie per la tua richiesta. Ecco il riassunto dei dati elaborati:</p>
 
                 {extracted_data_summary}
-
-                <p>{result}</p>
 
                 <p>Se desideri accettare l'offerta, clicca sul pulsante qui sotto:</p>
 
