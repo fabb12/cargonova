@@ -185,7 +185,7 @@ class EmailProcessor:
                 <p>Se hai ulteriori domande, non esitare a contattarci.</p>
 
                 <p>Cordiali saluti,</p>
-                <p><strong>Cargonova - Innovation Shipping</strong></p>
+                <p><strong>Cargonova - Smarter Shipping</strong></p>
             </body>
             </html>
             """
