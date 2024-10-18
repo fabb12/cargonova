@@ -136,26 +136,40 @@ def process_email():
 
         logging.info(f"Nuova email da {sender}: {email_content}")
 
+        # Genera il prompt per l'AI
         ai_prompt = ProcessTextAI.generate_ai_prompt_for_shipping_data(email_content)
         process_thread = ProcessTextAI(text=ai_prompt, language="English")
 
         def on_complete(result):
             with app.app_context():
                 try:
+                    # Prova a estrarre i dati JSON dal risultato
                     extracted_data = json.loads(result)
-                    peso = extracted_data.get('weight')
-                    dimensions = extracted_data.get('dimensions', {})
-                    length = dimensions.get('length')
-                    width = dimensions.get('width')
-                    height = dimensions.get('height')
-                    shipper_postal = extracted_data.get('shipper', {}).get('postalCode')
-                    shipper_address = extracted_data.get('shipper', {}).get('address')
-                    receiver_postal = extracted_data.get('receiver', {}).get('postalCode')
-                    receiver_address = extracted_data.get('receiver', {}).get('address')
 
-                    if not all([peso, length, width, height, shipper_postal, receiver_postal, shipper_address, receiver_address]):
-                        logging.error("Dati incompleti per il preventivo di spedizione.")
-                        return
+                    # Estrai i dati e usa "Dato mancante" per campi vuoti
+                    peso = extracted_data.get('weight', 'Dato mancante')
+                    dimensions = extracted_data.get('dimensions', {})
+                    length = dimensions.get('length', 'Dato mancante')
+                    width = dimensions.get('width', 'Dato mancante')
+                    height = dimensions.get('height', 'Dato mancante')
+                    shipper_postal = extracted_data.get('shipper', {}).get('postalCode', 'Dato mancante')
+                    shipper_address = extracted_data.get('shipper', {}).get('address', 'Dato mancante')
+                    receiver_postal = extracted_data.get('receiver', {}).get('postalCode', 'Dato mancante')
+                    receiver_address = extracted_data.get('receiver', {}).get('address', 'Dato mancante')
+
+                    # Verifica i campi mancanti e logga un avviso
+                    missing_fields = []
+                    if peso == 'Dato mancante': missing_fields.append('peso')
+                    if length == 'Dato mancante': missing_fields.append('length')
+                    if width == 'Dato mancante': missing_fields.append('width')
+                    if height == 'Dato mancante': missing_fields.append('height')
+                    if shipper_postal == 'Dato mancante': missing_fields.append('shipper_postal')
+                    if receiver_postal == 'Dato mancante': missing_fields.append('receiver_postal')
+                    if shipper_address == 'Dato mancante': missing_fields.append('shipper_address')
+                    if receiver_address == 'Dato mancante': missing_fields.append('receiver_address')
+
+                    if missing_fields:
+                        logging.warning(f"I seguenti campi sono mancanti: {', '.join(missing_fields)}")
 
                     # Chiamata alla funzione per inviare la richiesta di spedizione
                     shipping_result, error = send_shipping_request(
@@ -170,16 +184,35 @@ def process_email():
                         logging.error("Nessun risultato dalla richiesta di spedizione.")
                         return
 
+                    # Dettagli della spedizione da inserire nella risposta
                     shipping_details = f"""
-                    Servizio: {shipping_result[0]['serviceName']}
+                    Servizio: {shipping_result[0]['serviceName']}<br>
                     Prezzo: {shipping_result[0]['price']} {shipping_result[0]['priceCurrency']}
                     """
 
-                    email_processor.process_and_respond(sender, shipping_details, result)
+                    # Riassunto dei dati elaborati dall'AI (con eventuali dati mancanti indicati)
+                    ai_summary = f"""
+                    <ul>
+                        <li><strong>Peso:</strong> {peso} kg</li>
+                        <li><strong>Dimensioni:</strong> {length} x {width} x {height} cm</li>
+                        <li><strong>Indirizzo del mittente:</strong> {shipper_address}, CAP: {shipper_postal}</li>
+                        <li><strong>Indirizzo del destinatario:</strong> {receiver_address}, CAP: {receiver_postal}</li>
+                    </ul>
+                    """
 
+                    # Creazione del messaggio email completo
+                    email_processor.process_and_respond(sender, f"{shipping_details}<br>{ai_summary}", result)
+
+                except json.JSONDecodeError as e:
+                    logging.error(f"Errore nel parsing dei dati JSON: {str(e)}")
+                    email_processor.process_and_respond(sender, "Errore durante l'elaborazione dei dati. Il formato dei dati ricevuti è invalido.")
                 except Exception as e:
                     logging.error(f"Errore durante l'elaborazione del risultato AI: {str(e)}")
                     email_processor.process_and_respond(sender, "Errore durante l'elaborazione della tua richiesta. Riprova più tardi.")
+
+        # Avvia il thread per l'elaborazione AI
+        process_thread.callback = on_complete
+        process_thread.start()
 
         process_thread.callback = on_complete
         process_thread.start()
