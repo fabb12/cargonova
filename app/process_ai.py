@@ -25,15 +25,12 @@ class ProcessTextAI(threading.Thread):
     def generate_ai_prompt_for_shipping_data(email_content):
         return f"""
         Extract the following shipping details from the provided email content as a JSON object:
-        1. Package weight in KG. If exact weight is not provided but an object of comparison is given (e.g., "car", "laptop"), 
-           use the average weight of the object type.
+        1. Package weight in KG
         2. Package dimensions in CM (length, width, height). 
-           If exact dimensions are not provided but an object of comparison is given (e.g., "car", "laptop"), 
-           use the average dimensions of the object type.
-        3. Shipper's postal code and address. If the postal code is not specified but the city is provided, 
-           infer the postal code based on the city name.
-        4. Receiver's postal code and address. If the postal code is not specified but the city is provided, 
-           infer the postal code based on the city name.
+           If exact weight and dimensions are not provided but an object of comparison is given (e.g., "car", "laptop", etc.), 
+           use the average weight and dimensions of the object type.
+        3. Shipper's postal code and address
+        4. Receiver's postal code and address
 
         Email Content:
         {email_content}
@@ -55,7 +52,6 @@ class ProcessTextAI(threading.Thread):
                 "address": "value"
             }}
         }}
-
         """
 
 
