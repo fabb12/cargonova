@@ -138,7 +138,7 @@ def process_email():
 
         # Genera il prompt per l'AI
         ai_prompt = ProcessTextAI.generate_ai_prompt_for_shipping_data(email_content)
-        process_thread = ProcessTextAI(text=ai_prompt, language="English")
+        process_thread = ProcessTextAI(text=ai_prompt, language="Italian")
 
         def on_complete(result):
             with app.app_context():
