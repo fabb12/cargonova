@@ -1,27 +1,50 @@
-<html>
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cargonova - Offerta Accettata</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #f4f4f4;
+            padding: 20px;
+        }
+        .container {
+            background-color: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+            max-width: 600px;
+            margin: auto;
+        }
+        h2 {
+            color: #333;
+        }
+        p {
+            font-size: 1rem;
+            color: #555;
+        }
+        a {
+            background-color: #4CAF50;
+            color: white;
+            padding: 10px 20px;
+            text-align: center;
+            text-decoration: none;
+            display: inline-block;
+            font-size: 16px;
+            border-radius: 5px;
+        }
+    </style>
+</head>
 <body>
-    <p>Gentile sender@example.com,</p>
+
+<div class="container">
+    <h2>Offerta Accettata</h2>
+
+    <p>Gentile <strong>{{ sender_email }}</strong>,</p>
 
     <p>Grazie per la tua richiesta. Ecco il riassunto dell'elaborazione:</p>
 
     <ul>
-        <li><strong>Riassunto dell'elaborazione:</strong> Peso stimato: 10kg, destinazione: New York</li>
-    </ul>
-
-    <p>Il pacco verrà spedito tramite DHL Express.</p>
-
-    <p>Se desideri accettare l'offerta, clicca sul pulsante qui sotto:</p>
-
-    <p>
-        <a href="https://cargonova.onrender.com"
-           style="background-color: #4CAF50; color: white; padding: 10px 20px; text-align: center; text-decoration: none; display: inline-block; font-size: 16px; border-radius: 5px;">
-           Accetta Offerta
-        </a>
-    </p>
-
-    <p>Se hai ulteriori domande, non esitare a contattarci.</p>
-
-    <p>Cordiali saluti,</p>
-    <p><strong>Cargonova - Innovation Shipping</strong></p>
-</body>
-</html>
+        <li><strong>Riassunto

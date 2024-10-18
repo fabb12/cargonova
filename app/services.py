@@ -255,12 +255,15 @@ def shipping_request():
 def accept_offer():
     """Endpoint per accettare l'offerta."""
     email = request.args.get('email')
+    estimated_weight = request.args.get('weight')
+    destination_city = request.args.get('destination')
 
-    if email:
-        # Qui puoi gestire l'accettazione dell'offerta. Ad esempio, puoi aggiornare un database,
-        # inviare un'email di conferma, o altro.
-        logging.info(f"L'offerta è stata accettata dall'utente con email: {email}")
-        return render_template('offer_accepted.html', email=email)
+    if email and estimated_weight and destination_city:
+        # Gestisci l'accettazione dell'offerta qui, ad esempio salvando nel database o inviando email di conferma
+        logging.info(f"L'offerta è stata accettata dall'utente con email: {email}, peso stimato: {estimated_weight}kg, destinazione: {destination_city}")
+
+        # Renderizza la pagina di accettazione dell'offerta con i dettagli dell'utente
+        return render_template('response_email_page.html', sender_email=email, estimated_weight=estimated_weight, destination_city=destination_city)
     else:
-        logging.error("Email non fornita nella richiesta.")
-        return render_template('error.html', error="Errore nell'accettazione dell'offerta: email non fornita.")
+        logging.error("Email, peso o destinazione non forniti nella richiesta.")
+        return render_template('error.html', error="Errore nell'accettazione dell'offerta: email, peso o destinazione non forniti.")

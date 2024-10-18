@@ -119,17 +119,12 @@ class EmailProcessor:
         def ai_callback(result):
             logging.info(f"Risultato dell'elaborazione AI: {result}")
 
-            # Verifica e log del risultato prima di tentare il parsing JSON
             if not result:
                 logging.error("Risultato AI vuoto o nullo.")
                 extracted_data_summary = "<p>Errore: il risultato dell'elaborazione è vuoto.</p>"
             else:
                 try:
-                    # Usa 'result_from' per il parsing JSON
-                    extracted_data = json.loads(
-                        result_from)  # Se 'result_from' è una stringa JSON, la convertiamo in un dizionario
-
-                    # Estrai i dati per il riassunto
+                    extracted_data = json.loads(result_from)
                     peso = extracted_data.get('weight', 'N/A')
                     dimensions = extracted_data.get('dimensions', {})
                     length = dimensions.get('length', 'N/A')
@@ -140,7 +135,6 @@ class EmailProcessor:
                     receiver_postal = extracted_data.get('receiver', {}).get('postalCode', 'N/A')
                     receiver_address = extracted_data.get('receiver', {}).get('address', 'N/A')
 
-                    # Creazione del riassunto con i dati estratti
                     extracted_data_summary = f"""
                     <ul>
                         <li><strong>Peso:</strong> {peso} kg</li>
@@ -157,10 +151,10 @@ class EmailProcessor:
                     logging.error(f"Errore inatteso nell'elaborazione dei dati: {str(e)}")
                     extracted_data_summary = f"<p>Errore inatteso: {str(e)}</p>"
 
-            # Link o pulsante per accettare l'offerta
+            # Aggiornamento del link di accettazione dell'offerta con i parametri necessari
             accept_offer_link = f"""
             <p>
-                <a href="https://cargonova.onrender.com/" 
+                <a href="https://cargonova.onrender.com/accept_offer?email={sender}&weight={peso}&destination={receiver_address}"
                    style="background-color: #4CAF50; color: white; padding: 10px 20px; text-align: center; text-decoration: none; display: inline-block; font-size: 16px; border-radius: 5px;">
                    Accetta Offerta
                 </a>
@@ -173,7 +167,6 @@ class EmailProcessor:
             <pre>{result}</pre>
             """
 
-            # Creazione della risposta HTML con formattazione
             response_message = f"""
             <html>
             <body>
