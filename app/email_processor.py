@@ -116,7 +116,7 @@ class EmailProcessor:
     def process_and_respond(self, sender, email_content, result_from):
         """Esegue il processo di elaborazione AI e invia una risposta con formattazione HTML, un riassunto dettagliato dei dati e il risultato dell'elaborazione AI."""
 
-        def ai_callback(result):
+        def ai_callback(result, sender_name):
             logging.info(f"Risultato dell'elaborazione AI: {result}")
 
             # Verifica e log del risultato prima di tentare il parsing JSON
@@ -125,9 +125,7 @@ class EmailProcessor:
                 extracted_data_summary = "<p>Errore: il risultato dell'elaborazione è vuoto.</p>"
             else:
                 try:
-                    # Usa 'result_from' per il parsing JSON
-                    extracted_data = json.loads(
-                        result_from)  # Se 'result_from' è una stringa JSON, la convertiamo in un dizionario
+                    extracted_data = json.loads(result_from)  # Se 'result_from' è una stringa JSON, la convertiamo in un dizionario
 
                     # Estrai i dati per il riassunto
                     peso = extracted_data.get('weight', 'N/A')
@@ -173,11 +171,11 @@ class EmailProcessor:
             <pre>{result}</pre>
             """
 
-            # Creazione della risposta HTML con formattazione
+            # Creazione della risposta HTML con formattazione e saluto personalizzato
             response_message = f"""
             <html>
             <body>
-                <p>Gentile {sender},</p>
+                <p>Gentile {sender_name or 'Cliente'},</p>
 
                 <p>Grazie per la tua richiesta. Ecco il riassunto dei dati elaborati:</p>
 
@@ -192,7 +190,7 @@ class EmailProcessor:
                 <p>Se hai ulteriori domande, non esitare a contattarci.</p>
 
                 <p>Cordiali saluti,</p>
-                <p><strong>Cargonova - Innovation Shipping</strong></p>
+                <p><strong>Cargonova - Innovating Shipping</strong></p>
             </body>
             </html>
             """
