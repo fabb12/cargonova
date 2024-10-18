@@ -27,8 +27,8 @@ class ProcessTextAI(threading.Thread):
         Extract the following shipping details from the provided email content as a JSON object:
         1. Package weight in KG
         2. Package dimensions in CM (length, width, height). 
-           If exact dimensions are not provided but an object of comparison is given (e.g., "car", "laptop", etc.), 
-           use the average dimensions of the object type.
+           If exact weight and dimensions are not provided but an object of comparison is given (e.g., "car", "laptop", etc.), 
+           use the average weight and dimensions of the object type.
         3. Shipper's postal code and address
         4. Receiver's postal code and address
 
