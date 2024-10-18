@@ -3,7 +3,6 @@ import threading
 import anthropic  # o qualunque libreria tu stia usando per l'AI
 from app import app
 ANTHROPIC_API_KEY = app.config.get("ANTHROPIC_API_KEY")
-
 class ProcessTextAI(threading.Thread):
     def __init__(self, text, language="English", callback=None):
         threading.Thread.__init__(self)
@@ -11,29 +10,16 @@ class ProcessTextAI(threading.Thread):
         self.language = language
         self.callback = callback
         self.result = None
-        self.sender_name = None  # Salva il nome del mittente qui
 
     def run(self):
         try:
             self.result, input_tokens, output_tokens = self.compute_text(self.text)
-            # Estrai il nome dal testo se è firmata la mail
-            self.sender_name = self.extract_sender_name(self.text)
             if self.callback:
-                self.callback(self.result, self.sender_name)  # Passa anche il nome del mittente
+                self.callback(self.result)
             logging.info(f"Token di input utilizzati: {input_tokens}")
             logging.info(f"Token di output utilizzati: {output_tokens}")
         except Exception as e:
             logging.error(f"Errore durante la computazione del testo: {e}")
-
-    @staticmethod
-    def extract_sender_name(text):
-        """Estrai il nome del mittente se l'email è firmata."""
-        # Aggiungi un semplice algoritmo per trovare una firma, es: alla fine del testo
-        lines = text.splitlines()
-        for line in reversed(lines):
-            if line.strip() and len(line.split()) <= 3:  # Supponiamo che il nome sia una breve linea alla fine
-                return line.strip()
-        return "Cliente"
 
     @staticmethod
     def generate_ai_prompt_for_shipping_data(email_content):
@@ -69,7 +55,9 @@ class ProcessTextAI(threading.Thread):
                 "address": "value"
             }}
         }}
+
         """
+
 
     def compute_text(self, text):
         client = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY)
@@ -83,10 +71,17 @@ class ProcessTextAI(threading.Thread):
                 f"fillers or unclear words, ensuring the meaning is preserved. The final result should be in {self.language}, "
                 f"divided into clear paragraphs where appropriate. Do not add any additional text or commentary, return only the formatted text."
             ),
-            messages=[{
-                "role": "user",
-                "content": [{"type": "text", "text": f"{text}\n\nAssistant:"}]
-            }]
+            messages=[
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": f"{text}\n\nAssistant:"
+                        }
+                    ]
+                }
+            ]
         )
 
         testo_resultante = message.content[0].text
