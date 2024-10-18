@@ -175,11 +175,11 @@ def process_email():
                     Prezzo: {shipping_result[0]['price']} {shipping_result[0]['priceCurrency']}
                     """
 
-                    email_processor.send_response(sender, shipping_details)
+                    email_processor.process_and_respond(sender, shipping_details)
 
                 except Exception as e:
                     logging.error(f"Errore durante l'elaborazione del risultato AI: {str(e)}")
-                    email_processor.send_response(sender, "Errore durante l'elaborazione della tua richiesta. Riprova più tardi.")
+                    email_processor.process_and_respond(sender, "Errore durante l'elaborazione della tua richiesta. Riprova più tardi.")
 
         process_thread.callback = on_complete
         process_thread.start()

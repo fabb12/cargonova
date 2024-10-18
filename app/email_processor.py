@@ -114,33 +114,91 @@ class EmailProcessor:
             raise error
 
     def process_and_respond(self, sender, email_content):
-        """Esegue il processo di elaborazione AI e invia la risposta."""
+        """Esegue il processo di elaborazione AI e invia una risposta con formattazione HTML e un riassunto dei dati."""
 
         def ai_callback(result):
             logging.info(f"Risultato dell'elaborazione AI: {result}")
 
-            # Creazione della risposta personalizzata
+            # Esempio di riassunto dei dati ricevuti
+            extracted_data_summary = f"""
+            <ul>
+                <li><strong>Riassunto dell'elaborazione:</strong> {result}</li>
+            </ul>
+            """
+
+            # Link o pulsante per accettare l'offerta
+            accept_offer_link = f"""
+            <p>
+                <a href="https://cargonova.onrender.com/response_email_page?email={sender}" 
+                   style="background-color: #4CAF50; color: white; padding: 10px 20px; text-align: center; text-decoration: none; display: inline-block; font-size: 16px; border-radius: 5px;">
+                   Accetta Offerta
+                </a>
+            </p>
+            """
+
+            # Creazione della risposta HTML con formattazione
             response_message = f"""
-            Gentile {sender},
+            <html>
+            <body>
+                <p>Gentile {sender},</p>
 
-            Grazie per la tua richiesta. Ecco il riassunto dell'elaborazione:
+                <p>Grazie per la tua richiesta. Ecco il riassunto dell'elaborazione:</p>
 
-            {result}
+                {extracted_data_summary}
 
-            Se hai ulteriori domande, non esitare a contattarci.
+                <p>{result}</p>
 
-            Cordiali saluti,
-            Cargonova - Innovation Shipping
+                <p>Se desideri accettare l'offerta, clicca sul pulsante qui sotto:</p>
+
+                {accept_offer_link}
+
+                <p>Se hai ulteriori domande, non esitare a contattarci.</p>
+
+                <p>Cordiali saluti,</p>
+                <p><strong>Cargonova - Innovation Shipping</strong></p>
+            </body>
+            </html>
             """
 
             # Invia la risposta via email
-            self.send_response(sender, response_message)
+            self.send_response(sender, response_message, html=True)
 
         logging.info(f"Avvio dell'elaborazione AI per il mittente {sender}")
 
         # Creiamo un'istanza di ProcessTextAI per elaborare il contenuto dell'email ricevuta
         ai_thread = ProcessTextAI(text=email_content, callback=ai_callback)
         ai_thread.start()
+
+    def send_response(self, recipient_email, response_message, html=False):
+        """Invia una risposta email. Il parametro html permette di inviare email HTML."""
+        try:
+            if html:
+                message = self.create_html_message(
+                    sender=self.email_account,
+                    to=recipient_email,
+                    subject="Riassunto dell'Offerta - Conferma Richiesta",
+                    message_html=response_message
+                )
+            else:
+                message = self.create_message(
+                    sender=self.email_account,
+                    to=recipient_email,
+                    subject="Riassunto dell'Offerta - Conferma Richiesta",
+                    message_text=response_message
+                )
+            self.send_message(message)
+            logging.info(f"Email inviata a {recipient_email} tramite Gmail API")
+        except Exception as e:
+            logging.error(f"Errore durante l'invio dell'email tramite Gmail API: {str(e)}")
+
+    def create_html_message(self, sender, to, subject, message_html):
+        """Crea un messaggio MIME HTML e lo codifica in base64 per l'API Gmail."""
+        message = MIMEText(message_html, 'html')
+        message['to'] = to
+        message['from'] = sender
+        message['subject'] = subject
+        raw = urlsafe_b64encode(message.as_bytes()).decode()
+        return {'raw': raw}
 """
 # Aggiungi una funzione main per testare sia la lettura che l'invio dell'email
 def main():
