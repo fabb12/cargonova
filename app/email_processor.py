@@ -118,12 +118,29 @@ class EmailProcessor:
 
         def ai_callback(result):
             logging.info(f"Risultato dell'elaborazione AI: {result}")
-            self.send_response(sender, result)
+
+            # Creazione della risposta personalizzata
+            response_message = f"""
+            Gentile {sender},
+
+            Grazie per la tua richiesta. Ecco il riassunto dell'elaborazione:
+
+            {result}
+
+            Se hai ulteriori domande, non esitare a contattarci.
+
+            Cordiali saluti,
+            Cargonova - Innovation Shipping
+            """
+
+            # Invia la risposta via email
+            self.send_response(sender, response_message)
 
         logging.info(f"Avvio dell'elaborazione AI per il mittente {sender}")
+
+        # Creiamo un'istanza di ProcessTextAI per elaborare il contenuto dell'email ricevuta
         ai_thread = ProcessTextAI(text=email_content, callback=ai_callback)
         ai_thread.start()
-
 """
 # Aggiungi una funzione main per testare sia la lettura che l'invio dell'email
 def main():
