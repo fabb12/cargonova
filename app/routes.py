@@ -171,18 +171,19 @@ def process_email():
                     if missing_fields:
                         logging.warning(f"I seguenti campi sono mancanti: {', '.join(missing_fields)}")
 
-                    # Chiamata alla funzione per inviare la richiesta di spedizione
+                    # Prova a inviare la richiesta di spedizione
                     shipping_result, error = send_shipping_request(
                         peso, length, width, height, shipper_postal, shipper_address, receiver_postal, receiver_address
                     )
 
-                    if error:
-                        logging.error(f"Errore nella richiesta di spedizione: {error}")
-                        return
-
-                    if not shipping_result:
-                        logging.error("Nessun risultato dalla richiesta di spedizione.")
-                        return
+                    if error or not shipping_result:
+                        logging.error(f"Errore nella richiesta di spedizione: {error}. Uso dati fittizi.")
+                        # Se la richiesta fallisce, utilizza dati fittizi
+                        shipping_result = [{
+                            'serviceName': 'DHL Express Fittizio',
+                            'price': 99.99,
+                            'priceCurrency': 'USD'
+                        }]
 
                     # Dettagli della spedizione da inserire nella risposta
                     shipping_details = f"""
@@ -205,17 +206,36 @@ def process_email():
 
                 except json.JSONDecodeError as e:
                     logging.error(f"Errore nel parsing dei dati JSON: {str(e)}")
-                    email_processor.process_and_respond(sender, "Errore durante l'elaborazione dei dati. Il formato dei dati ricevuti è invalido.")
+                    # Invia una risposta con dati fittizi in caso di errore di parsing
+                    shipping_result = [{
+                        'serviceName': 'DHL Express Fittizio',
+                        'price': 99.99,
+                        'priceCurrency': 'USD'
+                    }]
+                    shipping_details = f"""
+                    Servizio: {shipping_result[0]['serviceName']}<br>
+                    Prezzo: {shipping_result[0]['price']} {shipping_result[0]['priceCurrency']}
+                    """
+                    ai_summary = f"<p>Errore nel parsing dei dati. Dati fittizi utilizzati.</p>"
+                    email_processor.process_and_respond(sender, f"{shipping_details}<br>{ai_summary}", result)
                 except Exception as e:
                     logging.error(f"Errore durante l'elaborazione del risultato AI: {str(e)}")
-                    email_processor.process_and_respond(sender, "Errore durante l'elaborazione della tua richiesta. Riprova più tardi.")
+                    # Invia una risposta con dati fittizi in caso di errore generico
+                    shipping_result = [{
+                        'serviceName': 'DHL Express Fittizio',
+                        'price': 99.99,
+                        'priceCurrency': 'USD'
+                    }]
+                    shipping_details = f"""
+                    Servizio: {shipping_result[0]['serviceName']}<br>
+                    Prezzo: {shipping_result[0]['price']} {shipping_result[0]['priceCurrency']}
+                    """
+                    ai_summary = f"<p>Errore nell'elaborazione. Dati fittizi utilizzati.</p>"
+                    email_processor.process_and_respond(sender, f"{shipping_details}<br>{ai_summary}", result)
 
-        # Avvia il thread per l'elaborazione AI
         process_thread.callback = on_complete
         process_thread.start()
 
-        process_thread.callback = on_complete
-        process_thread.start()
 
 # Funzione per controllare la posta ogni minuto
 def check_email_periodically():
