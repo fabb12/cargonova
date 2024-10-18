@@ -1,13 +1,8 @@
 import logging
 import threading
-import anthropic
+import anthropic  # o qualunque libreria tu stia usando per l'AI
 from app import app
-
-# Estrai la chiave API di Claude 3.5 (Anthropic) dal file di configurazione
-antrophic_key = app.config.get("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")
-model_3_5_sonnet = "claude-3-5-sonnet-20240620"
-
-# Classe per gestire l'elaborazione asincrona del testo con AI
+ANTHROPIC_API_KEY = app.config.get("ANTHROPIC_API_KEY")
 class ProcessTextAI(threading.Thread):
     def __init__(self, text, language="English", callback=None):
         threading.Thread.__init__(self)
@@ -26,11 +21,10 @@ class ProcessTextAI(threading.Thread):
         except Exception as e:
             logging.error(f"Errore durante la computazione del testo: {e}")
 
-    # Prompt per estrarre i dati di spedizione dalla mail
     @staticmethod
     def generate_ai_prompt_for_shipping_data(email_content):
         return f"""
-        You are an expert shipping assistant. Extract the following shipping details from the provided email content:
+        Extract the following shipping details from the provided email content as a JSON object:
         1. Package weight in KG
         2. Package dimensions in CM (length, width, height)
         3. Shipper's postal code and address
@@ -39,7 +33,7 @@ class ProcessTextAI(threading.Thread):
         Email Content:
         {email_content}
 
-        Format the output as a JSON object like this:
+        Return only the following JSON object with no additional text:
         {{
             "weight": "value",
             "dimensions": {{
@@ -56,14 +50,12 @@ class ProcessTextAI(threading.Thread):
                 "address": "value"
             }}
         }}
-
-        Only extract the data if available, otherwise leave the field empty.
         """
 
     def compute_text(self, text):
-        client = anthropic.Anthropic(api_key=antrophic_key)
+        client = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY)
         message = client.messages.create(
-            model=model_3_5_sonnet,
+            model="claude-3-5-sonnet-20240620",
             max_tokens=8192,
             temperature=0.7,
             system=(
@@ -85,7 +77,6 @@ class ProcessTextAI(threading.Thread):
             ]
         )
 
-        # Estrai il testo risultante e i token utilizzati
         testo_resultante = message.content[0].text
         input_tokens = message.usage.input_tokens
         output_tokens = message.usage.output_tokens

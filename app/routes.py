@@ -1,23 +1,22 @@
 from app import app
 from flask import render_template, jsonify
 import requests
-from .email_processor import EmailProcessor, ProcessTextAI
 from threading import Thread
 import time, json
+import logging
+from .email_processor import EmailProcessor, ProcessTextAI
 
 # Configurazione delle API e dell'email
-# Aggiungi i dettagli del server IMAP, account email e password
 email_processor = EmailProcessor(
     imap_server='imap.gmail.com',
     email_account='cargonova2024@gmail.com',
-    email_password='cogitoErgoSum'  # Assicurati di proteggere questa informazione
+    email_password='rpws nxbx zwsd kunm'  # Assicurati di proteggere questa informazione
 )
 
 # Home page
 @app.route('/')
 def index():
     return render_template('index.html')
-
 
 # Funzione per inviare una richiesta di spedizione e ottenere un preventivo
 def calculate_shipping(peso, length, width, height, shipper_postal, shipper_address, receiver_postal, receiver_address):
@@ -92,105 +91,80 @@ def calculate_shipping(peso, length, width, height, shipper_postal, shipper_addr
         if response.status_code == 200:
             return response.json().get('data', {}).get('calculateRates', [])
         else:
+            logging.error(f"Errore DHL API: {response.text}")
             return None, response.text
     except Exception as e:
+        logging.error(f"Errore durante la richiesta DHL: {str(e)}")
         return None, str(e)
 
-
 # Funzione per processare l'email ricevuta e generare un preventivo
-@app.route('/process_email', methods=['POST'])
 def process_email():
-    # Controlla la casella email per nuovi messaggi
-    sender, email_content = email_processor.check_email()
-
-    if not email_content:
-        return jsonify({'error': 'Nessun nuovo messaggio o errore durante la lettura delle email.'}), 500
-
-    # Crea il prompt per estrarre i dati di spedizione dall'email
-    ai_prompt = ProcessTextAI.generate_ai_prompt_for_shipping_data(email_content)
-
-    # Inizializza il thread di AI per elaborare il testo ricevuto
-    process_thread = ProcessTextAI(text=ai_prompt, language="English")
-
-    def on_complete(result):
-        try:
-            # Converte il risultato JSON ottenuto dall'AI in un dizionario Python
-            extracted_data = json.loads(result)
-            # Ottieni i dati estratti
-            peso = extracted_data.get('weight')
-            dimensions = extracted_data.get('dimensions', {})
-            length = dimensions.get('length')
-            width = dimensions.get('width')
-            height = dimensions.get('height')
-            shipper_postal = extracted_data.get('shipper', {}).get('postalCode')
-            shipper_address = extracted_data.get('shipper', {}).get('address')
-            receiver_postal = extracted_data.get('receiver', {}).get('postalCode')
-            receiver_address = extracted_data.get('receiver', {}).get('address')
-
-            # Verifica che tutti i dati necessari siano stati estratti
-            if not (peso and length and width and height and shipper_postal and receiver_postal and shipper_address and receiver_address):
-                return jsonify({'error': 'Dati di spedizione incompleti.'}), 400
-
-            # Calcola il preventivo di spedizione
-            shipping_result, error = calculate_shipping(peso, length, width, height, shipper_postal, shipper_address, receiver_postal, receiver_address)
-
-            if error:
-                return jsonify({'error': 'Errore nella richiesta di spedizione: ' + error}), 500
-
-            if not shipping_result:
-                return jsonify({'error': 'Nessun risultato di spedizione disponibile.'}), 500
-
-            # Prepara la risposta via email
-            shipping_details = f"""
-            Servizio: {shipping_result[0]['serviceName']}
-            Prezzo: {shipping_result[0]['price']} {shipping_result[0]['priceCurrency']}
-            """
-
-            # Invia la risposta al mittente
-            email_processor.send_response(sender, shipping_details)
-
-        except Exception as e:
-            print(f"Errore durante l'elaborazione del risultato AI: {str(e)}")
-            email_processor.send_response(sender, "Errore durante l'elaborazione della tua richiesta. Riprova più tardi.")
-
-    def on_error(error):
-        print(f"Errore AI: {error}")
-        email_processor.send_response(sender, "Errore durante l'elaborazione della tua richiesta. Riprova più tardi.")
-
-    # Collegare i callback di completamento o errore
-    process_thread.callback = on_complete
-    process_thread.start()
-
-    return jsonify({'message': 'Email in elaborazione, invieremo una risposta una volta completato.'})
-
-
-# Periodic email checking function
-def periodic_email_check():
-    while True:
-        print("Checking for new emails...")
+    with app.app_context():
         sender, email_content = email_processor.check_email()
 
-        if email_content:
-            print(f"New email received from {sender}. Processing...")
+        if not email_content:
+            logging.info('Nessun nuovo messaggio o errore durante la lettura delle email.')
+            return
 
-            # Inizializza il thread di AI per elaborare il testo ricevuto
-            ai_prompt = ProcessTextAI.generate_ai_prompt_for_shipping_data(email_content)
-            process_thread = ProcessTextAI(text=ai_prompt, language="Italian")
+        logging.info(f"Nuova email da {sender}: {email_content}")
 
-            def on_complete(result):
-                email_processor.send_response(sender, result)
+        ai_prompt = ProcessTextAI.generate_ai_prompt_for_shipping_data(email_content)
+        process_thread = ProcessTextAI(text=ai_prompt, language="English")
 
-            def on_error(error):
-                print(f"Error during email processing: {error}")
+        def on_complete(result):
+            with app.app_context():
+                try:
+                    extracted_data = json.loads(result)
+                    peso = extracted_data.get('weight')
+                    dimensions = extracted_data.get('dimensions', {})
+                    length = dimensions.get('length')
+                    width = dimensions.get('width')
+                    height = dimensions.get('height')
+                    shipper_postal = extracted_data.get('shipper', {}).get('postalCode')
+                    shipper_address = extracted_data.get('shipper', {}).get('address')
+                    receiver_postal = extracted_data.get('receiver', {}).get('postalCode')
+                    receiver_address = extracted_data.get('receiver', {}).get('address')
 
-            # Set callbacks
-            process_thread.callback = on_complete
-            process_thread.start()
+                    if not all([peso, length, width, height, shipper_postal, receiver_postal, shipper_address, receiver_address]):
+                        logging.error("Dati incompleti per il preventivo di spedizione.")
+                        return
 
-        time.sleep(60)
+                    shipping_result, error = calculate_shipping(peso, length, width, height, shipper_postal, shipper_address, receiver_postal, receiver_address)
 
+                    if error:
+                        logging.error(f"Errore nella richiesta DHL: {error}")
+                        return
 
-# Avvia il thread per il controllo periodico delle email
-email_check_thread = Thread(target=periodic_email_check)
+                    if not shipping_result:
+                        logging.error("Nessun risultato dalla richiesta di spedizione.")
+                        return
+
+                    shipping_details = f"""
+                    Servizio: {shipping_result[0]['serviceName']}
+                    Prezzo: {shipping_result[0]['price']} {shipping_result[0]['priceCurrency']}
+                    """
+
+                    email_processor.send_response(sender, shipping_details)
+
+                except Exception as e:
+                    logging.error(f"Errore durante l'elaborazione del risultato AI: {str(e)}")
+                    email_processor.send_response(sender, "Errore durante l'elaborazione della tua richiesta. Riprova più tardi.")
+
+        process_thread.callback = on_complete
+        process_thread.start()
+
+# Funzione per controllare la posta ogni minuto
+def check_email_periodically():
+    while True:
+        try:
+            process_email()
+            print('controllo mail...')
+        except Exception as e:
+            logging.error(f"Errore durante il controllo delle email: {str(e)}")
+        time.sleep(60)  # Attendi 60 secondi prima di controllare di nuovo
+
+# Inizia il thread per il controllo periodico delle email
+email_check_thread = Thread(target=check_email_periodically)
 email_check_thread.daemon = True  # Il thread si chiude quando l'app Flask viene terminata
 email_check_thread.start()
+
