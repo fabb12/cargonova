@@ -93,7 +93,7 @@ def send_shipping_request(peso, length, width, height, shipper_postal, shipper_a
     """ % (shipper_postal, shipper_address, receiver_postal, receiver_address, peso, length, width, height)
 
     headers = {
-        "Authorization": "Bearer eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJwcm9maWxlIjpudWxsLCJwbGF0Zm9ybSI6MSwibmFtZSI6IiIsImlzcyI6InNlYXJhdGVzLmNvbSIsImlhdCI6MTcyOTIzNDUzOCwiZXhwIjoxNzI5MjcwNTM4LCJ0b2tlbiI6bnVsbH0.2v1py32NaHsGd3oScXNLLkpEIkmVNQ9lq2vy3rNRaOw",
+        "Authorization": "Bearer eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJwcm9maWxlIjpudWxsLCJwbGF0Zm9ybSI6MSwibmFtZSI6IiIsImlzcyI6InNlYXJhdGVzLmNvbSIsImlhdCI6MTcyOTI3MTE1NSwiZXhwIjoxNzI5MzA3MTU1LCJ0b2tlbiI6bnVsbH0.9nWu7mm2Gmxb-iazpNDlZmHMnof_aqbr04i62iu5aDc",
         'Content-Type': 'application/json'
     }
 
