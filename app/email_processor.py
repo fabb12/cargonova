@@ -113,49 +113,64 @@ class EmailProcessor:
             logging.error(f"Errore durante l'invio del messaggio: {error}")
             raise error
 
-    def process_and_respond(self, sender, email_content):
-        """Esegue il processo di elaborazione AI e invia una risposta con formattazione HTML e un riassunto dettagliato dei dati."""
+    def process_and_respond(self, sender, email_content, result_from):
+        """Esegue il processo di elaborazione AI e invia una risposta con formattazione HTML, un riassunto dettagliato dei dati e il risultato dell'elaborazione AI."""
 
         def ai_callback(result):
             logging.info(f"Risultato dell'elaborazione AI: {result}")
 
-            # Supponiamo che 'result' sia un dizionario con i dati strutturati estratti dall'AI
-            try:
-                extracted_data = json.loads(result)  # Se 'result' è una stringa JSON, la convertiamo in un dizionario
+            # Verifica e log del risultato prima di tentare il parsing JSON
+            if not result:
+                logging.error("Risultato AI vuoto o nullo.")
+                extracted_data_summary = "<p>Errore: il risultato dell'elaborazione è vuoto.</p>"
+            else:
+                try:
+                    # Usa 'result_from' per il parsing JSON
+                    extracted_data = json.loads(
+                        result_from)  # Se 'result_from' è una stringa JSON, la convertiamo in un dizionario
 
-                # Estrai i dati per il riassunto
-                peso = extracted_data.get('weight', 'N/A')
-                dimensions = extracted_data.get('dimensions', {})
-                length = dimensions.get('length', 'N/A')
-                width = dimensions.get('width', 'N/A')
-                height = dimensions.get('height', 'N/A')
-                shipper_postal = extracted_data.get('shipper', {}).get('postalCode', 'N/A')
-                shipper_address = extracted_data.get('shipper', {}).get('address', 'N/A')
-                receiver_postal = extracted_data.get('receiver', {}).get('postalCode', 'N/A')
-                receiver_address = extracted_data.get('receiver', {}).get('address', 'N/A')
+                    # Estrai i dati per il riassunto
+                    peso = extracted_data.get('weight', 'N/A')
+                    dimensions = extracted_data.get('dimensions', {})
+                    length = dimensions.get('length', 'N/A')
+                    width = dimensions.get('width', 'N/A')
+                    height = dimensions.get('height', 'N/A')
+                    shipper_postal = extracted_data.get('shipper', {}).get('postalCode', 'N/A')
+                    shipper_address = extracted_data.get('shipper', {}).get('address', 'N/A')
+                    receiver_postal = extracted_data.get('receiver', {}).get('postalCode', 'N/A')
+                    receiver_address = extracted_data.get('receiver', {}).get('address', 'N/A')
 
-                # Creazione del riassunto con i dati estratti
-                extracted_data_summary = f"""
-                <ul>
-                    <li><strong>Peso:</strong> {peso} kg</li>
-                    <li><strong>Dimensioni:</strong> {length} x {width} x {height} cm</li>
-                    <li><strong>Indirizzo del mittente:</strong> {shipper_address}, CAP: {shipper_postal}</li>
-                    <li><strong>Indirizzo del destinatario:</strong> {receiver_address}, CAP: {receiver_postal}</li>
-                </ul>
-                """
+                    # Creazione del riassunto con i dati estratti
+                    extracted_data_summary = f"""
+                    <ul>
+                        <li><strong>Peso:</strong> {peso} kg</li>
+                        <li><strong>Dimensioni:</strong> {length} x {width} x {height} cm</li>
+                        <li><strong>Indirizzo del mittente:</strong> {shipper_address}, CAP: {shipper_postal}</li>
+                        <li><strong>Indirizzo del destinatario:</strong> {receiver_address}, CAP: {receiver_postal}</li>
+                    </ul>
+                    """
 
-            except json.JSONDecodeError as e:
-                logging.error(f"Errore nel parsing dei dati JSON: {str(e)}")
-                extracted_data_summary = f"<p>Errore nell'elaborazione dei dati: {str(e)}</p>"
+                except json.JSONDecodeError as e:
+                    logging.error(f"Errore nel parsing dei dati JSON: {str(e)}")
+                    extracted_data_summary = f"<p>Errore nell'elaborazione dei dati: il formato JSON è invalido.</p>"
+                except Exception as e:
+                    logging.error(f"Errore inatteso nell'elaborazione dei dati: {str(e)}")
+                    extracted_data_summary = f"<p>Errore inatteso: {str(e)}</p>"
 
             # Link o pulsante per accettare l'offerta
             accept_offer_link = f"""
             <p>
-                <a href="https://cargonova.onrender.com/response_email_page?email={sender}" 
+                <a href="https://cargonova.onrender.com/" 
                    style="background-color: #4CAF50; color: white; padding: 10px 20px; text-align: center; text-decoration: none; display: inline-block; font-size: 16px; border-radius: 5px;">
                    Accetta Offerta
                 </a>
             </p>
+            """
+
+            # Aggiunta del risultato completo dell'elaborazione
+            result_content = f"""
+            <h3>Risultato dell'elaborazione della tua richiesta di spedizione:</h3>
+            <pre>{result}</pre>
             """
 
             # Creazione della risposta HTML con formattazione
@@ -171,6 +186,8 @@ class EmailProcessor:
                 <p>Se desideri accettare l'offerta, clicca sul pulsante qui sotto:</p>
 
                 {accept_offer_link}
+
+                {result_content}
 
                 <p>Se hai ulteriori domande, non esitare a contattarci.</p>
 

@@ -175,7 +175,7 @@ def process_email():
                     Prezzo: {shipping_result[0]['price']} {shipping_result[0]['priceCurrency']}
                     """
 
-                    email_processor.process_and_respond(sender, shipping_details)
+                    email_processor.process_and_respond(sender, shipping_details, result)
 
                 except Exception as e:
                     logging.error(f"Errore durante l'elaborazione del risultato AI: {str(e)}")
