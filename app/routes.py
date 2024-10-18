@@ -5,6 +5,7 @@ from threading import Thread
 import time, json
 import logging
 from .email_processor import EmailProcessor, ProcessTextAI
+from .services import shipping_request
 
 # Configurazione delle API e dell'email
 email_processor = EmailProcessor(
@@ -17,85 +18,6 @@ email_processor = EmailProcessor(
 @app.route('/')
 def index():
     return render_template('index.html')
-
-# Funzione per inviare una richiesta di spedizione e ottenere un preventivo
-def calculate_shipping(peso, length, width, height, shipper_postal, shipper_address, receiver_postal, receiver_address):
-    url = "https://delivery-api.searates.com/graphql"
-    query = """
-    {
-      calculateRates(
-        carrier: DHLEXPRESS
-        shipmentDetails: {
-          shipperDetails: {
-            postalAddress: {
-              postalCode: "%s"
-              cityName: "Odesa"
-              countryCode: "UA"
-              street: "%s"
-              state: ""
-            }
-            contactInformation: {
-              fullName: "John Doe"
-              companyName: "John Do"
-              phone: "+61 4 1234 5678"
-              email: "john.doe@gmail.com"
-            }
-          }
-          receiverDetails: {
-            postalAddress: {
-              postalCode: "%s"
-              cityName: "New York"
-              countryCode: "US"
-              street: "%s"
-              state: "NY"
-            }
-            contactInformation: {
-              fullName: "Jane Doe"
-              companyName: "Jane Doe"
-              phone: "+44 0161 98765432"
-              email: "jane.doe@gmail.com"
-            }
-          }
-          packages: [
-            {
-              weight: { 
-                value: %s
-                unit: KG 
-              }
-              dimensions: { 
-                length: %s
-                width: %s
-                height: %s
-                unit: CM
-              }
-            }
-          ]
-          plannedShippingDate: "2024-03-18"
-        }
-      ) {
-        price
-        priceCurrency
-        serviceName
-        serviceCode
-      }
-    }
-    """ % (shipper_postal, shipper_address, receiver_postal, receiver_address, peso, length, width, height)
-
-    headers = {
-        "Authorization": "Bearer eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJwcm9maWxlIjpudWxsLCJwbGF0Zm9ybSI6MSwibmFtZSI6IiIsImlzcyI6InNlYXJhdGVzLmNvbSIsImlhdCI6MTcyOTEwNTIzNSwiZXhwIjoxNzI5MTQxMjM1LCJ0b2tlbiI6bnVsbH0.3XtBsj3huIS2kc9gMfX9t4fxm2qp5kXD2mEpadTvn5g",
-        'Content-Type': 'application/json'
-    }
-
-    try:
-        response = requests.post(url, json={"query": query}, headers=headers)
-        if response.status_code == 200:
-            return response.json().get('data', {}).get('calculateRates', [])
-        else:
-            logging.error(f"Errore DHL API: {response.text}")
-            return None, response.text
-    except Exception as e:
-        logging.error(f"Errore durante la richiesta DHL: {str(e)}")
-        return None, str(e)
 
 # Funzione per processare l'email ricevuta e generare un preventivo
 def process_email():
@@ -129,7 +51,7 @@ def process_email():
                         logging.error("Dati incompleti per il preventivo di spedizione.")
                         return
 
-                    shipping_result, error = calculate_shipping(peso, length, width, height, shipper_postal, shipper_address, receiver_postal, receiver_address)
+                    shipping_result, error = shipping_request(peso, length, width, height, shipper_postal, shipper_address, receiver_postal, receiver_address)
 
                     if error:
                         logging.error(f"Errore nella richiesta DHL: {error}")
@@ -161,7 +83,7 @@ def check_email_periodically():
             print('controllo mail...')
         except Exception as e:
             logging.error(f"Errore durante il controllo delle email: {str(e)}")
-        time.sleep(60)  # Attendi 60 secondi prima di controllare di nuovo
+        time.sleep(120)  # Attendi 60 secondi prima di controllare di nuovo
 
 # Inizia il thread per il controllo periodico delle email
 email_check_thread = Thread(target=check_email_periodically)

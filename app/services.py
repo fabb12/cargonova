@@ -206,7 +206,7 @@ def shipping_request():
 
     # Header con autorizzazione Bearer
     headers = {
-        "Authorization": "Bearer eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJwcm9maWxlIjpudWxsLCJwbGF0Zm9ybSI6MSwibmFtZSI6IiIsImlzcyI6InNlYXJhdGVzLmNvbSIsImlhdCI6MTcyOTEwNTIzNSwiZXhwIjoxNzI5MTQxMjM1LCJ0b2tlbiI6bnVsbH0.3XtBsj3huIS2kc9gMfX9t4fxm2qp5kXD2mEpadTvn5g",
+        "Authorization": "Bearer eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJwcm9maWxlIjpudWxsLCJwbGF0Zm9ybSI6MSwibmFtZSI6IiIsImlzcyI6InNlYXJhdGVzLmNvbSIsImlhdCI6MTcyOTIzNDUzOCwiZXhwIjoxNzI5MjcwNTM4LCJ0b2tlbiI6bnVsbH0.2v1py32NaHsGd3oScXNLLkpEIkmVNQ9lq2vy3rNRaOw",
         'Content-Type': 'application/json'
     }
 
@@ -220,12 +220,15 @@ def shipping_request():
         # Verifica se la risposta è stata ricevuta correttamente
         if response.status_code == 200:
             data = response.json().get('data', {}).get('calculateRates', [])
+            print(f"Dati della risposta API: {data}")  # Log dei dati API
             if not data:
                 return render_template('error.html', error="Nessuna tariffa disponibile per i dati inseriti.")
             return render_template('shipping_quotes.html', quotes=data)
         else:
             return render_template('error.html', error="Errore nella risposta dell'API SeaRates", details=response.text)
     except requests.exceptions.HTTPError as http_err:
+        print(f"Errore HTTP: {str(http_err)}")  # Log dell'errore HTTP
         return render_template('error.html', error="Errore HTTP", details=str(http_err))
     except Exception as e:
+        print(f"Errore Generale: {str(e)}")  # Log dell'errore generico
         return render_template('error.html', error="Errore di connessione all'API", details=str(e))
