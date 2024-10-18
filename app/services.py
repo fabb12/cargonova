@@ -249,3 +249,18 @@ def shipping_request():
     except requests.exceptions.RequestException as e:
         logging.error(f"Errore durante la richiesta HTTP: {str(e)}")
         return render_template('error.html', error="Errore durante la richiesta all'API", details=str(e))
+
+
+@app.route('/accept_offer')
+def accept_offer():
+    """Endpoint per accettare l'offerta."""
+    email = request.args.get('email')
+
+    if email:
+        # Qui puoi gestire l'accettazione dell'offerta. Ad esempio, puoi aggiornare un database,
+        # inviare un'email di conferma, o altro.
+        logging.info(f"L'offerta è stata accettata dall'utente con email: {email}")
+        return render_template('offer_accepted.html', email=email)
+    else:
+        logging.error("Email non fornita nella richiesta.")
+        return render_template('error.html', error="Errore nell'accettazione dell'offerta: email non fornita.")
