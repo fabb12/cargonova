@@ -257,6 +257,7 @@ def process_quotation_email(sender, email_content):
     Processa un'email contenente una risposta a una quotazione.
     Estrai peso, dimensioni e la quotazione proposta usando un'AI.
     Se le dimensioni non sono presenti ma è presente il volume (CBM), calcolale.
+    Inoltre, calcola il costo totale della spedizione basato sul peso e il prezzo per chilogrammo (se disponibile).
     """
     try:
         # Genera il prompt per l'AI
@@ -284,30 +285,42 @@ def process_quotation_email(sender, email_content):
                     volume = extracted_data.get('volume', 'Dato mancante')
                     quotation = extracted_data.get('quotation', 'Quotazione non trovata')
 
-                    # Se le dimensioni sono "Dato mancante", ma abbiamo il volume, stimiamo le dimensioni
-                    if length == 'Dato mancante' or width == 'Dato mancante' or height == 'Dato mancante':
-                        if volume != 'Dato mancante':
-                            try:
-                                # Trasformiamo il volume da metri cubi a cm cubici per coerenza
-                                volume_m3 = float(volume)
-                                length_m = 1.2  # Lunghezza standard della paletta in metri
-                                width_m = 0.8   # Larghezza standard della paletta in metri
-                                height_m = volume_m3 / (length_m * width_m)
-                                length = round(length_m * 100)  # Converti in cm
-                                width = round(width_m * 100)    # Converti in cm
-                                height = round(height_m * 100)  # Converti in cm
-                            except ValueError:
-                                logging.error("Errore nel calcolo delle dimensioni dalla CBM")
-                                length = width = height = 'Dato mancante'
+                    # Lunghezza e larghezza fisse per una Euro Pallet (in metri)
+                    length_m = 1.2  # Lunghezza standard di una Euro Pallet in metri (120 cm)
+                    width_m = 0.8   # Larghezza standard di una Euro Pallet in metri (80 cm)
+
+                    # Se le dimensioni sono mancanti, calcola l'altezza usando il volume
+                    if volume != 'Dato mancante':
+                        try:
+                            volume_m3 = float(volume)  # Volume in CBM
+                            # Calcolo dell'altezza in metri
+                            height_m = volume_m3 / (length_m * width_m)
+                            # Converti lunghezza, larghezza e altezza in cm
+                            length = round(length_m * 100)  # 120 cm
+                            width = round(width_m * 100)    # 80 cm
+                            height = round(height_m * 100)  # Altezza calcolata in cm
+                        except ValueError:
+                            logging.error("Errore nel calcolo delle dimensioni dalla CBM")
+                            length = width = height = 'Dato mancante'
+
+                    # Calcolo del costo totale se abbiamo la quotazione e il peso
+                    total_cost = 'Non disponibile'
+                    if peso != 'Dato mancante' and "USD" in quotation:
+                        try:
+                            # Estrai il valore della quotazione (prezzo per kg) dalla stringa
+                            price_per_kg = float(re.search(r"(\d+\.\d+)\s*USD", quotation).group(1))
+                            total_cost = round(price_per_kg * float(peso), 2)  # Calcola il costo totale
+                        except (AttributeError, ValueError):
+                            logging.error("Errore nel calcolo del costo totale")
 
                     # Informazioni standard su una paletta europea
                     euro_pallet_info = """
                     <p><strong>Paletta standard (Euro Pallet):</strong></p>
-                    <p>Le dimensioni più comuni per una paletta europea (Euro Pallet) sono:</p>
+                    <p>Le dimensioni comuni per una paletta europea sono:</p>
                     <ul>
                         <li><strong>Lunghezza:</strong> 120 cm</li>
                         <li><strong>Larghezza:</strong> 80 cm</li>
-                        <li><strong>Altezza:</strong> variabile (stimata in base al volume o alla configurazione del carico)</li>
+                        <li><strong>Altezza:</strong> calcolata in base al volume</li>
                     </ul>
                     """
 
@@ -324,6 +337,7 @@ def process_quotation_email(sender, email_content):
                             <li><strong>Dimensioni:</strong> {length} x {width} x {height} cm</li>
                             <li><strong>Volume:</strong> {volume} CBM</li>
                             <li><strong>Quotazione:</strong> {quotation}</li>
+                            <li><strong>Costo totale stimato:</strong> {total_cost} USD</li>
                         </ul>
 
                         {euro_pallet_info}
