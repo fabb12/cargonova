@@ -1,12 +1,9 @@
 from app import app
-from flask import render_template, jsonify
-import requests
+from flask import render_template
 from threading import Thread
 import time, json
-import logging
 from .email_processor import EmailProcessor, ProcessTextAI
-from .services import shipping_request
-
+import re
 # Configurazione delle API e dell'email
 email_processor = EmailProcessor(
     imap_server='imap.gmail.com',
@@ -126,6 +123,7 @@ def send_shipping_request(peso, length, width, height, shipper_postal, shipper_a
 
 # Funzione per processare l'email ricevuta e generare un preventivo
 
+
 def process_email():
     with app.app_context():
         sender, email_content = email_processor.check_email()
@@ -136,105 +134,269 @@ def process_email():
 
         logging.info(f"Nuova email da {sender}: {email_content}")
 
-        # Genera il prompt per l'AI
-        ai_prompt = ProcessTextAI.generate_ai_prompt_for_shipping_data(email_content)
-        process_thread = ProcessTextAI(text=ai_prompt, language="Italian")
+        # 1. Controlliamo se si tratta di una richiesta di quotazione o di una richiesta di spedizione
+        if is_quotation_email(email_content):
+            # Caso: Risposta a una quotazione
+            process_quotation_email(sender, email_content)
+        elif is_shipping_request_email(email_content):
+            # Caso: Richiesta di spedizione
+            process_shipping_request_email(sender, email_content)
+        else:
+            logging.info('Email non riconosciuta come quotazione o richiesta di spedizione.')
+            return
 
+
+def is_quotation_email(email_content):
+    """
+    Determina se l'email è una quotazione basata su parole chiave specifiche e pattern di valuta.
+    """
+    # Verifica la presenza di valute come USD, EUR, ecc.
+    currency_pattern = r'\b(?:USD|EUR|GBP|CHF|AUD|JPY)\b'
+
+    # Parole chiave specifiche delle quotazioni
+    keywords = ["EXW", "AF", "DAILY", "ROUTE", "CHARGES", "TERMINAL"]
+
+    # Controlliamo se ci sono valute e parole chiave
+    if re.search(currency_pattern, email_content) and any(keyword in email_content.upper() for keyword in keywords):
+        return True
+
+    # Controlliamo se ci sono pattern tipici di una quotazione di peso e volume
+    weight_pattern = r'\b\d+(?:\.\d+)?\s*(?:KG|CBM)\b'
+    if re.search(weight_pattern, email_content):
+        return True
+
+    return False
+
+
+def is_shipping_request_email(email_content):
+    """
+    Determina se l'email è una richiesta di spedizione basata su parole chiave specifiche.
+    """
+    # Parole chiave o frasi tipiche di una richiesta di spedizione
+    keywords = ["spedizione", "Richiediamo", "paletta", "da ", "a "]
+
+    # Cerchiamo se una qualsiasi delle parole chiave è presente
+    return any(keyword.lower() in email_content.lower() for keyword in keywords)
+
+
+def process_shipping_request_email(sender, email_content):
+    # Genera il prompt per l'AI per la richiesta di spedizione
+    ai_prompt = ProcessTextAI.generate_ai_prompt_for_shipping_data(email_content)
+    process_thread = ProcessTextAI(text=ai_prompt, language="Italian")
+
+    def on_complete(result):
+        with app.app_context():
+            try:
+                # Prova a estrarre i dati JSON dal risultato
+                extracted_data = json.loads(result)
+
+                # Estrai i dati e usa "Dato mancante" per campi vuoti
+                peso = extracted_data.get('weight', 'Dato mancante')
+                dimensions = extracted_data.get('dimensions', {})
+                length = dimensions.get('length', 'Dato mancante')
+                width = dimensions.get('width', 'Dato mancante')
+                height = dimensions.get('height', 'Dato mancante')
+                shipper_postal = extracted_data.get('shipper', {}).get('postalCode', 'Dato mancante')
+                shipper_address = extracted_data.get('shipper', {}).get('address', 'Dato mancante')
+                receiver_postal = extracted_data.get('receiver', {}).get('postalCode', 'Dato mancante')
+                receiver_address = extracted_data.get('receiver', {}).get('address', 'Dato mancante')
+
+                # Prova a inviare la richiesta di spedizione
+                shipping_result, error = send_shipping_request(
+                    peso, length, width, height, shipper_postal, shipper_address, receiver_postal, receiver_address
+                )
+
+                if error or not shipping_result:
+                    logging.error(f"Errore nella richiesta di spedizione: {error}. Uso dati fittizi.")
+                    # Se la richiesta fallisce, utilizza dati fittizi
+                    shipping_result = [{
+                        'serviceName': 'DHL Express Fittizio',
+                        'price': 99.99,
+                        'priceCurrency': 'USD'
+                    }]
+
+                # Dettagli della spedizione da inserire nella risposta
+                shipping_details = f"""
+                Servizio: {shipping_result[0]['serviceName']}<br>
+                Prezzo: {shipping_result[0]['price']} {shipping_result[0]['priceCurrency']}
+                """
+
+                # Riassunto dei dati elaborati dall'AI (con eventuali dati mancanti indicati)
+                ai_summary = f"""
+                <ul>
+                    <li><strong>Peso:</strong> {peso} kg</li>
+                    <li><strong>Dimensioni:</strong> {length} x {width} x {height} cm</li>
+                    <li><strong>Indirizzo del mittente:</strong> {shipper_address}, CAP: {shipper_postal}</li>
+                    <li><strong>Indirizzo del destinatario:</strong> {receiver_address}, CAP: {receiver_postal}</li>
+                </ul>
+                """
+
+                # Creazione del messaggio email completo
+                email_processor.process_and_respond(sender, f"{shipping_details}<br>{ai_summary}", result)
+
+            except json.JSONDecodeError as e:
+                logging.error(f"Errore nel parsing dei dati JSON: {str(e)}")
+                # Invia una risposta con dati fittizi in caso di errore di parsing
+                shipping_result = [{
+                    'serviceName': 'DHL Express Fittizio',
+                    'price': 99.99,
+                    'priceCurrency': 'USD'
+                }]
+                shipping_details = f"""
+                Servizio: {shipping_result[0]['serviceName']}<br>
+                Prezzo: {shipping_result[0]['price']} {shipping_result[0]['priceCurrency']}
+                """
+                ai_summary = f"<p>Errore nel parsing dei dati. Dati fittizi utilizzati.</p>"
+                email_processor.process_and_respond(sender, f"{shipping_details}<br>{ai_summary}", result)
+
+    process_thread.callback = on_complete
+    process_thread.start()
+
+def process_quotation_email(sender, email_content):
+    """
+    Processa un'email contenente una risposta a una quotazione.
+    Estrai peso, dimensioni e la quotazione proposta usando un'AI.
+    Se le dimensioni non sono presenti ma è presente il volume (CBM), calcolale.
+    """
+    try:
+        # Genera il prompt per l'AI
+        ai_prompt = generate_ai_prompt_for_quotation(email_content)
+        process_thread = ProcessTextAI(text=ai_prompt, language="English")  # Usa l'AI per processare
+
+        # Funzione di callback da eseguire al termine del task AI
         def on_complete(result):
             with app.app_context():
                 try:
+                    # Aggiungi un controllo per verificare se il risultato è vuoto
+                    if not result or result.strip() == "":
+                        raise ValueError("Risultato vuoto dall'AI.")
+
+                    logging.info(f"Risultato AI: {result}")  # Logga il risultato AI per debug
+
                     # Prova a estrarre i dati JSON dal risultato
                     extracted_data = json.loads(result)
 
-                    # Estrai i dati e usa "Dato mancante" per campi vuoti
                     peso = extracted_data.get('weight', 'Dato mancante')
                     dimensions = extracted_data.get('dimensions', {})
                     length = dimensions.get('length', 'Dato mancante')
                     width = dimensions.get('width', 'Dato mancante')
                     height = dimensions.get('height', 'Dato mancante')
-                    shipper_postal = extracted_data.get('shipper', {}).get('postalCode', 'Dato mancante')
-                    shipper_address = extracted_data.get('shipper', {}).get('address', 'Dato mancante')
-                    receiver_postal = extracted_data.get('receiver', {}).get('postalCode', 'Dato mancante')
-                    receiver_address = extracted_data.get('receiver', {}).get('address', 'Dato mancante')
+                    volume = extracted_data.get('volume', 'Dato mancante')
+                    quotation = extracted_data.get('quotation', 'Quotazione non trovata')
 
-                    # Verifica i campi mancanti e logga un avviso
-                    missing_fields = []
-                    if peso == 'Dato mancante': missing_fields.append('peso')
-                    if length == 'Dato mancante': missing_fields.append('length')
-                    if width == 'Dato mancante': missing_fields.append('width')
-                    if height == 'Dato mancante': missing_fields.append('height')
-                    if shipper_postal == 'Dato mancante': missing_fields.append('shipper_postal')
-                    if receiver_postal == 'Dato mancante': missing_fields.append('receiver_postal')
-                    if shipper_address == 'Dato mancante': missing_fields.append('shipper_address')
-                    if receiver_address == 'Dato mancante': missing_fields.append('receiver_address')
+                    # Se le dimensioni sono "Dato mancante", ma abbiamo il volume, stimiamo le dimensioni
+                    if length == 'Dato mancante' or width == 'Dato mancante' or height == 'Dato mancante':
+                        if volume != 'Dato mancante':
+                            try:
+                                # Trasformiamo il volume da metri cubi a cm cubici per coerenza
+                                volume_m3 = float(volume)
+                                length_m = 1.2  # Lunghezza standard della paletta in metri
+                                width_m = 0.8   # Larghezza standard della paletta in metri
+                                height_m = volume_m3 / (length_m * width_m)
+                                length = round(length_m * 100)  # Converti in cm
+                                width = round(width_m * 100)    # Converti in cm
+                                height = round(height_m * 100)  # Converti in cm
+                            except ValueError:
+                                logging.error("Errore nel calcolo delle dimensioni dalla CBM")
+                                length = width = height = 'Dato mancante'
 
-                    if missing_fields:
-                        logging.warning(f"I seguenti campi sono mancanti: {', '.join(missing_fields)}")
-
-                    # Prova a inviare la richiesta di spedizione
-                    shipping_result, error = send_shipping_request(
-                        peso, length, width, height, shipper_postal, shipper_address, receiver_postal, receiver_address
-                    )
-
-                    if error or not shipping_result:
-                        logging.error(f"Errore nella richiesta di spedizione: {error}. Uso dati fittizi.")
-                        # Se la richiesta fallisce, utilizza dati fittizi
-                        shipping_result = [{
-                            'serviceName': 'DHL Express Fittizio',
-                            'price': 99.99,
-                            'priceCurrency': 'USD'
-                        }]
-
-                    # Dettagli della spedizione da inserire nella risposta
-                    shipping_details = f"""
-                    Servizio: {shipping_result[0]['serviceName']}<br>
-                    Prezzo: {shipping_result[0]['price']} {shipping_result[0]['priceCurrency']}
-                    """
-
-                    # Riassunto dei dati elaborati dall'AI (con eventuali dati mancanti indicati)
-                    ai_summary = f"""
+                    # Informazioni standard su una paletta europea
+                    euro_pallet_info = """
+                    <p><strong>Paletta standard (Euro Pallet):</strong></p>
+                    <p>Le dimensioni più comuni per una paletta europea (Euro Pallet) sono:</p>
                     <ul>
-                        <li><strong>Peso:</strong> {peso} kg</li>
-                        <li><strong>Dimensioni:</strong> {length} x {width} x {height} cm</li>
-                        <li><strong>Indirizzo del mittente:</strong> {shipper_address}, CAP: {shipper_postal}</li>
-                        <li><strong>Indirizzo del destinatario:</strong> {receiver_address}, CAP: {receiver_postal}</li>
+                        <li><strong>Lunghezza:</strong> 120 cm</li>
+                        <li><strong>Larghezza:</strong> 80 cm</li>
+                        <li><strong>Altezza:</strong> variabile (stimata in base al volume o alla configurazione del carico)</li>
                     </ul>
                     """
 
-                    # Creazione del messaggio email completo
-                    email_processor.process_and_respond(sender, f"{shipping_details}<br>{ai_summary}", result)
+                    # Crea il messaggio di risposta con la quotazione e le dimensioni stimate
+                    response_message = f"""
+                    <html>
+                    <body>
+                        <p>Gentile {sender},</p>
+
+                        <p>Grazie per la tua quotazione. Ecco il riassunto della tua offerta:</p>
+
+                        <ul>
+                            <li><strong>Peso:</strong> {peso} kg</li>
+                            <li><strong>Dimensioni:</strong> {length} x {width} x {height} cm</li>
+                            <li><strong>Volume:</strong> {volume} CBM</li>
+                            <li><strong>Quotazione:</strong> {quotation}</li>
+                        </ul>
+
+                        {euro_pallet_info}
+
+                        <p>Se desideri accettare l'offerta, clicca sul pulsante qui sotto:</p>
+
+                        <p>
+                            <a href="https://cargonova.onrender.com/accept_offer?email={sender}&weight={peso}&destination=ZRH"
+                               style="background-color: #4CAF50; color: white; padding: 10px 20px; text-align: center; text-decoration: none; display: inline-block; font-size: 16px; border-radius: 5px;">
+                               Accetta Offerta
+                            </a>
+                        </p>
+
+                        <p>Cordiali saluti,</p>
+                        <p><strong>Cargonova - Smarter Shipping</strong></p>
+                    </body>
+                    </html>
+                    """
+
+                    # Invia la risposta
+                    email_processor.send_response(sender, response_message, html=True)
 
                 except json.JSONDecodeError as e:
-                    logging.error(f"Errore nel parsing dei dati JSON: {str(e)}")
-                    # Invia una risposta con dati fittizi in caso di errore di parsing
-                    shipping_result = [{
-                        'serviceName': 'DHL Express Fittizio',
-                        'price': 99.99,
-                        'priceCurrency': 'USD'
-                    }]
-                    shipping_details = f"""
-                    Servizio: {shipping_result[0]['serviceName']}<br>
-                    Prezzo: {shipping_result[0]['price']} {shipping_result[0]['priceCurrency']}
-                    """
-                    ai_summary = f"<p>Errore nel parsing dei dati. Dati fittizi utilizzati.</p>"
-                    email_processor.process_and_respond(sender, f"{shipping_details}<br>{ai_summary}", result)
+                    logging.error(f"Errore nel parsing del risultato AI: {str(e)}")
+                    logging.error(f"Risultato AI non valido: {result}")
+                except ValueError as ve:
+                    logging.error(f"Errore: {str(ve)}")
                 except Exception as e:
                     logging.error(f"Errore durante l'elaborazione del risultato AI: {str(e)}")
-                    # Invia una risposta con dati fittizi in caso di errore generico
-                    shipping_result = [{
-                        'serviceName': 'DHL Express Fittizio',
-                        'price': 99.99,
-                        'priceCurrency': 'USD'
-                    }]
-                    shipping_details = f"""
-                    Servizio: {shipping_result[0]['serviceName']}<br>
-                    Prezzo: {shipping_result[0]['price']} {shipping_result[0]['priceCurrency']}
-                    """
-                    ai_summary = f"<p>Errore nell'elaborazione. Dati fittizi utilizzati.</p>"
-                    email_processor.process_and_respond(sender, f"{shipping_details}<br>{ai_summary}", result)
 
+        # Esegui il task AI in un thread
         process_thread.callback = on_complete
         process_thread.start()
+
+    except Exception as e:
+        logging.error(f"Errore durante l'elaborazione dell'email di quotazione: {e}")
+
+def generate_ai_prompt_for_quotation(email_content):
+    """
+    Genera un prompt per estrarre peso, dimensioni e quotazione dall'email.
+    L'AI deve restituire solo il JSON come risultato, e dedurre le dimensioni in base al volume (CBM) se non specificate.
+    """
+    return f"""
+    Please extract the following shipping and quotation details from the email below:
+
+    1. Weight (in KG)
+    2. Dimensions (Length, Width, Height in cm)
+    3. Quotation (price with the currency, e.g., 3.69 USD, 200 EUR, etc.)
+    4. Volume (in CBM)
+
+    If dimensions (Length, Width, Height) are missing but Volume (CBM) is available, estimate the dimensions assuming a standard pallet size:
+    - Standard pallet length: 1.2 meters
+    - Standard pallet width: 0.8 meters
+    - Height should be calculated based on the formula: Height = Volume / (Length * Width)
+
+    Email content:
+    {email_content}
+
+    Return ONLY the following JSON object as the response, with no additional text:
+
+    {{
+        "weight": "value in KG",
+        "dimensions": {{
+            "length": "value in cm",
+            "width": "value in cm",
+            "height": "value in cm"
+        }},
+        "quotation": "value with currency",
+        "volume": "value in CBM"
+    }}
+
+    If any of these details are missing, use "Not Available".
+    """
 
 
 # Funzione per controllare la posta ogni minuto
