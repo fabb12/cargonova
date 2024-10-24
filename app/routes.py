@@ -305,21 +305,18 @@ def process_quotation_email(sender, email_content):
                             # Totale nolo in CHF (USD convertiti in CHF)
                             total_nolo_chf = total_nolo_usd * cambio_usd_chf
 
-                            # AF CHF (Totale nolo + spese varie)
-                            af_chf = total_nolo_chf * float(peso)
-
                             # Totale delle spese
                             total_spese_chf = spese_exw_chf + transped_dogana_chf + spese_import_zrh_chf + tax_zrh_chf + ctt_donato_chf
 
                             # Calcolo del profitto (10%)
-                            profitto = (af_chf + total_spese_chf) * nostro_profit_percentuale
+                            profitto = (total_nolo_chf + total_spese_chf) * nostro_profit_percentuale
 
                             # Calcolo del totale finale
-                            total_chf = af_chf + total_spese_chf + profitto
+                            total_chf = total_nolo_chf + total_spese_chf + profitto
 
                         except (AttributeError, ValueError):
                             logging.error("Errore nel calcolo del costo totale")
-                            total_nolo_usd = total_nolo_chf = af_chf = total_spese_chf = profitto = total_chf = "Errore nei calcoli"
+                            total_nolo_usd = total_nolo_chf = total_spese_chf = profitto = total_chf = "Errore nei calcoli"
 
                     # Informazioni standard su una paletta europea
                     euro_pallet_info = """
@@ -389,6 +386,8 @@ def process_quotation_email(sender, email_content):
 
     except Exception as e:
         logging.error(f"Errore durante l'elaborazione dell'email di quotazione: {e}")
+
+
 def generate_ai_prompt_for_quotation(email_content):
     """
     Genera un prompt per estrarre peso, dimensioni e quotazione dall'email.
