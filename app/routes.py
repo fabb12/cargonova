@@ -252,12 +252,12 @@ def process_shipping_request_email(sender, email_content):
     process_thread.callback = on_complete
     process_thread.start()
 
+
 def process_quotation_email(sender, email_content):
     """
     Processa un'email contenente una risposta a una quotazione.
     Estrai peso, dimensioni e la quotazione proposta usando un'AI.
-    Se le dimensioni non sono presenti ma è presente il volume (CBM), calcolale.
-    Inoltre, calcola il costo totale della spedizione basato sul peso e il prezzo per chilogrammo (se disponibile).
+    Calcola il costo totale finale della spedizione applicando spese e margini di profitto.
     """
     try:
         # Genera il prompt per l'AI
@@ -285,33 +285,41 @@ def process_quotation_email(sender, email_content):
                     volume = extracted_data.get('volume', 'Dato mancante')
                     quotation = extracted_data.get('quotation', 'Quotazione non trovata')
 
-                    # Lunghezza e larghezza fisse per una Euro Pallet (in metri)
-                    length_m = 1.2  # Lunghezza standard di una Euro Pallet in metri (120 cm)
-                    width_m = 0.8   # Larghezza standard di una Euro Pallet in metri (80 cm)
-
-                    # Se le dimensioni sono mancanti, calcola l'altezza usando il volume
-                    if volume != 'Dato mancante':
-                        try:
-                            volume_m3 = float(volume)  # Volume in CBM
-                            # Calcolo dell'altezza in metri
-                            height_m = volume_m3 / (length_m * width_m)
-                            # Converti lunghezza, larghezza e altezza in cm
-                            length = round(length_m * 100)  # 120 cm
-                            width = round(width_m * 100)    # 80 cm
-                            height = round(height_m * 100)  # Altezza calcolata in cm
-                        except ValueError:
-                            logging.error("Errore nel calcolo delle dimensioni dalla CBM")
-                            length = width = height = 'Dato mancante'
-
-                    # Calcolo del costo totale se abbiamo la quotazione e il peso
-                    total_cost = 'Non disponibile'
+                    # Se peso e quotazione sono presenti, procediamo con il calcolo del costo totale
                     if peso != 'Dato mancante' and "USD" in quotation:
                         try:
-                            # Estrai il valore della quotazione (prezzo per kg) dalla stringa
+                            # Estrarre il prezzo per kg dalla quotazione (es. 4.35 USD/KG)
                             price_per_kg = float(re.search(r"(\d+\.\d+)\s*USD", quotation).group(1))
-                            total_cost = round(price_per_kg * float(peso), 2)  # Calcola il costo totale
+                            total_nolo_usd = price_per_kg * float(peso)  # Totale nolo in USD
+
+                            # Definizione delle variabili
+                            cambio_usd_chf = 0.86  # Tasso di cambio USD -> CHF
+                            spese_exw_usd = 150.0  # Spese EXW in USD
+                            spese_exw_chf = spese_exw_usd * cambio_usd_chf  # Conversione in CHF
+                            transped_dogana_chf = 50.0  # Spese dogana Transped
+                            spese_import_zrh_chf = 20.0  # Spese import ZRH
+                            tax_zrh_chf = 7.4  # Tasse ZRH
+                            ctt_donato_chf = 50.0  # Spese CTT o Donato
+                            nostro_profit_percentuale = 0.10  # Profitto aziendale del 10%
+
+                            # Totale nolo in CHF (USD convertiti in CHF)
+                            total_nolo_chf = total_nolo_usd * cambio_usd_chf
+
+                            # AF CHF (Totale nolo + spese varie)
+                            af_chf = total_nolo_chf * float(peso)
+
+                            # Totale delle spese
+                            total_spese_chf = spese_exw_chf + transped_dogana_chf + spese_import_zrh_chf + tax_zrh_chf + ctt_donato_chf
+
+                            # Calcolo del profitto (10%)
+                            profitto = (af_chf + total_spese_chf) * nostro_profit_percentuale
+
+                            # Calcolo del totale finale
+                            total_chf = af_chf + total_spese_chf + profitto
+
                         except (AttributeError, ValueError):
                             logging.error("Errore nel calcolo del costo totale")
+                            total_nolo_usd = total_nolo_chf = af_chf = total_spese_chf = profitto = total_chf = "Errore nei calcoli"
 
                     # Informazioni standard su una paletta europea
                     euro_pallet_info = """
@@ -324,7 +332,7 @@ def process_quotation_email(sender, email_content):
                     </ul>
                     """
 
-                    # Crea il messaggio di risposta con la quotazione e le dimensioni stimate
+                    # Crea il messaggio di risposta con la quotazione e il prezzo finale
                     response_message = f"""
                     <html>
                     <body>
@@ -336,8 +344,15 @@ def process_quotation_email(sender, email_content):
                             <li><strong>Peso:</strong> {peso} kg</li>
                             <li><strong>Dimensioni:</strong> {length} x {width} x {height} cm</li>
                             <li><strong>Volume:</strong> {volume} CBM</li>
-                            <li><strong>Quotazione:</strong> {quotation}</li>
-                            <li><strong>Costo totale stimato:</strong> {total_cost} USD</li>
+                            <li><strong>Quotazione (USD per KG):</strong> {quotation}</li>
+                            <li><strong>Totale nolo (USD):</strong> {total_nolo_usd} USD</li>
+                            <li><strong>Totale nolo (CHF):</strong> {total_nolo_chf:.2f} CHF</li>
+                            <li><strong>Spese EXW (CHF):</strong> {spese_exw_chf:.2f} CHF</li>
+                            <li><strong>Spese dogana Transped (CHF):</strong> {transped_dogana_chf:.2f} CHF</li>
+                            <li><strong>Spese import ZRH (CHF):</strong> {spese_import_zrh_chf:.2f} CHF</li>
+                            <li><strong>Tasse ZRH (CHF):</strong> {tax_zrh_chf:.2f} CHF</li>
+                            <li><strong>Profitto (CHF):</strong> {profitto:.2f} CHF</li>
+                            <li><strong>Totale finale (CHF):</strong> {total_chf:.2f} CHF</li>
                         </ul>
 
                         {euro_pallet_info}
@@ -374,7 +389,6 @@ def process_quotation_email(sender, email_content):
 
     except Exception as e:
         logging.error(f"Errore durante l'elaborazione dell'email di quotazione: {e}")
-
 def generate_ai_prompt_for_quotation(email_content):
     """
     Genera un prompt per estrarre peso, dimensioni e quotazione dall'email.
