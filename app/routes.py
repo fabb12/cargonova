@@ -8,7 +8,7 @@ import re
 email_processor = EmailProcessor(
     imap_server='imap.gmail.com',
     email_account='cargonova2024@gmail.com',
-    email_password='rpws nxbx zwsd kunm'  # Assicurati di proteggere questa informazione
+    email_password='kwxt dwwj rtqc wfuf'
 )
 
 # Home page
@@ -253,10 +253,53 @@ def process_shipping_request_email(sender, email_content):
     process_thread.start()
 
 
+def calcola_costo_trasporto(volume_cbm):
+    """
+    Calcola il costo di trasporto terrestre Zurigo-Ticino in base alla griglia tariffaria.
+
+    :param volume_cbm: Il volume del carico in CBM
+    :return: Il costo totale del trasporto in CHF
+    """
+    # Calcola il peso equivalente in kg usando il rapporto volume/peso 1:167
+    peso_kg = volume_cbm * 167
+
+    # Griglia delle tariffe
+    griglia_tariffe = [
+        (30, 1.22), (50, 0.8), (75, 0.56), (100, 0.45), (125, 0.42),
+        (150, 0.4), (200, 0.36), (250, 0.35), (300, 0.34), (400, 0.28),
+        (500, 0.25), (600, 0.22), (700, 0.22), (800, 0.21), (900, 0.21),
+        (1000, 0.21), (1250, 0.18), (1500, 0.16), (1750, 0.15), (2000, 0.14),
+        (3000, 0.12)
+    ]
+
+    costo_minimo = 32  # Costo minimo in CHF
+    supplemento = 1.12  # Supplemento del 12%
+
+    # Trova la tariffa applicabile in base al peso
+    costo_base = None
+    for limite_peso, tariffa in griglia_tariffe:
+        if peso_kg <= limite_peso:
+            costo_base = peso_kg * tariffa
+            break
+
+    # Se non trova una tariffa (il peso supera 3000 kg), usa l'ultima tariffa
+    if costo_base is None:
+        costo_base = peso_kg * griglia_tariffe[-1][1]
+
+    # Applica il supplemento del 12%
+    costo_totale = costo_base * supplemento
+
+    # Applica il costo minimo se il totale è inferiore
+    if costo_totale < costo_minimo:
+        costo_totale = costo_minimo
+
+    return round(costo_totale, 2)  # Restituisce il costo arrotondato a 2 decimali
+
+
 def process_quotation_email(sender, email_content):
     """
     Processa un'email contenente una risposta a una quotazione.
-    Estrai peso, dimensioni e la quotazione proposta usando un'AI.
+    Estrai peso, dimensioni, quotazione proposta, spese EXW, route e calcola i giorni di consegna.
     Calcola il costo totale finale della spedizione applicando spese e margini di profitto.
     """
     try:
@@ -264,19 +307,20 @@ def process_quotation_email(sender, email_content):
         ai_prompt = generate_ai_prompt_for_quotation(email_content)
         process_thread = ProcessTextAI(text=ai_prompt, language="English")  # Usa l'AI per processare
 
-        # Funzione di callback da eseguire al termine del task AI
+        # Callback da eseguire al termine del task AI
         def on_complete(result):
             with app.app_context():
                 try:
-                    # Aggiungi un controllo per verificare se il risultato è vuoto
+                    # Verifica se il risultato è vuoto
                     if not result or result.strip() == "":
                         raise ValueError("Risultato vuoto dall'AI.")
 
-                    logging.info(f"Risultato AI: {result}")  # Logga il risultato AI per debug
+                    logging.info(f"Risultato AI: {result}")
 
-                    # Prova a estrarre i dati JSON dal risultato
+                    # Estrarre i dati JSON dal risultato
                     extracted_data = json.loads(result)
 
+                    # Estrai dati di peso, dimensioni, volume, quotazione e costi EXW
                     peso = extracted_data.get('weight', 'Dato mancante')
                     dimensions = extracted_data.get('dimensions', {})
                     length = dimensions.get('length', 'Dato mancante')
@@ -284,41 +328,71 @@ def process_quotation_email(sender, email_content):
                     height = dimensions.get('height', 'Dato mancante')
                     volume = extracted_data.get('volume', 'Dato mancante')
                     quotation = extracted_data.get('quotation', 'Quotazione non trovata')
+                    exw_charges = extracted_data.get('exw_charges', {})
+                    exw_terminal = exw_charges.get('terminal', 'Dato mancante')
+                    exw_doc_cus_handling = exw_charges.get('doc_cus_handling', 'Dato mancante')
+                    exw_trucking = exw_charges.get('trucking_to_airport', 'Dato mancante')
 
-                    # Se peso e quotazione sono presenti, procediamo con il calcolo del costo totale
-                    if peso != 'Dato mancante' and "USD" in quotation:
+                    # Estrai la route esattamente come appare nell'email
+                    route_pattern = re.search(r'([A-Z]{3}\s*–\s*[A-Z]{3}\s*–\s*[A-Z]{3})', email_content)
+                    route = route_pattern.group(1).strip() if route_pattern else "Route non disponibile"
+
+                    # Estrai e modifica i giorni di consegna aggiungendo 3 giorni
+                    days_pattern = re.search(r'(\d+)\s*-\s*(\d+)\s*days', email_content, re.IGNORECASE)
+                    if days_pattern:
+                        min_days = int(days_pattern.group(1)) + 3
+                        max_days = int(days_pattern.group(2)) + 3
+                        giorni_consegna = f"{min_days}-{max_days} giorni"
+                    else:
+                        giorni_consegna = "Non specificato"
+
+                    # Converti peso e volume in numeri
+                    peso = float(re.search(r"(\d+\.\d+|\d+)", str(peso)).group(1)) if re.search(r"(\d+\.\d+|\d+)", str(peso)) else None
+                    volume = float(re.search(r"(\d+\.\d+|\d+)", str(volume)).group(1)) if re.search(r"(\d+\.\d+|\d+)", str(volume)) else None
+
+                    # Estrarre il valore numerico della quotazione
+                    price_per_kg = float(re.search(r"(\d+\.\d+)", str(quotation)).group(1)) if re.search(r"(\d+\.\d+)", str(quotation)) else None
+
+                    # Converti costi EXW in float, gestendo eventuali errori
+                    try:
+                        exw_terminal = float(re.search(r"(\d+\.\d+)", str(exw_terminal)).group(1)) if re.search(r"(\d+\.\d+)", str(exw_terminal)) else 0.0
+                        exw_doc_cus_handling = float(re.search(r"(\d+\.\d+)", str(exw_doc_cus_handling)).group(1)) if re.search(r"(\d+\.\d+)", str(exw_doc_cus_handling)) else 0.0
+                        exw_trucking = float(re.search(r"(\d+\.\d+)", str(exw_trucking)).group(1)) if re.search(r"(\d+\.\d+)", str(exw_trucking)) else 0.0
+                    except (AttributeError, ValueError):
+                        logging.error("Errore nei valori EXW: impossibile convertire in float")
+                        exw_terminal = exw_doc_cus_handling = exw_trucking = 0.0
+
+                    # Calcola il totale solo se peso e quotazione sono validi
+                    if peso is not None and price_per_kg is not None:
                         try:
-                            # Estrarre il prezzo per kg dalla quotazione (es. 4.35 USD/KG)
-                            price_per_kg = float(re.search(r"(\d+\.\d+)\s*USD", quotation).group(1))
-                            total_nolo_usd = price_per_kg * float(peso)  # Totale nolo in USD
+                            total_nolo_usd = price_per_kg * peso  # Totale nolo in USD
 
                             # Definizione delle variabili
                             cambio_usd_chf = 0.86  # Tasso di cambio USD -> CHF
-                            spese_exw_usd = 150.0  # Spese EXW in USD
-                            spese_exw_chf = spese_exw_usd * cambio_usd_chf  # Conversione in CHF
+                            spese_exw_chf = exw_terminal + exw_doc_cus_handling + exw_trucking
                             transped_dogana_chf = 50.0  # Spese dogana Transped
                             spese_import_zrh_chf = 20.0  # Spese import ZRH
                             tax_zrh_chf = 7.4  # Tasse ZRH
-                            ctt_donato_chf = 50.0  # Spese CTT o Donato
-                            nostro_profit_percentuale = 0.10  # Profitto aziendale del 10%
 
-                            # Totale nolo in CHF (USD convertiti in CHF)
+                            # Calcolo del costo di trasporto in base al volume, con fallback
+                            ctt_donato_chf = calcola_costo_trasporto(volume) if volume is not None else 50.0
+
+                            # Calcolo del profitto
+                            nostro_profit_percentuale = 0.10
                             total_nolo_chf = total_nolo_usd * cambio_usd_chf
-
-                            # Totale delle spese
                             total_spese_chf = spese_exw_chf + transped_dogana_chf + spese_import_zrh_chf + tax_zrh_chf + ctt_donato_chf
-
-                            # Calcolo del profitto (10%)
                             profitto = (total_nolo_chf + total_spese_chf) * nostro_profit_percentuale
-
-                            # Calcolo del totale finale
                             total_chf = total_nolo_chf + total_spese_chf + profitto
 
-                        except (AttributeError, ValueError):
-                            logging.error("Errore nel calcolo del costo totale")
+                        except Exception as e:
+                            logging.error(f"Errore nel calcolo del costo totale: {str(e)}")
                             total_nolo_usd = total_nolo_chf = total_spese_chf = profitto = total_chf = "Errore nei calcoli"
 
-                    # Informazioni standard su una paletta europea
+                    else:
+                        logging.error(f"Peso o quotazione non validi: Peso = {peso}, Quotazione = {quotation}")
+                        total_nolo_usd = total_nolo_chf = total_spese_chf = profitto = total_chf = "Dati mancanti"
+
+                    # Dettagli paletta europea
                     euro_pallet_info = """
                     <p><strong>Paletta standard (Euro Pallet):</strong></p>
                     <p>Le dimensioni comuni per una paletta europea sono:</p>
@@ -343,13 +417,15 @@ def process_quotation_email(sender, email_content):
                             <li><strong>Volume:</strong> {volume} CBM</li>
                             <li><strong>Quotazione (USD per KG):</strong> {quotation}</li>
                             <li><strong>Totale nolo (USD):</strong> {total_nolo_usd} USD</li>
-                            <li><strong>Totale nolo (CHF):</strong> {total_nolo_chf:.2f} CHF</li>
-                            <li><strong>Spese EXW (CHF):</strong> {spese_exw_chf:.2f} CHF</li>
-                            <li><strong>Spese dogana Transped (CHF):</strong> {transped_dogana_chf:.2f} CHF</li>
-                            <li><strong>Spese import ZRH (CHF):</strong> {spese_import_zrh_chf:.2f} CHF</li>
-                            <li><strong>Tasse ZRH (CHF):</strong> {tax_zrh_chf:.2f} CHF</li>
-                            <li><strong>Profitto (CHF):</strong> {profitto:.2f} CHF</li>
-                            <li><strong>Totale finale (CHF):</strong> {total_chf:.2f} CHF</li>
+                            <li><strong>Totale nolo (CHF):</strong> {total_nolo_chf if isinstance(total_nolo_chf, float) else 'Errore'} CHF</li>
+                            <li><strong>Spese EXW (Terminal):</strong> {exw_terminal} CHF</li>
+                            <li><strong>Spese EXW (Doc & Cus Handling):</strong> {exw_doc_cus_handling} CHF</li>
+                            <li><strong>Spese EXW (Trucking to Airport):</strong> {exw_trucking} CHF</li>
+                            <li><strong>CTT/Donato (CHF):</strong> {ctt_donato_chf if isinstance(ctt_donato_chf, int) else 'Errore'} CHF</li>
+                            <li><strong>Profitto (CHF):</strong> {profitto if isinstance(profitto, float) else 'Errore'} CHF</li>
+                            <li><strong>Route:</strong> {route}</li>
+                            <li><strong>Giorni di consegna stimati:</strong> {giorni_consegna}</li>
+                            <li><strong>Totale finale (CHF):</strong> {total_chf if isinstance(total_chf, float) else 'Errore'} CHF</li>
                         </ul>
 
                         {euro_pallet_info}
@@ -374,9 +450,6 @@ def process_quotation_email(sender, email_content):
 
                 except json.JSONDecodeError as e:
                     logging.error(f"Errore nel parsing del risultato AI: {str(e)}")
-                    logging.error(f"Risultato AI non valido: {result}")
-                except ValueError as ve:
-                    logging.error(f"Errore: {str(ve)}")
                 except Exception as e:
                     logging.error(f"Errore durante l'elaborazione del risultato AI: {str(e)}")
 
@@ -387,11 +460,9 @@ def process_quotation_email(sender, email_content):
     except Exception as e:
         logging.error(f"Errore durante l'elaborazione dell'email di quotazione: {e}")
 
-
 def generate_ai_prompt_for_quotation(email_content):
     """
-    Genera un prompt per estrarre peso, dimensioni e quotazione dall'email.
-    L'AI deve restituire solo il JSON come risultato, e dedurre le dimensioni in base al volume (CBM) se non specificate.
+    Genera un prompt per estrarre peso, dimensioni, quotazione e spese EXW dalla mail di quotazione.
     """
     return f"""
     Please extract the following shipping and quotation details from the email below:
@@ -400,6 +471,10 @@ def generate_ai_prompt_for_quotation(email_content):
     2. Dimensions (Length, Width, Height in cm)
     3. Quotation (price with the currency, e.g., 3.69 USD, 200 EUR, etc.)
     4. Volume (in CBM)
+    5. EXW Charges, broken down into:
+       - Terminal
+       - Doc & Cus Handling
+       - Trucking to Airport
 
     If dimensions (Length, Width, Height) are missing but Volume (CBM) is available, estimate the dimensions assuming a standard pallet size:
     - Standard pallet length: 1.2 meters
@@ -419,11 +494,17 @@ def generate_ai_prompt_for_quotation(email_content):
             "height": "value in cm"
         }},
         "quotation": "value with currency",
-        "volume": "value in CBM"
+        "volume": "value in CBM",
+        "exw_charges": {{
+            "terminal": "value",
+            "doc_cus_handling": "value",
+            "trucking_to_airport": "value"
+        }}
     }}
 
     If any of these details are missing, use "Not Available".
     """
+
 
 
 # Funzione per controllare la posta ogni minuto
