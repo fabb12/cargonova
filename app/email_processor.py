@@ -12,7 +12,8 @@ from .process_ai import ProcessTextAI  # Nessun ciclo qui!
 import json
 SCOPES = ['https://www.googleapis.com/auth/gmail.send']
 
-
+# Modalità test - imposta a True per non inviare email
+TEST_MODE = True
 class EmailProcessor:
     def __init__(self, imap_server, email_account, email_password, creds_file='credentials.json',
                  token_file='token.json'):
@@ -80,19 +81,35 @@ class EmailProcessor:
             logging.error(f"Errore durante il controllo della posta: {str(e)}")
             return None, None
 
-    def send_response(self, recipient_email, response_message):
-        """Invia una risposta email."""
-        try:
-            message = self.create_message(
-                sender=self.email_account,
-                to=recipient_email,
-                subject="Riassunto dell'Offerta - Conferma Richiesta",
-                message_text=response_message
-            )
-            self.send_message(message)
-            logging.info(f"Email inviata a {recipient_email} tramite Gmail API")
-        except Exception as e:
-            logging.error(f"Errore durante l'invio dell'email tramite Gmail API: {str(e)}")
+
+    def send_response(self, recipient_email, response_message, html=False):
+        """Invia una risposta email. In modalità test, salva o stampa l'email invece di inviarla."""
+        if TEST_MODE:
+            # Salva la risposta in un file o stampa per la modalità test
+            with open("test_email_output.html", "w", encoding="utf-8") as file:
+                file.write(response_message)
+            print("Email di test generata e salvata in 'test_email_output.html'")
+            return  # Esci senza inviare l'email
+        else:
+            try:
+                if html:
+                    message = self.create_html_message(
+                        sender=self.email_account,
+                        to=recipient_email,
+                        subject="Riassunto dell'Offerta - Conferma Richiesta",
+                        message_html=response_message
+                    )
+                else:
+                    message = self.create_message(
+                        sender=self.email_account,
+                        to=recipient_email,
+                        subject="Riassunto dell'Offerta - Conferma Richiesta",
+                        message_text=response_message
+                    )
+                self.send_message(message)
+                logging.info(f"Email inviata a {recipient_email} tramite Gmail API")
+            except Exception as e:
+                logging.error(f"Errore durante l'invio dell'email tramite Gmail API: {str(e)}")
 
     def create_message(self, sender, to, subject, message_text):
         """Crea un messaggio MIME e lo codifica in base64 per l'API Gmail."""
@@ -199,28 +216,6 @@ class EmailProcessor:
         ai_thread = ProcessTextAI(text=email_content, callback=ai_callback)
         ai_thread.start()
 
-    def send_response(self, recipient_email, response_message, html=False):
-        """Invia una risposta email. Il parametro html permette di inviare email HTML."""
-        try:
-            if html:
-                message = self.create_html_message(
-                    sender=self.email_account,
-                    to=recipient_email,
-                    subject="Riassunto dell'Offerta - Conferma Richiesta",
-                    message_html=response_message
-                )
-            else:
-                message = self.create_message(
-                    sender=self.email_account,
-                    to=recipient_email,
-                    subject="Riassunto dell'Offerta - Conferma Richiesta",
-                    message_text=response_message
-                )
-            self.send_message(message)
-            logging.info(f"Email inviata a {recipient_email} tramite Gmail API")
-        except Exception as e:
-            logging.error(f"Errore durante l'invio dell'email tramite Gmail API: {str(e)}")
-
     def create_html_message(self, sender, to, subject, message_html):
         """Crea un messaggio MIME HTML e lo codifica in base64 per l'API Gmail."""
         message = MIMEText(message_html, 'html')
@@ -229,46 +224,3 @@ class EmailProcessor:
         message['subject'] = subject
         raw = urlsafe_b64encode(message.as_bytes()).decode()
         return {'raw': raw}
-"""
-# Aggiungi una funzione main per testare sia la lettura che l'invio dell'email
-def main():
-    email_processor = EmailProcessor(
-        imap_server="imap.gmail.com",
-        email_account="cargonova2024@gmail.com",
-        email_password="rpws nxbx zwsd kunm"  # Usa la password per app
-    )
-
-    # ---- Test di Lettura Email ----
-    print("Eseguo il test di lettura email...")
-    sender, email_body = email_processor.check_email()
-    if sender and email_body:
-        print(f"Nuova email da: {sender}")
-        print(f"Contenuto: {email_body}")
-    else:
-        print("Nessuna nuova email trovata o errore nella lettura delle email.")
-
-    # ---- Test di Invio Email ----
-    print("Eseguo il test di invio email...")
-    subject = "Test di invio email tramite API Gmail"
-    body = "Questo è un test per verificare l'invio di email tramite API Gmail utilizzando OAuth 2.0."
-    recipient_email = "chatgpt6644@gmail.com"  # Inserisci qui un'email valida per il test
-
-    # Creazione del messaggio
-    message = email_processor.create_message(
-        sender="cargonova2024@gmail.com",
-        to=recipient_email,
-        subject=subject,
-        message_text=body
-    )
-
-    # Invio del messaggio
-    try:
-        email_processor.send_message(message)
-        print(f"Email inviata con successo a {recipient_email}")
-    except Exception as e:
-        print(f"Errore durante l'invio dell'email: {str(e)}")
-
-
-if __name__ == "__main__":
-    main()
-    """
