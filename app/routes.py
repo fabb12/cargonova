@@ -130,7 +130,7 @@ def send_shipping_request(peso, length, width, height, shipper_postal, shipper_a
 
 
 # Modalità test - imposta a True per utilizzare l'email simulata
-TEST_MODE = True
+TEST_MODE = False
 
 def process_email():
     with app.app_context():

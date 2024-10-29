@@ -13,7 +13,7 @@ import json
 SCOPES = ['https://www.googleapis.com/auth/gmail.send']
 
 # Modalità test - imposta a True per non inviare email
-TEST_MODE = True
+TEST_MODE = False
 class EmailProcessor:
     def __init__(self, imap_server, email_account, email_password, creds_file='credentials.json',
                  token_file='token.json'):
