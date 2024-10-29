@@ -4,11 +4,9 @@
     <meta charset="UTF-8">
     <title>CARGONOVA - Calcolo Quotazione</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <!-- Aggiungi Font Awesome per le icone -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" integrity="sha384-eN6E1vvzzQk3k0bwWTgKzN5e1BVX1W0DqG9W/0hwRy+ZURoSZv3RJG5J6Y/4o7Xo" crossorigin="anonymous">
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
     <style>
-        /* Il tuo stile esistente */
         body {
             font-family: 'Arial', sans-serif;
             background: linear-gradient(135deg, #e0f7fa, #e0f4f1, #f8f9fa);
@@ -66,7 +64,6 @@
 </head>
 <body>
 
-    <!-- Navigation bar -->
     <nav class="navbar navbar-expand-lg navbar-dark">
         <div class="container-fluid">
             <a class="navbar-brand" href="/"><i class="fas fa-ship"></i> CARGONOVA - Smarter Shipping</a>
@@ -75,7 +72,6 @@
             </button>
             <div class="collapse navbar-collapse" id="navbarNav">
                 <ul class="navbar-nav ms-auto">
-                    <!-- Aggiunto link alla home page -->
                     <li class="nav-item">
                         <a class="nav-link" href="/"><i class="fas fa-home"></i> Home</a>
                     </li>
@@ -90,118 +86,163 @@
         </div>
     </nav>
 
-    <!-- Header title -->
     <div class="container mt-5">
         <h1 class="header-title">Calcolo Quotazione</h1>
     </div>
 
-    <!-- Main Content Area -->
     <div class="container mt-5">
         <div class="row">
-            <!-- Quote Form Section -->
             <div class="col-md-6">
                 <div class="section">
                     <form id="quoteForm">
                         <div class="mb-3">
                             <label for="peso" class="form-label">Peso (kg)</label>
                             <input type="number" step="any" class="form-control" id="peso" name="peso" value="250" required>
+                            <small class="form-text text-muted">Il peso effettivo della spedizione in chilogrammi.</small>
                         </div>
                         <div class="mb-3">
                             <label for="quotation" class="form-label">Quotazione (USD per KG)</label>
                             <input type="number" step="any" class="form-control" id="quotation" name="quotation" value="3.69" required>
+                            <small class="form-text text-muted">Costo per chilogrammo per la spedizione via aerea.</small>
                         </div>
                         <div class="mb-3">
                             <label for="length" class="form-label">Lunghezza (cm)</label>
                             <input type="number" step="any" class="form-control" id="length" name="length" value="120" required>
+                            <small class="form-text text-muted">Lunghezza della spedizione in centimetri.</small>
                         </div>
                         <div class="mb-3">
                             <label for="width" class="form-label">Larghezza (cm)</label>
                             <input type="number" step="any" class="form-control" id="width" name="width" value="80" required>
+                            <small class="form-text text-muted">Larghezza della spedizione in centimetri.</small>
                         </div>
                         <div class="mb-3">
                             <label for="height" class="form-label">Altezza (cm)</label>
                             <input type="number" step="any" class="form-control" id="height" name="height" value="91.67" required>
+                            <small class="form-text text-muted">Altezza della spedizione in centimetri.</small>
                         </div>
                         <div class="mb-3">
                             <label for="volume" class="form-label">Volume (CBM)</label>
                             <input type="number" step="any" class="form-control" id="volume" name="volume" value="0.11" required>
+                            <small class="form-text text-muted">Volume della spedizione in metri cubi (CBM).</small>
+                        </div>
+                        <div class="mb-3">
+                            <label for="exchange_rate" class="form-label">Tasso di Cambio (USD to CHF)</label>
+                            <input type="number" step="any" class="form-control" id="exchange_rate" name="exchange_rate" value="0.86" required>
+                            <small class="form-text text-muted">Tasso di cambio corrente da USD a CHF.</small>
+                        </div>
+                        <!-- Campi aggiuntivi per i costi EXW e profit_margin -->
+                        <div class="mb-3">
+                            <label for="terminal_cost_usd" class="form-label">Costo Terminal (USD)</label>
+                            <input type="number" step="any" class="form-control" id="terminal_cost_usd" name="terminal_cost_usd" value="0.09" required>
+                            <small class="form-text text-muted">Costo terminal per chilogrammo in USD.</small>
+                        </div>
+                        <div class="mb-3">
+                            <label for="doc_handing_usd" class="form-label">Documentazione e Gestione (USD)</label>
+                            <input type="number" step="any" class="form-control" id="doc_handing_usd" name="doc_handing_usd" value="103" required>
+                            <small class="form-text text-muted">Costo per documentazione e gestione in USD.</small>
+                        </div>
+                        <div class="mb-3">
+                            <label for="trucking_to_port_usd" class="form-label">Trasporto al Porto (USD)</label>
+                            <input type="number" step="any" class="form-control" id="trucking_to_port_usd" name="trucking_to_port_usd" value="82" required>
+                            <small class="form-text text-muted">Costo per il trasporto al porto in USD.</small>
+                        </div>
+                        <div class="mb-3">
+                            <label for="profit_margin" class="form-label">Profitto (%)</label>
+                            <input type="number" step="any" class="form-control" id="profit_margin" name="profit_margin" value="10" required>
+                            <small class="form-text text-muted">Percentuale di profitto desiderata per la spedizione.</small>
                         </div>
                         <button type="submit" class="btn btn-primary">Calcola</button>
                     </form>
                 </div>
             </div>
-
-            <!-- Result Section -->
             <div id="resultSection" class="col-md-6" style="display: none;">
                 <div class="section">
                     <h2><i class="fas fa-calculator"></i> Risultato del Calcolo</h2>
                     <ul class="list-group">
-                        <li class="list-group-item"><strong>Peso:</strong> <span id="peso_result"></span> kg</li>
-                        <li class="list-group-item"><strong>Dimensioni:</strong> <span id="dimensioni_result"></span></li>
-                        <li class="list-group-item"><strong>Volume:</strong> <span id="volume_result"></span> CBM</li>
-                        <li class="list-group-item"><strong>Quotazione per kg:</strong> <span id="quotation_per_kg_result"></span> USD</li>
-                        <li class="list-group-item"><strong>Totale nolo (USD):</strong> <span id="totale_usd"></span> USD</li>
-                        <li class="list-group-item"><strong>Totale nolo (CHF):</strong> <span id="totale_chf"></span> CHF</li>
-                        <li class="list-group-item"><strong>Spese EXW (CHF):</strong> <span id="spese_exw_chf"></span> CHF</li>
-                        <li class="list-group-item"><strong>Spese dogana Transped (CHF):</strong> <span id="transped_dogana_chf"></span> CHF</li>
-                        <li class="list-group-item"><strong>Spese import ZRH (CHF):</strong> <span id="spese_import_zrh_chf"></span> CHF</li>
-                        <li class="list-group-item"><strong>Tasse ZRH (CHF):</strong> <span id="tax_zrh_chf"></span> CHF</li>
-                        <li class="list-group-item"><strong>CTT/Donato (CHF):</strong> <span id="ctt_donato_chf"></span> CHF</li>
-                        <li class="list-group-item"><strong>Profitto (CHF):</strong> <span id="profitto"></span> CHF</li>
-                        <li class="list-group-item"><strong>Totale finale (CHF):</strong> <span id="total_chf"></span> CHF</li>
+                        <li class="list-group-item"><strong>Tasso di cambio (USD-CHF):</strong> <span id="cambio_usd_chf"></span>
+                            <small class="form-text text-muted">Tasso di conversione da USD a CHF.</small>
+                        </li>
+                        <li class="list-group-item"><strong>Kg tassabili:</strong> <span id="kg_tassabili"></span>
+                            <small class="form-text text-muted">Il peso effettivo o volumetrico (quello maggiore) usato per il calcolo dei costi.</small>
+                        </li>
+                        <li class="list-group-item"><strong>Quotazione per kg:</strong> <span id="quotation_per_kg_result"></span> USD
+                            <small class="form-text text-muted">Tariffa applicata per ogni kg di peso tassabile.</small>
+                        </li>
+                        <li class="list-group-item"><strong>Totale nolo (USD):</strong> <span id="totale_nolo_usd"></span> USD
+                            <small class="form-text text-muted">Costo totale della spedizione in USD.</small>
+                        </li>
+                        <li class="list-group-item"><strong>Totale nolo (CHF):</strong> <span id="totale_nolo_chf"></span> CHF
+                            <small class="form-text text-muted">Costo totale della spedizione in CHF.</small>
+                        </li>
+                        <li class="list-group-item"><strong>Spese EXW (CHF):</strong> <span id="spese_exw_chf"></span> CHF
+                            <small class="form-text text-muted">Spese di origine per la spedizione, incluse le tasse di terminale.</small>
+                        </li>
+                        <li class="list-group-item"><strong>Spese dogana Transped (CHF):</strong> <span id="transped_dogana_chf"></span> CHF
+                            <small class="form-text text-muted">Costi doganali applicati da Transped.</small>
+                        </li>
+                        <li class="list-group-item"><strong>Spese import ZRH (CHF):</strong> <span id="spese_import_zrh_chf"></span> CHF
+                            <small class="form-text text-muted">Costi di importazione all'aeroporto di Zurigo.</small>
+                        </li>
+                        <li class="list-group-item"><strong>Tasse ZRH (CHF):</strong> <span id="tax_zrh_chf"></span> CHF
+                            <small class="form-text text-muted">Tasse applicate all'aeroporto di Zurigo.</small>
+                        </li>
+                        <li class="list-group-item"><strong>CTT/Donato (CHF):</strong> <span id="ctt_donato_chf"></span> CHF
+                            <small class="form-text text-muted">Costi di trasporto terrestre aggiuntivi per la spedizione.</small>
+                        </li>
+                        <li class="list-group-item"><strong>Profitto (CHF):</strong> <span id="profitto"></span> CHF
+                            <small class="form-text text-muted">Margine di profitto per la spedizione.</small>
+                        </li>
+                        <li class="list-group-item"><strong>Totale finale (CHF):</strong> <span id="totale_chf"></span> CHF
+                            <small class="form-text text-muted">Costo totale della spedizione, incluse tutte le spese e il profitto.</small>
+                        </li>
                     </ul>
                 </div>
             </div>
+
         </div>
     </div>
 
-    <!-- jQuery for form submission and result handling -->
-    <script>
-        $(document).ready(function () {
-            $("#quoteForm").on("submit", function (e) {
-                e.preventDefault();
+</body>
+<script>
+    $(document).ready(function () {
+        $("#quoteForm").on("submit", function (e) {
+            e.preventDefault();
 
-                $.ajax({
-                    url: "/calcola_totale",
-                    type: "POST",
-                    data: $(this).serialize(),
-                    success: function (response) {
-                        if (response.errore) {
-                            alert(response.errore);
-                        } else {
-                            // Popola i campi del risultato
-                            $("#peso_result").text(response.peso);
-                            $("#dimensioni_result").text(response.dimensioni);
-                            $("#volume_result").text(response.volume);
-                            $("#quotation_per_kg_result").text(response.quotation_per_kg);
-                            $("#totale_usd").text(response.totale_usd);
-                            $("#totale_chf").text(response.totale_chf);
-                            $("#spese_exw_chf").text(response.spese_exw_chf);
-                            $("#transped_dogana_chf").text(response.transped_dogana_chf);
-                            $("#spese_import_zrh_chf").text(response.spese_import_zrh_chf);
-                            $("#tax_zrh_chf").text(response.tax_zrh_chf);
-                            $("#ctt_donato_chf").text(response.ctt_donato_chf);
-                            $("#profitto").text(response.profitto);
-                            $("#total_chf").text(response.total_chf);
+            $.ajax({
+                url: "/calcola_totale",
+                type: "POST",
+                data: $(this).serialize(),
+                success: function (response) {
+                    // Verifica se è presente un errore nella risposta
+                    if (response.errore) {
+                        alert(response.errore);
+                    } else {
+                        // Popola i campi di risultato con i dati della risposta
+                        $("#cambio_usd_chf").text(response.cambio_usd_chf);
+                        $("#kg_tassabili").text(response.kg_tassabili);
+                        $("#quotation_per_kg_result").text(response.quotation_per_kg);
+                        $("#totale_nolo_usd").text(response.totale_nolo_usd);
+                        $("#totale_nolo_chf").text(response.totale_nolo_chf);
+                        $("#spese_exw_chf").text(response.spese_exw_chf);
+                        $("#transped_dogana_chf").text(response.transped_dogana_chf);
+                        $("#spese_import_zrh_chf").text(response.spese_import_zrh_chf);
+                        $("#tax_zrh_chf").text(response.tax_zrh_chf);
+                        $("#ctt_donato_chf").text(response.ctt_donato_chf);
+                        $("#profitto").text(response.profitto);
+                        $("#totale_chf").text(response.totale_chf);
 
-                            // Mostra la sezione dei risultati
-                            $("#resultSection").show();
-                        }
-                    },
-                    error: function () {
-                        alert("Errore durante il calcolo. Riprova.");
+                        // Mostra la sezione dei risultati
+                        $("#resultSection").show();
                     }
-                });
+                },
+                error: function () {
+                    alert("Errore durante il calcolo. Riprova.");
+                }
             });
         });
-    </script>
-
-    <!-- Footer -->
-    <footer class="footer">
-        <p>&copy; 2024 CARGONOVA - Tutti i diritti riservati.</p>
-    </footer>
-
-    <!-- Bootstrap JS (necessario per la navbar) -->
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-</body>
+    });
+</script>
+<footer class="footer">
+    <p>&copy; 2024 CARGONOVA - Tutti i diritti riservati.</p>
+</footer>
 </html>

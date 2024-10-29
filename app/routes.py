@@ -501,11 +501,6 @@ def check_email_periodically():
 email_check_thread = Thread(target=check_email_periodically)
 email_check_thread.daemon = True  # Il thread si chiude quando l'app Flask viene terminata
 email_check_thread.start()
-
-
-
-
-# Route POST per calcolare il totale della quotazione
 @app.route('/calcola_totale', methods=['POST'])
 def calcola_totale():
     try:
@@ -516,43 +511,59 @@ def calcola_totale():
         width = float(request.form['width'])
         height = float(request.form['height'])
         volume = float(request.form['volume'])
+        exchange_rate_usd_chf = float(request.form['exchange_rate'])  # Campo per il tasso di cambio
 
-        # Calcola il totale del nolo in USD e lo converte in CHF
-        nolo_total_usd = peso * quotation
-        exchange_rate_usd_chf = 0.86  # Esempio di tasso di cambio
+        # Ricevi i costi EXW e profit_margin dal form
+        terminal_cost_usd = float(request.form['terminal_cost_usd'])
+        doc_handing_usd = float(request.form['doc_handing_usd'])
+        trucking_to_port_usd = float(request.form['trucking_to_port_usd'])
+        profit_margin = float(request.form['profit_margin']) / 100  # Converti la percentuale in decimale
+
+        # Calcolo del peso volumetrico e kg tassabili
+        peso_volumetrico = volume * 167
+        kg_tassabili = max(peso, peso_volumetrico)
+
+        # Calcolo del totale nolo in USD e CHF
+        nolo_total_usd = kg_tassabili * quotation
         nolo_total_chf = nolo_total_usd * exchange_rate_usd_chf
 
-        # Costi addizionali e profitto
-        spese_exw_chf = calcola_costo_trasporto(peso)
+        # Calcolo di `air_freight_chf` e `spese_exw_chf`
+        air_freight_chf = nolo_total_chf
+        spese_exw_usd = terminal_cost_usd * kg_tassabili + doc_handing_usd + trucking_to_port_usd
+        spese_exw_chf = spese_exw_usd * exchange_rate_usd_chf
+
+        # Costi aggiuntivi
         transped_dogana_chf = 50.0
         spese_import_zrh_chf = 20.0
         tax_zrh_chf = 7.4
-        profit_margin = 0.1  # Margine di profitto del 10%
+        ctt_donato_chf = calcola_costo_trasporto(kg_tassabili)
 
-        # Calcolo totale CHF
+        # Calcolo totale CHF e profitto
         totale_spese_chf = spese_exw_chf + transped_dogana_chf + spese_import_zrh_chf + tax_zrh_chf
         profitto = (nolo_total_chf + totale_spese_chf) * profit_margin
         totale_chf = nolo_total_chf + totale_spese_chf + profitto
 
-        # Ritorna il totale come JSON per essere visualizzato sulla pagina
+        # Risultato JSON
         result = {
-            'totale_usd': round(nolo_total_usd, 2),
-            'totale_chf': round(totale_chf, 2),
-            'peso': peso,
-            'volume': volume,
+            'cambio_usd_chf': exchange_rate_usd_chf,
+            'kg_tassabili': round(kg_tassabili, 2),
             'quotation_per_kg': quotation,
-            'dimensioni': f"{length} x {width} x {height} cm",
+            'totale_nolo_usd': round(nolo_total_usd, 2),
+            'totale_nolo_chf': round(nolo_total_chf, 2),
+            'spese_exw_usd': round(spese_exw_usd, 2),
+            'air_freight_chf': round(air_freight_chf, 2),
             'spese_exw_chf': round(spese_exw_chf, 2),
             'transped_dogana_chf': transped_dogana_chf,
             'spese_import_zrh_chf': spese_import_zrh_chf,
             'tax_zrh_chf': tax_zrh_chf,
-            'ctt_donato_chf': round(spese_exw_chf, 2),  # Supponiamo sia lo stesso calcolo del trasporto
+            'ctt_donato_chf': round(ctt_donato_chf, 2),
             'profitto': round(profitto, 2),
-            'total_chf': round(totale_chf, 2)
+            'totale_chf': round(totale_chf, 2)
         }
 
+        # Aggiungere la linea return per inviare i dati come JSON
         return jsonify(result)
 
     except Exception as e:
         logging.error(f"Errore durante il calcolo del totale: {e}")
-        return jsonify({"errore": "Si è verificato un errore nel calcolo. Riprova."})
+        return jsonify({"errore": "Si è verificato un errore nel calcolo. Riprova."}), 400
