@@ -539,7 +539,7 @@ def calcola_totale():
         ctt_donato_chf = calcola_costo_trasporto(kg_tassabili)
 
         # Calcolo totale CHF e profitto
-        totale_spese_chf = spese_exw_chf + transped_dogana_chf + spese_import_zrh_chf + tax_zrh_chf
+        totale_spese_chf = spese_exw_chf + transped_dogana_chf + spese_import_zrh_chf + tax_zrh_chf + ctt_donato_chf
         profitto = (nolo_total_chf + totale_spese_chf) * profit_margin
         totale_chf = nolo_total_chf + totale_spese_chf + profitto
 
