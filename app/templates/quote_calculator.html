@@ -123,7 +123,7 @@
                         <div class="mb-3">
                             <label for="volume" class="form-label">Volume (CBM)</label>
                             <input type="number" step="any" class="form-control" id="volume" name="volume" value="0.11" required>
-                            <small class="form-text text-muted">Volume della spedizione in metri cubi (CBM).</small>
+                            <small class="form-text text-muted">Volume della spedizione in metri cubi (CBM). Cambia le dimensioni per aggiornare.</small>
                         </div>
                         <div class="mb-3">
                             <label for="exchange_rate" class="form-label">Tasso di Cambio (USD to CHF)</label>
@@ -159,52 +159,30 @@
                 <div class="section">
                     <h2><i class="fas fa-calculator"></i> Risultato del Calcolo</h2>
                     <ul class="list-group">
-                        <li class="list-group-item"><strong>Tasso di cambio (USD-CHF):</strong> <span id="cambio_usd_chf"></span>
-                            <small class="form-text text-muted">Tasso di conversione da USD a CHF.</small>
-                        </li>
-                        <li class="list-group-item"><strong>Kg tassabili:</strong> <span id="kg_tassabili"></span>
-                            <small class="form-text text-muted">Il peso effettivo o volumetrico (quello maggiore) usato per il calcolo dei costi.</small>
-                        </li>
-                        <li class="list-group-item"><strong>Quotazione per kg:</strong> <span id="quotation_per_kg_result"></span> USD
-                            <small class="form-text text-muted">Tariffa applicata per ogni kg di peso tassabile.</small>
-                        </li>
-                        <li class="list-group-item"><strong>Totale nolo (USD):</strong> <span id="totale_nolo_usd"></span> USD
-                            <small class="form-text text-muted">Costo totale della spedizione in USD.</small>
-                        </li>
-                        <li class="list-group-item"><strong>Totale nolo (CHF):</strong> <span id="totale_nolo_chf"></span> CHF
-                            <small class="form-text text-muted">Costo totale della spedizione in CHF.</small>
-                        </li>
-                        <li class="list-group-item"><strong>Spese EXW (CHF):</strong> <span id="spese_exw_chf"></span> CHF
-                            <small class="form-text text-muted">Spese di origine per la spedizione, incluse le tasse di terminale.</small>
-                        </li>
-                        <li class="list-group-item"><strong>Spese dogana Transped (CHF):</strong> <span id="transped_dogana_chf"></span> CHF
-                            <small class="form-text text-muted">Costi doganali applicati da Transped.</small>
-                        </li>
-                        <li class="list-group-item"><strong>Spese import ZRH (CHF):</strong> <span id="spese_import_zrh_chf"></span> CHF
-                            <small class="form-text text-muted">Costi di importazione all'aeroporto di Zurigo.</small>
-                        </li>
-                        <li class="list-group-item"><strong>Tasse ZRH (CHF):</strong> <span id="tax_zrh_chf"></span> CHF
-                            <small class="form-text text-muted">Tasse applicate all'aeroporto di Zurigo.</small>
-                        </li>
-                        <li class="list-group-item"><strong>CTT/Donato (CHF):</strong> <span id="ctt_donato_chf"></span> CHF
-                            <small class="form-text text-muted">Costi di trasporto terrestre aggiuntivi per la spedizione.</small>
-                        </li>
-                        <li class="list-group-item"><strong>Profitto (CHF):</strong> <span id="profitto"></span> CHF
-                            <small class="form-text text-muted">Margine di profitto per la spedizione.</small>
-                        </li>
-                        <li class="list-group-item"><strong>Totale finale (CHF):</strong> <span id="totale_chf"></span> CHF
-                            <small class="form-text text-muted">Costo totale della spedizione, incluse tutte le spese e il profitto.</small>
-                        </li>
+                        <!-- Campi dei risultati -->
                     </ul>
                 </div>
             </div>
-
         </div>
     </div>
 
 </body>
+
 <script>
     $(document).ready(function () {
+        // Funzione per calcolare il volume
+        function calculateVolume() {
+            const length = parseFloat($("#length").val()) || 0;
+            const width = parseFloat($("#width").val()) || 0;
+            const height = parseFloat($("#height").val()) || 0;
+            const volume = (length * width * height) / 1_000_000;
+            $("#volume").val(volume.toFixed(4)); // Aggiorna il volume
+        }
+
+        // Eventi su input per calcolo volume
+        $("#length, #width, #height").on("input", calculateVolume);
+
+        // Form submit per calcolo AJAX
         $("#quoteForm").on("submit", function (e) {
             e.preventDefault();
 
@@ -213,25 +191,9 @@
                 type: "POST",
                 data: $(this).serialize(),
                 success: function (response) {
-                    // Verifica se è presente un errore nella risposta
                     if (response.errore) {
                         alert(response.errore);
                     } else {
-                        // Popola i campi di risultato con i dati della risposta
-                        $("#cambio_usd_chf").text(response.cambio_usd_chf);
-                        $("#kg_tassabili").text(response.kg_tassabili);
-                        $("#quotation_per_kg_result").text(response.quotation_per_kg);
-                        $("#totale_nolo_usd").text(response.totale_nolo_usd);
-                        $("#totale_nolo_chf").text(response.totale_nolo_chf);
-                        $("#spese_exw_chf").text(response.spese_exw_chf);
-                        $("#transped_dogana_chf").text(response.transped_dogana_chf);
-                        $("#spese_import_zrh_chf").text(response.spese_import_zrh_chf);
-                        $("#tax_zrh_chf").text(response.tax_zrh_chf);
-                        $("#ctt_donato_chf").text(response.ctt_donato_chf);
-                        $("#profitto").text(response.profitto);
-                        $("#totale_chf").text(response.totale_chf);
-
-                        // Mostra la sezione dei risultati
                         $("#resultSection").show();
                     }
                 },
