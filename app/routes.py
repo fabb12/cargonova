@@ -373,58 +373,79 @@ def process_quotation_email(sender, email_content):
 
         process_thread.callback = on_complete
         process_thread.start()
-
 def process_ai_result(result, sender):
     with app.app_context():
         try:
             extracted_data = json.loads(result)
             peso = float(extracted_data.get('weight', '0'))
             dimensions = extracted_data.get('dimensions', {})
-            length = dimensions.get('length', '0')
-            width = dimensions.get('width', '0')
-            height = dimensions.get('height', '0')
+            length = float(dimensions.get('length', '0'))
+            width = float(dimensions.get('width', '0'))
+            height = float(dimensions.get('height', '0'))
             volume = float(extracted_data.get('volume', '0.0'))
             quotation = extracted_data.get('quotation', 'Quotazione non trovata')
             exw_charges = extracted_data.get('exw_charges', {})
             exw_terminal = float(exw_charges.get('terminal', '0'))
             exw_doc_cus_handling = float(exw_charges.get('doc_cus_handling', '0'))
             exw_trucking = float(exw_charges.get('trucking_to_airport', '0'))
+            exchange_rate_usd_chf = 0.86  # Usa un tasso di cambio fisso o uno passato come parametro
 
+            # Calcola il peso volumetrico e i kg tassabili
+            peso_volumetrico = volume * 167
+            kg_tassabili = max(peso, peso_volumetrico)
             price_per_kg = float(re.search(r"(\d+\.\d+)", str(quotation)).group(1)) if re.search(r"(\d+\.\d+)", str(quotation)) else 0.0
 
-            total_nolo_usd = price_per_kg * peso
-            cambio_usd_chf = 0.86
-            spese_exw_chf = exw_terminal + exw_doc_cus_handling + exw_trucking
+            # Calcola i costi e i profitti
+            nolo_total_usd = kg_tassabili * price_per_kg
+            nolo_total_chf = nolo_total_usd * exchange_rate_usd_chf
+
+            spese_exw_usd = exw_terminal * kg_tassabili + exw_doc_cus_handling + exw_trucking
+            spese_exw_chf = spese_exw_usd * exchange_rate_usd_chf
+
             transped_dogana_chf = 50.0
             spese_import_zrh_chf = 20.0
             tax_zrh_chf = 7.4
-            ctt_donato_chf = calcola_costo_trasporto(peso)
-            nostro_profit_percentuale = 0.10
-            total_nolo_chf = total_nolo_usd * cambio_usd_chf
-            total_spese_chf = spese_exw_chf + transped_dogana_chf + spese_import_zrh_chf + tax_zrh_chf + ctt_donato_chf
-            profitto = (total_nolo_chf + total_spese_chf) * nostro_profit_percentuale
-            total_chf = total_nolo_chf + total_spese_chf + profitto
+            ctt_donato_chf = calcola_costo_trasporto(kg_tassabili)
 
-            response_message = f"""
-            <html>
-            <body>
+            totale_spese_chf = spese_exw_chf + transped_dogana_chf + spese_import_zrh_chf + tax_zrh_chf + ctt_donato_chf
+            profit_margin = 0.10  # Usa un margine di profitto fisso o variabile
+            profitto = (nolo_total_chf + totale_spese_chf) * profit_margin
+            totale_chf = nolo_total_chf + totale_spese_chf + profitto
+
+            # Inizio della creazione del messaggio email con il riepilogo
+            response_message = f"<html><body>"
+
+            # Saluto iniziale e introduzione
+            response_message += f"""
                 <p>Gentile {sender},</p>
                 <p>Grazie per la tua quotazione. Ecco il riassunto della tua offerta:</p>
                 <ul>
-                    <li><strong>Peso:</strong> {peso} kg</li>
-                    <li><strong>Dimensioni:</strong> {length} x {width} x {height} cm</li>
-                    <li><strong>Volume:</strong> {volume} CBM</li>
-                    <li><strong>Quotazione (USD per KG):</strong> {quotation}</li>
-                    <li><strong>Totale nolo (USD):</strong> {total_nolo_usd:.2f} USD</li>
-                    <li><strong>Totale nolo (CHF):</strong> {total_nolo_chf:.2f} CHF</li>
-                    <li><strong>Spese EXW (CHF):</strong> {spese_exw_chf:.2f} CHF</li>
-                    <li><strong>Spese dogana Transped (CHF):</strong> {transped_dogana_chf:.2f} CHF</li>
-                    <li><strong>Spese import ZRH (CHF):</strong> {spese_import_zrh_chf:.2f} CHF</li>
-                    <li><strong>Tasse ZRH (CHF):</strong> {tax_zrh_chf:.2f} CHF</li>
-                    <li><strong>CTT/Donato (CHF):</strong> {ctt_donato_chf:.2f} CHF</li>
-                    <li><strong>Profitto (CHF):</strong> {profitto:.2f} CHF</li>
-                    <li><strong>Totale finale (CHF):</strong> {total_chf:.2f} CHF</li>
-                </ul>
+            """
+
+            # Dettagli sul peso
+            response_message += f"<li><strong>Peso:</strong> {peso} kg</li>"  # Peso in kg
+            response_message += f"<li><strong>Dimensioni:</strong> {length} x {width} x {height} cm</li>"  # Dimensioni del pacco
+            response_message += f"<li><strong>Volume:</strong> {volume} CBM</li>"  # Volume in CBM
+
+            # Quotazione e spese
+            response_message += f"<li><strong>Quotazione (USD per KG):</strong> {quotation}</li>"  # Prezzo per kg in USD
+            response_message += f"<li><strong>Totale nolo (USD):</strong> {nolo_total_usd:.2f} USD</li>"  # Nolo totale in USD
+            response_message += f"<li><strong>Totale nolo (CHF):</strong> {nolo_total_chf:.2f} CHF</li>"  # Nolo totale in CHF
+
+            # Dettagli delle spese
+           # response_message += f"<li><strong>Spese EXW (CHF):</strong> {spese_exw_chf:.2f} CHF</li>"  # Spese EXW in CHF
+           # response_message += f"<li><strong>Spese dogana Transped (CHF):</strong> {transped_dogana_chf:.2f} CHF</li>"  # Spese doganali
+           # response_message += f"<li><strong>Spese import ZRH (CHF):</strong> {spese_import_zrh_chf:.2f} CHF</li>"  # Spese di importazione
+           # response_message += f"<li><strong>Tasse ZRH (CHF):</strong> {tax_zrh_chf:.2f} CHF</li>"  # Tasse
+           # response_message += f"<li><strong>CTT/Donato (CHF):</strong> {ctt_donato_chf:.2f} CHF</li>"  # Costo CTT/Donato
+           # response_message += f"<li><strong>Profitto (CHF):</strong> {profitto:.2f} CHF</li>"  # Profitto
+
+            # Totale finale
+            response_message += f"<li><strong>Totale finale (CHF):</strong> {totale_chf:.2f} CHF</li>"  # Totale finale
+            response_message += "</ul>"
+
+            # Bottone per accettare l'offerta
+            response_message += f"""
                 <p>Se desideri accettare l'offerta, clicca sul pulsante qui sotto:</p>
                 <p>
                     <a href="https://cargonova.onrender.com/accept_offer?email={sender}&weight={peso}&destination=ZRH"
@@ -434,9 +455,10 @@ def process_ai_result(result, sender):
                 </p>
                 <p>Cordiali saluti,</p>
                 <p><strong>Cargonova - Smarter Shipping</strong></p>
-            </body>
-            </html>
+            </body></html>
             """
+
+            # Invio del messaggio email
             email_processor.send_response(sender, response_message, html=True)
 
         except json.JSONDecodeError as e:
