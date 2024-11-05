@@ -513,7 +513,7 @@ def generate_ai_prompt_for_quotation(email_content):
 def check_email_periodically():
     while True:
         try:
-            process_email()
+            #process_email()
             print('controllo mail...')
         except Exception as e:
             logging.error(f"Errore durante il controllo delle email: {str(e)}")
@@ -522,7 +522,7 @@ def check_email_periodically():
 # Inizia il thread per il controllo periodico delle email
 email_check_thread = Thread(target=check_email_periodically)
 email_check_thread.daemon = True  # Il thread si chiude quando l'app Flask viene terminata
-email_check_thread.start()
+#email_check_thread.start()
 @app.route('/calcola_totale', methods=['POST'])
 def calcola_totale():
     try:
