@@ -22,7 +22,7 @@ class EmailProcessor:
         self.email_password = email_password
         self.creds_file = creds_file
         self.token_file = token_file
-        self.service = self.gmail_authenticate()  # Autentica con l'API Gmail
+        #self.service = self.gmail_authenticate()  # Autentica con l'API Gmail
         logging.basicConfig(filename='email_processor.log', level=logging.INFO, format='%(asctime)s - %(message)s')
 
     def gmail_authenticate(self):
