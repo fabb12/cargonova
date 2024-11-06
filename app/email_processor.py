@@ -34,7 +34,8 @@ class EmailProcessor:
         # Se non ci sono credenziali o sono scadute, avvia il flusso OAuth 2.0
         if not creds or not creds.valid:
             if creds and creds.expired and creds.refresh_token:
-                creds.refresh(Request())
+                #creds.refresh(Request())
+                pass
             else:
                 # Avvia il flusso OAuth utilizzando una porta fissa (es. 8080)
                 flow = InstalledAppFlow.from_client_secrets_file(self.creds_file, SCOPES)
