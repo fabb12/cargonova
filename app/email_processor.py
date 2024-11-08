@@ -22,7 +22,7 @@ class EmailProcessor:
         self.email_password = email_password
         self.creds_file = creds_file
         self.token_file = token_file
-        #self.service = self.gmail_authenticate()  # Autentica con l'API Gmail
+        self.service = self.gmail_authenticate()  # Autentica con l'API Gmail
         logging.basicConfig(filename='email_processor.log', level=logging.INFO, format='%(asctime)s - %(message)s')
 
     def gmail_authenticate(self):
@@ -34,8 +34,7 @@ class EmailProcessor:
         # Se non ci sono credenziali o sono scadute, avvia il flusso OAuth 2.0
         if not creds or not creds.valid:
             if creds and creds.expired and creds.refresh_token:
-                #creds.refresh(Request())
-                pass
+                creds.refresh(Request())
             else:
                 # Avvia il flusso OAuth utilizzando una porta fissa (es. 8080)
                 flow = InstalledAppFlow.from_client_secrets_file(self.creds_file, SCOPES)
@@ -208,6 +207,7 @@ class EmailProcessor:
             </html>
             """
 
+            print('Invio mail')
             # Invia la risposta via email
             self.send_response(sender, response_message, html=True)
 

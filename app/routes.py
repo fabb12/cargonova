@@ -6,6 +6,7 @@ import re
 from flask import render_template, request, jsonify
 import requests
 import logging
+from flask import render_template, request, redirect, url_for
 # Configurazione delle API e dell'email
 email_processor = EmailProcessor(
     imap_server='imap.gmail.com',
@@ -125,10 +126,38 @@ def send_shipping_request(peso, length, width, height, shipper_postal, shipper_a
         logging.error(f"Errore HTTP: {str(e)}")
         return None, str(e)
 
+# Funzione per caricare i valori da config.json
+def load_config():
+    with open('config.json', 'r') as file:
+        return json.load(file)
 
+# Funzione per salvare i valori in config.json
+def save_config(config):
+    with open('config.json', 'w') as file:
+        json.dump(config, file, indent=4)
+
+# Carica i valori dal file di configurazione
+config = load_config()
 # Funzione per processare l'email ricevuta e generare un preventivo
 
 
+# Route per impostare i valori costanti
+@app.route('/imposta_valori', methods=['GET', 'POST'])
+def imposta_valori():
+    if request.method == 'POST':
+        # Aggiorna il dizionario `config` con i nuovi valori dal form
+        config['exchange_rate_usd_chf'] = float(request.form['exchange_rate'])
+        config['profit_margin'] = float(request.form['profit_margin'])
+        config['transped_dogana_chf'] = float(request.form['transped_dogana_chf'])
+        config['spese_import_zrh_chf'] = float(request.form['spese_import_zrh_chf'])
+        config['tax_zrh_chf'] = float(request.form['tax_zrh_chf'])
+
+        # Salva i nuovi valori in config.json
+        save_config(config)
+        return redirect(url_for('imposta_valori'))
+
+    # Mostra il form con i valori attuali
+    return render_template('settings.html', **config)
 # Modalità test - imposta a True per utilizzare l'email simulata
 TEST_MODE = False
 
@@ -373,24 +402,44 @@ def process_quotation_email(sender, email_content):
 
         process_thread.callback = on_complete
         process_thread.start()
+
+def extract_float(value):
+    """Estrae un numero float da una stringa, ignorando eventuali unità di misura."""
+    if isinstance(value, (int, float)):  # Se è già un numero, restituiscilo direttamente
+        return float(value)
+    match = re.search(r"[-+]?\d*\.?\d+", str(value))  # Cerca un numero decimale
+    return float(match.group()) if match else 0.0  # Restituisci 0.0 se non ci sono numeri validi
+
+
+
 def process_ai_result(result, sender):
     with app.app_context():
         try:
+            # Carica i valori di configurazione
+            config = load_config()
+
+            # Valori di configurazione
+            exchange_rate_usd_chf = config.get("exchange_rate_usd_chf", 0.86)
+            profit_margin = config.get("profit_margin", 10.0) / 100  # Converti in decimale
+            transped_dogana_chf = config.get("transped_dogana_chf", 50.0)
+            spese_import_zrh_chf = config.get("spese_import_zrh_chf", 20.0)
+            tax_zrh_chf = config.get("tax_zrh_chf", 7.4)
+
+            # Estrazione dei dati dal risultato AI
             extracted_data = json.loads(result)
-            peso = float(extracted_data.get('weight', '0'))
+            peso = extract_float(extracted_data.get('weight', '0'))
             dimensions = extracted_data.get('dimensions', {})
-            length = float(dimensions.get('length', '0'))
-            width = float(dimensions.get('width', '0'))
-            height = float(dimensions.get('height', '0'))
-            volume = float(extracted_data.get('volume', '0.0'))
+            length = extract_float(dimensions.get('length', '0'))
+            width = extract_float(dimensions.get('width', '0'))
+            height = extract_float(dimensions.get('height', '0'))
+            volume = extract_float(extracted_data.get('volume', '0.0'))
             quotation = extracted_data.get('quotation', 'Quotazione non trovata')
             exw_charges = extracted_data.get('exw_charges', {})
-            exw_terminal = float(exw_charges.get('terminal', '0'))
-            exw_doc_cus_handling = float(exw_charges.get('doc_cus_handling', '0'))
-            exw_trucking = float(exw_charges.get('trucking_to_airport', '0'))
-            exchange_rate_usd_chf = 0.86  # Usa un tasso di cambio fisso o uno passato come parametro
+            exw_terminal = extract_float(exw_charges.get('terminal', '0'))
+            exw_doc_cus_handling = extract_float(exw_charges.get('doc_cus_handling', '0'))
+            exw_trucking = extract_float(exw_charges.get('trucking_to_airport', '0'))
 
-            # Calcola il peso volumetrico e i kg tassabili
+            # Calcolo del peso volumetrico e dei kg tassabili
             peso_volumetrico = volume * 167
             kg_tassabili = max(peso, peso_volumetrico)
             price_per_kg = float(re.search(r"(\d+\.\d+)", str(quotation)).group(1)) if re.search(r"(\d+\.\d+)", str(quotation)) else 0.0
@@ -402,13 +451,11 @@ def process_ai_result(result, sender):
             spese_exw_usd = exw_terminal * kg_tassabili + exw_doc_cus_handling + exw_trucking
             spese_exw_chf = spese_exw_usd * exchange_rate_usd_chf
 
-            transped_dogana_chf = 50.0
-            spese_import_zrh_chf = 20.0
-            tax_zrh_chf = 7.4
+            # Calcola il costo di trasporto e le spese totali
             ctt_donato_chf = calcola_costo_trasporto(kg_tassabili)
-
             totale_spese_chf = spese_exw_chf + transped_dogana_chf + spese_import_zrh_chf + tax_zrh_chf + ctt_donato_chf
-            profit_margin = 0.10  # Usa un margine di profitto fisso o variabile
+
+            # Calcola il profitto e il totale
             profitto = (nolo_total_chf + totale_spese_chf) * profit_margin
             totale_chf = nolo_total_chf + totale_spese_chf + profitto
 
@@ -422,37 +469,31 @@ def process_ai_result(result, sender):
                 <ul>
             """
 
-            # Dettagli sul peso
-            response_message += f"<li><strong>Peso:</strong> {peso} kg</li>"  # Peso in kg
-            response_message += f"<li><strong>Dimensioni:</strong> {length} x {width} x {height} cm</li>"  # Dimensioni del pacco
-            response_message += f"<li><strong>Volume:</strong> {volume} CBM</li>"  # Volume in CBM
+            # Dettagli sul peso, dimensioni e volume
+            response_message += f"<li><strong>Peso:</strong> {peso} kg</li>"
+            #response_message += f"<li><strong>Dimensioni:</strong> {length} x {width} x {height} cm</li>"
+            response_message += f"<li><strong>Volume:</strong> {volume} CBM</li>"
 
             # Quotazione e spese
-            response_message += f"<li><strong>Quotazione (USD per KG):</strong> {quotation}</li>"  # Prezzo per kg in USD
-            response_message += f"<li><strong>Totale nolo (USD):</strong> {nolo_total_usd:.2f} USD</li>"  # Nolo totale in USD
-            response_message += f"<li><strong>Totale nolo (CHF):</strong> {nolo_total_chf:.2f} CHF</li>"  # Nolo totale in CHF
+            response_message += f"<li><strong>Quotazione (USD per KG):</strong> {quotation}</li>"
+            response_message += f"<li><strong>Totale nolo (USD):</strong> {nolo_total_usd:.2f} USD</li>"
+            response_message += f"<li><strong>Totale nolo (CHF):</strong> {nolo_total_chf:.2f} CHF</li>"
 
             # Dettagli delle spese
-           # response_message += f"<li><strong>Spese EXW (CHF):</strong> {spese_exw_chf:.2f} CHF</li>"  # Spese EXW in CHF
-           # response_message += f"<li><strong>Spese dogana Transped (CHF):</strong> {transped_dogana_chf:.2f} CHF</li>"  # Spese doganali
-           # response_message += f"<li><strong>Spese import ZRH (CHF):</strong> {spese_import_zrh_chf:.2f} CHF</li>"  # Spese di importazione
-           # response_message += f"<li><strong>Tasse ZRH (CHF):</strong> {tax_zrh_chf:.2f} CHF</li>"  # Tasse
-           # response_message += f"<li><strong>CTT/Donato (CHF):</strong> {ctt_donato_chf:.2f} CHF</li>"  # Costo CTT/Donato
-           # response_message += f"<li><strong>Profitto (CHF):</strong> {profitto:.2f} CHF</li>"  # Profitto
+            #response_message += f"<li><strong>Spese EXW (CHF):</strong> {spese_exw_chf:.2f} CHF</li>"
+            #response_message += f"<li><strong>Spese dogana Transped (CHF):</strong> {transped_dogana_chf:.2f} CHF</li>"
+            #response_message += f"<li><strong>Spese import ZRH (CHF):</strong> {spese_import_zrh_chf:.2f} CHF</li>"
+            #response_message += f"<li><strong>Tasse ZRH (CHF):</strong> {tax_zrh_chf:.2f} CHF</li>"
+            #response_message += f"<li><strong>CTT/Donato (CHF):</strong> {ctt_donato_chf:.2f} CHF</li>"
+            #response_message += f"<li><strong>Profitto (CHF):</strong> {profitto:.2f} CHF</li>"
 
             # Totale finale
-            response_message += f"<li><strong>Totale finale (CHF):</strong> {totale_chf:.2f} CHF</li>"  # Totale finale
+            response_message += f"<li><strong style='font-size: 1.2em; color: #D9534F;'>Totale finale (CHF):</strong> {totale_chf:.2f} CHF</li>"
+
             response_message += "</ul>"
 
             # Bottone per accettare l'offerta
             response_message += f"""
-                <p>Se desideri accettare l'offerta, clicca sul pulsante qui sotto:</p>
-                <p>
-                    <a href="https://cargonova.onrender.com/accept_offer?email={sender}&weight={peso}&destination=ZRH"
-                       style="background-color: #4CAF50; color: white; padding: 10px 20px; text-align: center; text-decoration: none; display: inline-block; font-size: 16px; border-radius: 5px;">
-                       Accetta Offerta
-                    </a>
-                </p>
                 <p>Cordiali saluti,</p>
                 <p><strong>Cargonova - Smarter Shipping</strong></p>
             </body></html>
@@ -463,7 +504,6 @@ def process_ai_result(result, sender):
 
         except json.JSONDecodeError as e:
             logging.error(f"Errore nel parsing del risultato JSON: {str(e)}")
-
 def generate_ai_prompt_for_quotation(email_content):
     """
     Genera un prompt per estrarre peso, dimensioni, quotazione e spese EXW dalla mail di quotazione.
@@ -513,7 +553,7 @@ def generate_ai_prompt_for_quotation(email_content):
 def check_email_periodically():
     while True:
         try:
-            #process_email()
+            process_email()
             print('controllo mail...')
         except Exception as e:
             logging.error(f"Errore durante il controllo delle email: {str(e)}")
@@ -522,7 +562,9 @@ def check_email_periodically():
 # Inizia il thread per il controllo periodico delle email
 email_check_thread = Thread(target=check_email_periodically)
 email_check_thread.daemon = True  # Il thread si chiude quando l'app Flask viene terminata
-#email_check_thread.start()
+email_check_thread.start()
+
+
 @app.route('/calcola_totale', methods=['POST'])
 def calcola_totale():
     try:

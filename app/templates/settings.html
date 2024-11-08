@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CARGONOVA - Imposta Valori Costanti</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <style>
+        body {
+            font-family: 'Arial', sans-serif;
+            background: linear-gradient(135deg, #e0f7fa, #e0f4f1, #f8f9fa);
+            color: #333;
+            overflow-x: hidden;
+        }
+        nav {
+            background-color: #003366;
+        }
+        nav a {
+            color: #fff !important;
+            transition: color 0.3s ease;
+        }
+        nav a:hover {
+            color: #e0f7fa !important;
+        }
+        .header-title {
+            margin-top: 20px;
+            font-size: 2.5rem;
+            text-align: center;
+            color: #003366;
+            font-weight: bold;
+            letter-spacing: 1px;
+        }
+        .section {
+            background: #fff;
+            border-radius: 20px;
+            padding: 40px;
+            margin-bottom: 30px;
+            box-shadow: 0 8px 16px rgba(0, 0, 0, 0.1);
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+        .section:hover {
+            transform: scale(1.02);
+            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.15);
+        }
+        .btn-primary {
+            background-color: #003366;
+            border: none;
+            border-radius: 50px;
+            padding: 10px 30px;
+            font-size: 1.1rem;
+            transition: background-color 0.3s ease;
+        }
+        .btn-primary:hover {
+            background-color: #00509e;
+        }
+        .footer {
+            text-align: center;
+            padding: 20px;
+            margin-top: 30px;
+            background-color: #003366;
+            color: #fff;
+            font-size: 0.9rem;
+        }
+        .footer p {
+            margin-bottom: 0;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Navigation bar -->
+    <nav class="navbar navbar-expand-lg navbar-dark">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="#"><i class="fas fa-ship"></i> CARGONOVA - Smarter Shipping</a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav ms-auto">
+                    <li class="nav-item">
+                        <a class="nav-link" href="/export"><i class="fas fa-file-invoice"></i> Richiesta di Quotazione (Export)</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="/calcolo_quote"><i class="fas fa-calculator"></i> Calcolo Quote (Import)</a>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Header -->
+    <div class="container mt-5">
+        <h1 class="header-title">Imposta Valori Costanti</h1>
+
+        <!-- Form Section -->
+        <div class="section">
+            <h2><i class="fas fa-cogs"></i> Configurazione dei Valori Costanti</h2>
+            <p>Imposta i valori per il calcolo delle quotazioni e delle spese di spedizione.</p>
+            <form id="settingsForm" method="POST" action="/imposta_valori">
+                <div class="form-group mb-3">
+                    <label for="exchange_rate">Tasso di Cambio USD/CHF:</label>
+                    <input type="number" step="0.01" class="form-control" id="exchange_rate" name="exchange_rate" value="{{ exchange_rate_usd_chf }}" required>
+                </div>
+                <div class="form-group mb-3">
+                    <label for="profit_margin">Margine di Profitto (%):</label>
+                    <input type="number" step="0.1" class="form-control" id="profit_margin" name="profit_margin" value="{{ profit_margin }}" required>
+                </div>
+                <h3 class="mt-4">Costi da impostare</h3>
+                <div class="form-group mb-3">
+                    <label for="transped_dogana_chf">Spese Dogana (Transped):</label>
+                    <input type="number" step="0.01" class="form-control" id="transped_dogana_chf" name="transped_dogana_chf" value="{{ transped_dogana_chf }}" required>
+                </div>
+                <div class="form-group mb-3">
+                    <label for="spese_import_zrh_chf">Spese di Importazione (Zurigo):</label>
+                    <input type="number" step="0.01" class="form-control" id="spese_import_zrh_chf" name="spese_import_zrh_chf" value="{{ spese_import_zrh_chf }}" required>
+                </div>
+                <div class="form-group mb-3">
+                    <label for="tax_zrh_chf">Tasse Aeroporto (Zurigo):</label>
+                    <input type="number" step="0.01" class="form-control" id="tax_zrh_chf" name="tax_zrh_chf" value="{{ tax_zrh_chf }}" required>
+                </div>
+                <div class="text-center mt-4">
+
+                    <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> Salva Valori</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <footer class="footer">
+        <p>&copy; 2024 CARGONOVA - Tutti i diritti riservati.</p>
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
