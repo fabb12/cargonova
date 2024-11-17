@@ -28,24 +28,29 @@ class EmailProcessor:
     def gmail_authenticate(self):
         """Autentica tramite OAuth 2.0 con il file token.json o esegui il flusso OAuth se il token è scaduto."""
         creds = None
-        if os.path.exists(self.token_file):
-            creds = Credentials.from_authorized_user_file(self.token_file, SCOPES)
+        try:
+            if os.path.exists(self.token_file):
+                creds = Credentials.from_authorized_user_file(self.token_file, SCOPES)
 
-        # Se non ci sono credenziali o sono scadute, avvia il flusso OAuth 2.0
-        if not creds or not creds.valid:
-            if creds and creds.expired and creds.refresh_token:
-                creds.refresh(Request())
-            else:
-                # Avvia il flusso OAuth utilizzando una porta fissa (es. 8080)
-                flow = InstalledAppFlow.from_client_secrets_file(self.creds_file, SCOPES)
-                creds = flow.run_local_server(port=8080)  # Porta fissa specificata
+            # Se non ci sono credenziali o sono scadute, avvia il flusso OAuth 2.0
+            if not creds or not creds.valid:
+                if creds and creds.expired and creds.refresh_token:
+                    creds.refresh(Request())
+                else:
+                    # Avvia il flusso OAuth utilizzando una porta fissa (es. 8080)
+                    flow = InstalledAppFlow.from_client_secrets_file(self.creds_file, SCOPES)
+                    creds = flow.run_local_server(port=8080)  # Porta fissa specificata
 
-            # Salva le credenziali per futuri utilizzi
-            with open(self.token_file, 'w') as token:
-                token.write(creds.to_json())
+                # Salva le credenziali per futuri utilizzi
+                with open(self.token_file, 'w') as token:
+                    token.write(creds.to_json())
 
-        logging.info("Autenticazione Gmail riuscita tramite OAuth 2.0.")
-        return build('gmail', 'v1', credentials=creds)
+            logging.info("Autenticazione Gmail riuscita tramite OAuth 2.0.")
+            return build('gmail', 'v1', credentials=creds)
+
+        except Exception as e:
+            logging.error(f"Errore durante l'autenticazione Gmail: {str(e)}")
+            return None  # Fallimento nell'autenticazione, ritorna None
 
     def check_email(self):
         """Controlla la casella email tramite IMAP."""
