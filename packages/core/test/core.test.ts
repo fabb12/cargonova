@@ -163,6 +163,20 @@ describe('adattatori provider (fetch simulato)', () => {
     expect(calls[0].body.messages[0].content[1].type).toBe('document');
   });
 
+  it('Anthropic: se il modello rifiuta lo strumento forzato, riprova in automatico', async () => {
+    const calls: any[] = [];
+    const f = (async (_url: string, init: RequestInit) => {
+      const body = JSON.parse(init.body as string);
+      calls.push(body);
+      if (body.tool_choice.type === 'tool')
+        return new Response(JSON.stringify({ type: 'error', error: { message: 'tool_choice: type "tool" and "any" are not supported for this model.' } }), { status: 400 });
+      return new Response(JSON.stringify({ content: [{ type: 'tool_use', input: rfq }] }), { status: 200 });
+    }) as unknown as typeof fetch;
+    const r = await extractRfq({ provider: 'anthropic', model: 'modello-con-ragionamento', apiKey: 'k', fetch: f }, 'x');
+    expect(r.data.cargo.totalGrossKg).toBe(100);
+    expect(calls.map((c) => c.tool_choice.type)).toEqual(['tool', 'auto']);
+  });
+
   it('OpenAI: json_schema e messaggio developer', async () => {
     const { calls, f } = capture({ choices: [{ message: { content: JSON.stringify(rfq) } }] });
     await extractRfq({ provider: 'openai', model: 'gpt-6.2-sol', apiKey: 'k', fetch: f }, 'x');
