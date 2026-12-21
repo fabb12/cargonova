@@ -51,7 +51,7 @@ export function Layout() {
           <Mark />
           <div>
             <div className="text-[17px] font-extrabold leading-none">Cargonova</div>
-            <div className="mt-1 text-[12px] text-sky/80">Your logistics supernova</div>
+            <div className="mt-1 text-[12px] text-sky/80">Your AI Logistics Supernova</div>
           </div>
         </div>
         <nav className="flex flex-col gap-1" aria-label="Principale">
