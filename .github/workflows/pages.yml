@@ -1,6 +1,7 @@
-# GitHub Pages reindirizza all'app vera su Cloudflare (https://cargonova.fabio-fargnoli.workers.dev).
-# La demo con dati simulati resta disponibile in locale: VITE_DEMO=1 npm run build -w apps/web
-name: GitHub Pages (redirect all'app)
+# GitHub Pages:
+#  /cargonova/       → reindirizza all'app vera su Cloudflare (https://cargonova.fabio-fargnoli.workers.dev)
+#  /cargonova/demo/  → demo con dati di esempio simulati nel browser, senza account né LLM
+name: GitHub Pages (redirect e demo)
 
 on:
   push:
@@ -21,9 +22,24 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build della demo
+        run: npm run build -w apps/web
+        env:
+          VITE_DEMO: '1'
+      - name: Sito Pages
+        run: |
+          mkdir -p site
+          cp pages-redirect/index.html site/index.html
+          cp pages-redirect/404.html site/404.html
+          cp -r apps/web/dist-demo site/demo
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: pages-redirect
+          path: site
 
   deploy:
     needs: build

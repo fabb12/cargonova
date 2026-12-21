@@ -6,6 +6,8 @@ Web app (PWA) che porta una pratica di spedizione internazionale dalla richiesta
 
 **App online:** https://cargonova.fabio-fargnoli.workers.dev (accesso con Cloudflare Access). L'indirizzo https://fabb12.github.io/cargonova/ reindirizza qui.
 
+**Demo con dati di esempio:** https://fabb12.github.io/cargonova/demo/ (nessun account, LLM simulati).
+
 ## Cosa fa
 
 | Fase | Step | Cosa succede |
@@ -51,7 +53,7 @@ Vedi [docs/SETUP.md](docs/SETUP.md): creazione di D1 e R2, secret, collegamento 
 ## Dalla PoC alla produzione
 
 - **Database**: lo schema Drizzle (`apps/api/src/db/schema.ts`) si porta su PostgreSQL (Neon o Supabase) cambiando il dialetto; le colonne JSON diventano JSONB.
-- **Accesso**: Cloudflare Access davanti al Worker (gratis fino a 50 utenti) o `APP_TOKEN` per la PoC.
+- **Accesso**: account personali (email e password, PBKDF2) con ruoli amministratore/operatore; il primo avvio crea l'amministratore.
 - **Limiti free**: D1 500 MB per database; Workers 100.000 richieste al giorno.
 
 ## Da Cargonova v1

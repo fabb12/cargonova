@@ -2,11 +2,13 @@ import { PROVIDERS, TASKS, type ProviderId, type TaskRouting } from '@cargonova/
 import { Check, CircleAlert, Cpu, KeyRound, Save, Server } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { useAuth } from '../auth';
 import { LOCAL_DEFAULT_URL, listLocalModels, localBaseUrl } from '../local-llm';
 import { ErrorNote, PageHeader, Spinner, useAsync, useToast } from '../components/ui';
 
 export function ImpostazioniPage() {
   const toast = useToast();
+  const isAdmin = useAuth().utente.ruolo === 'admin';
   const settings = useAsync(() => api.settings());
   const providers = useAsync(() => api.providers());
   const usage = useAsync(() => api.usage());
@@ -68,7 +70,7 @@ export function ImpostazioniPage() {
 
   return (
     <>
-      <PageHeader title="Impostazioni" subtitle="Scegli quale modello esegue ogni compito, collega un modello locale e fissa i parametri di prezzo." />
+      <PageHeader title="Impostazioni" subtitle={isAdmin ? "Scegli quale modello esegue ogni compito, collega un modello locale e fissa i parametri di prezzo." : "Puoi consultare le impostazioni; per modificarle serve un account amministratore."} />
 
       <section className="mb-10">
         <h2 className="mb-3 text-[19px] font-bold">Provider LLM</h2>
@@ -138,6 +140,7 @@ export function ImpostazioniPage() {
           </div>
           <button
             className="btn-primary"
+            disabled={!isAdmin}
             onClick={async () => {
               await api.saveSetting('llm_routing', routing);
               toast('Assegnazione modelli salvata');
@@ -193,6 +196,7 @@ export function ImpostazioniPage() {
           </div>
           <button
             className="btn-primary"
+            disabled={!isAdmin}
             onClick={async () => {
               await api.saveSetting('pricing', pricing);
               toast('Parametri di prezzo salvati');

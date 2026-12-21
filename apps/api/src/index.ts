@@ -25,30 +25,116 @@ import { and, desc, eq, gte, like, or, sql } from 'drizzle-orm';
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { getDb, type DB } from './db/client';
-import { checklistStep, documenti, emailInbox, impostazioni, llmRuns, pratiche, tariffari, vociEconomiche } from './db/schema';
+import { checklistStep, documenti, emailInbox, impostazioni, llmRuns, pratiche, tariffari, utenti, vociEconomiche } from './db/schema';
+import { EmailSchema, PasswordSchema, checkLogin, countUtenti, currentUser, endSession, hashPassword, pubblico, purgeExpired, revokeSessions, startSession, verifyPassword, type Utente } from './auth';
 import type { Env } from './env';
 import { classify, fetchUnread, gmailConfigured, markProcessed } from './gmail';
 import { getRouting, keyFor, logRun, providerStatus, resolveTask } from './llm';
 import { completeStep, convert, createPratica, loadPratica, nextNumeroFile, praticaFromRfq, reopenStep } from './services';
 
-type App = { Bindings: Env; Variables: { db: DB } };
+type App = { Bindings: Env; Variables: { db: DB; utente: Utente } };
 const app = new Hono<App>().basePath('/api');
+const db = (c: Context<App>) => c.get('db');
+
+/** Percorsi raggiungibili senza aver fatto l'accesso */
+const PUBLIC = new Set(['/api/health', '/api/auth/status', '/api/auth/login', '/api/auth/setup', '/api/auth/logout']);
 
 app.use('*', async (c, next) => {
-  if (c.env.APP_TOKEN && c.req.header('authorization') !== `Bearer ${c.env.APP_TOKEN}`) {
-    return c.json({ error: 'Accesso non autorizzato' }, 401);
-  }
-  c.set('db', getDb(c.env.DB));
+  const db = getDb(c.env.DB);
+  c.set('db', db);
+  if (PUBLIC.has(c.req.path)) return next();
+  const utente = await currentUser(c, db);
+  if (!utente) return c.json({ error: 'Accesso richiesto' }, 401);
+  // Con password provvisoria si può solo cambiarla
+  if (utente.cambioPassword && !['/api/auth/me', '/api/auth/password'].includes(c.req.path)) return c.json({ error: 'Scegli una nuova password per continuare', cambioPassword: true }, 403);
+  c.set('utente', utente);
   await next();
 });
 
+const soloAdmin = async (c: Context<App>, next: () => Promise<void>) => {
+  if (c.get('utente')?.ruolo !== 'admin') return c.json({ error: 'Operazione riservata agli amministratori' }, 403);
+  await next();
+};
+
+/* ------------------------------ Accesso e utenti ------------------------------ */
+
+app.get('/auth/status', async (c) => c.json({ setupRequired: (await countUtenti(db(c))) === 0 }));
+
+/** Primo avvio: crea il primo amministratore. Possibile una sola volta, quando non esiste nessun utente. */
+app.post('/auth/setup', async (c) => {
+  const d = db(c);
+  if ((await countUtenti(d)) > 0) return c.json({ error: 'Configurazione già completata' }, 409);
+  const b = z.object({ email: EmailSchema, nome: z.string().trim().min(2), password: PasswordSchema }).parse(await c.req.json());
+  const [u] = await d.insert(utenti).values({ email: b.email, nome: b.nome, ruolo: 'admin', passwordHash: await hashPassword(b.password) }).returning();
+  await startSession(c, d, u);
+  return c.json({ utente: pubblico(u) }, 201);
+});
+
+app.post('/auth/login', async (c) => {
+  const b = z.object({ email: EmailSchema, password: z.string().min(1).max(200) }).parse(await c.req.json());
+  const r = await checkLogin(db(c), b.email, b.password);
+  if (!r.ok) return c.json({ error: r.error }, 401);
+  await startSession(c, db(c), r.utente);
+  return c.json({ utente: pubblico(r.utente) });
+});
+
+app.post('/auth/logout', async (c) => {
+  await endSession(c, db(c));
+  return c.json({ ok: true });
+});
+
+app.get('/auth/me', async (c) => c.json({ utente: pubblico(c.get('utente')) }));
+
+app.post('/auth/password', async (c) => {
+  const u = c.get('utente');
+  const b = z.object({ attuale: z.string().min(1), nuova: PasswordSchema }).parse(await c.req.json());
+  if (!(await verifyPassword(b.attuale, u.passwordHash))) return c.json({ error: 'La password attuale non è corretta' }, 400);
+  await db(c).update(utenti).set({ passwordHash: await hashPassword(b.nuova), cambioPassword: false }).where(eq(utenti.id, u.id));
+  await revokeSessions(db(c), u.id);
+  await startSession(c, db(c), u);
+  return c.json({ ok: true });
+});
+
+app.get('/utenti', soloAdmin, async (c) => c.json((await db(c).select().from(utenti).orderBy(utenti.nome).all()).map(pubblico)));
+
+app.post('/utenti', soloAdmin, async (c) => {
+  const b = z.object({ email: EmailSchema, nome: z.string().trim().min(2), ruolo: z.enum(['admin', 'operatore']), password: PasswordSchema }).parse(await c.req.json());
+  const exists = await db(c).select({ id: utenti.id }).from(utenti).where(eq(utenti.email, b.email)).get();
+  if (exists) return c.json({ error: 'Esiste già un utente con questa email' }, 409);
+  const [u] = await db(c).insert(utenti).values({ email: b.email, nome: b.nome, ruolo: b.ruolo, passwordHash: await hashPassword(b.password), cambioPassword: true }).returning();
+  return c.json(pubblico(u), 201);
+});
+
+app.patch('/utenti/:id', soloAdmin, async (c) => {
+  const id = c.req.param('id')!;
+  const me = c.get('utente');
+  const b = z.object({ nome: z.string().trim().min(2).optional(), ruolo: z.enum(['admin', 'operatore']).optional(), attivo: z.boolean().optional(), password: PasswordSchema.optional() }).parse(await c.req.json());
+  if (id === me.id && (b.ruolo === 'operatore' || b.attivo === false)) return c.json({ error: 'Non puoi togliere a te stesso il ruolo di amministratore o disattivarti' }, 400);
+  const set: Partial<Utente> = {};
+  if (b.nome) set.nome = b.nome;
+  if (b.ruolo) set.ruolo = b.ruolo;
+  if (b.attivo !== undefined) set.attivo = b.attivo;
+  if (b.password) Object.assign(set, { passwordHash: await hashPassword(b.password), cambioPassword: true, tentativiFalliti: 0, bloccatoFino: null });
+  const [u] = await db(c).update(utenti).set(set).where(eq(utenti.id, id)).returning();
+  if (!u) return c.json({ error: 'Utente non trovato' }, 404);
+  if (b.attivo === false || b.password) await revokeSessions(db(c), id);
+  return c.json(pubblico(u));
+});
+
+app.delete('/utenti/:id', soloAdmin, async (c) => {
+  const id = c.req.param('id')!;
+  if (id === c.get('utente').id) return c.json({ error: 'Non puoi eliminare il tuo account' }, 400);
+  await db(c).delete(utenti).where(eq(utenti.id, id));
+  return c.json({ ok: true });
+});
+
 app.onError((err, c) => {
+  if (err instanceof z.ZodError) return c.json({ error: err.issues[0]?.message ?? 'Dati non validi' }, 400);
   console.error(err);
   const e = err as Error & { status?: number; detail?: string };
   return c.json({ error: e.message, detail: e.detail }, (e.status && e.status >= 400 && e.status < 600 ? e.status : 500) as 500);
 });
 
-const db = (c: Context<App>) => c.get('db');
 
 /* -------------------------------- Impostazioni ------------------------------- */
 
@@ -72,8 +158,8 @@ app.get('/settings', async (c) => {
   });
 });
 
-app.put('/settings/:key', async (c) => {
-  const key = c.req.param('key');
+app.put('/settings/:key', soloAdmin, async (c) => {
+  const key = c.req.param('key')!;
   if (!['llm_routing', 'pricing'].includes(key)) return c.json({ error: 'Impostazione sconosciuta' }, 400);
   const valore = await c.req.json();
   await db(c)
@@ -231,7 +317,7 @@ app.patch('/pratiche/:id', async (c) => {
 });
 
 app.delete('/pratiche/:id', async (c) => {
-  const id = c.req.param('id');
+  const id = c.req.param('id')!;
   const docs = await db(c).select().from(documenti).where(eq(documenti.praticaId, id)).all();
   if (c.env.FILES) await Promise.all(docs.filter((d) => d.storageKey).map((d) => c.env.FILES!.delete(d.storageKey!)));
   await db(c).delete(pratiche).where(eq(pratiche.id, id));
@@ -239,7 +325,7 @@ app.delete('/pratiche/:id', async (c) => {
 });
 
 app.post('/pratiche/:id/numero-file', async (c) => {
-  const id = c.req.param('id');
+  const id = c.req.param('id')!;
   const p = await db(c).select().from(pratiche).where(eq(pratiche.id, id)).get();
   if (!p) return c.json({ error: 'Pratica non trovata' }, 404);
   if (!p.numeroFile) await db(c).update(pratiche).set({ numeroFile: await nextNumeroFile(db(c)), stato: 'attiva' }).where(eq(pratiche.id, id));
@@ -247,7 +333,7 @@ app.post('/pratiche/:id/numero-file', async (c) => {
 });
 
 app.post('/pratiche/:id/steps/:n/complete', async (c) => {
-  const r = await completeStep(db(c), c.req.param('id'), Number(c.req.param('n')), 'operatore');
+  const r = await completeStep(db(c), c.req.param('id'), Number(c.req.param('n')), c.get('utente').nome);
   if (!r.ok) return c.json({ error: r.error, blockers: 'blockers' in r ? r.blockers : undefined }, r.status as 404);
   return c.json(await loadPratica(db(c), c.req.param('id')));
 });
@@ -538,6 +624,7 @@ app.get('/health', (c) => c.json({ ok: true, version: '2.0.0-poc' }));
 export default {
   fetch: app.fetch,
   async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
+    ctx.waitUntil(purgeExpired(getDb(env.DB)).catch(() => {}));
     if (gmailConfigured(env)) ctx.waitUntil(pollInbox(env).catch((e) => console.error('Polling Gmail', e)));
   },
 } satisfies ExportedHandler<Env>;
