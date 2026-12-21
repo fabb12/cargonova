@@ -214,6 +214,22 @@ export function ImpostazioniPage() {
         </div>
       </section>
 
+      {import.meta.env.VITE_DEMO === '1' && (
+        <section className="mb-10">
+          <h2 className="mb-1 text-[19px] font-bold">Dati di esempio</h2>
+          <p className="mb-3 text-[14px] text-muted">In questa versione dimostrativa i dati restano nel browser. Puoi riportarli alla situazione iniziale.</p>
+          <button
+            className="btn-ghost"
+            onClick={async () => {
+              (await import('../demo/mock')).resetDemo();
+              location.reload();
+            }}
+          >
+            Ripristina i dati di esempio
+          </button>
+        </section>
+      )}
+
       <section>
         <h2 className="mb-3 text-[19px] font-bold">Uso dei modelli negli ultimi 30 giorni</h2>
         {usage.data?.length ? (
