@@ -195,6 +195,7 @@ export const api = {
     req<TaskRun<CarrierQuote> & { lines?: CostLine[]; chargeableKg?: number; mode?: string }>('POST', '/quote/carrier-parse', { text, grossKg, cbm }),
   settings: () => req<Settings>('GET', '/settings'),
   saveSetting: (key: string, value: unknown) => req<{ ok: true }>('PUT', `/settings/${key}`, value),
+  models: (provider: string) => req<{ live: boolean; models: { id: string; label: string }[]; error?: string }>('GET', `/llm/models/${provider}`),
   providers: () => req<(ProviderInfo & { configured: boolean })[]>('GET', '/llm/providers'),
   testLlm: (provider: string, model: string) => req<{ ok: boolean; text?: string; latencyMs?: number; error?: string }>('POST', '/llm/test', { provider, model }),
   usage: () => req<any[]>('GET', '/llm/usage'),

@@ -278,6 +278,7 @@ on('GET', '/api/health', () => ({ ok: true, demo: true }));
 on('GET', '/api/settings', () => ({ ...db.settings, gmail: { configured: false } }));
 on('PUT', '/api/settings/:key', (m, b) => ((db.settings[m[1]] = b), { ok: true }));
 on('GET', '/api/llm/providers', () => PROVIDERS.map((p) => ({ ...p, configured: p.id === 'demo' || p.id === 'local' })));
+on('GET', '/api/llm/models/:p', (m) => ({ live: false, models: PROVIDERS.find((p) => p.id === m[1])?.models.map((x) => ({ id: x.id, label: x.label })) ?? [] }));
 on('POST', '/api/llm/test', () => ({ ok: false, error: 'Nella demo online non ci sono chiavi API' }));
 on('GET', '/api/llm/usage', () => {
   const g: Record<string, Row> = {};

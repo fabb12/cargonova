@@ -165,3 +165,44 @@ async function gemini(cfg: ProviderConfig, req: LlmRequest, f: typeof fetch) {
     usage: { inputTokens: data.usageMetadata?.promptTokenCount, outputTokens: data.usageMetadata?.candidatesTokenCount },
   };
 }
+
+/* ------------------------- Elenco modelli disponibili ------------------------ */
+
+export interface AvailableModel {
+  id: string;
+  label: string;
+}
+
+const OPENAI_EXCLUDE = /(embed|tts|whisper|dall-e|audio|realtime|moderation|image|transcribe|search|babbage|davinci|instruct|codex)/i;
+
+/** Chiede al provider i modelli che la chiave può usare (per il menu delle impostazioni). */
+export async function listModels(cfg: ProviderConfig): Promise<AvailableModel[]> {
+  const f = cfg.fetch ?? fetch;
+  if (cfg.provider === 'anthropic') {
+    const res = await f('https://api.anthropic.com/v1/models?limit=100', { headers: { 'x-api-key': requireKey(cfg), 'anthropic-version': '2023-06-01' } });
+    if (!res.ok) await readError(res, 'anthropic');
+    const data = (await res.json()) as { data: { id: string; display_name?: string }[] };
+    return data.data.map((m) => ({ id: m.id, label: m.display_name ?? m.id }));
+  }
+  if (cfg.provider === 'openai' || cfg.provider === 'local') {
+    const base = cfg.provider === 'openai' ? 'https://api.openai.com/v1' : (cfg.baseUrl ?? 'http://localhost:11434/v1');
+    const headers: Record<string, string> = {};
+    if (cfg.apiKey) headers.authorization = `Bearer ${cfg.apiKey}`;
+    const res = await f(`${base.replace(/\/$/, '')}/models`, { headers });
+    if (!res.ok) await readError(res, cfg.provider);
+    const data = (await res.json()) as { data: { id: string; created?: number }[] };
+    return data.data
+      .filter((m) => cfg.provider === 'local' || (/^(gpt|o\d|chatgpt)/i.test(m.id) && !OPENAI_EXCLUDE.test(m.id)))
+      .sort((a, b) => (b.created ?? 0) - (a.created ?? 0))
+      .map((m) => ({ id: m.id, label: m.id }));
+  }
+  if (cfg.provider === 'gemini') {
+    const res = await f('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': requireKey(cfg) } });
+    if (!res.ok) await readError(res, 'gemini');
+    const data = (await res.json()) as { models: { name: string; displayName?: string; supportedGenerationMethods?: string[] }[] };
+    return data.models
+      .filter((m) => m.supportedGenerationMethods?.includes('generateContent') && /gemini/i.test(m.name) && !/(embedding|tts|image|audio|live)/i.test(m.name))
+      .map((m) => ({ id: m.name.replace(/^models\//, ''), label: m.displayName ?? m.name }));
+  }
+  return [{ id: 'regole-v1', label: 'Parser a regole' }];
+}

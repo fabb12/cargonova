@@ -16,6 +16,23 @@ export function ImpostazioniPage() {
   const [localModels, setLocalModels] = useState<string[]>();
   const [localErr, setLocalErr] = useState<string>();
   const [tests, setTests] = useState<Record<string, string>>({});
+  const [testModel, setTestModel] = useState<Record<string, string>>({});
+  // Modelli disponibili per provider: letti dal provider con la chiave, altrimenti dal catalogo
+  const [models, setModels] = useState<Record<string, { live: boolean; list: { id: string; label: string }[] }>>({});
+
+  useEffect(() => {
+    for (const p of PROVIDERS.filter((x) => x.runsIn === 'server')) {
+      api
+        .models(p.id)
+        .then((r) => setModels((m) => ({ ...m, [p.id]: { live: r.live, list: r.models } })))
+        .catch(() => setModels((m) => ({ ...m, [p.id]: { live: false, list: p.models.map((x) => ({ id: x.id, label: x.label })) } })));
+    }
+  }, []);
+
+  const modelsFor = (provider: string) => {
+    if (provider === 'local') return (localModels ?? PROVIDERS.find((p) => p.id === 'local')!.models.map((m) => m.id)).map((id) => ({ id, label: id }));
+    return models[provider]?.list ?? PROVIDERS.find((p) => p.id === provider)?.models.map((m) => ({ id: m.id, label: m.label })) ?? [];
+  };
 
   useEffect(() => {
     if (settings.data) {
@@ -78,12 +95,21 @@ export function ImpostazioniPage() {
                 </div>
                 <p className="mb-3 text-[13px] text-muted">{p.note}</p>
                 {p.runsIn === 'server' && !ok && (
-                  <code className="num mb-3 block rounded bg-stone-100 px-2 py-1 text-[12px]">npx wrangler secret put {p.secretName}</code>
+                  <p className="mb-3 text-[12px] text-muted">Aggiungi il secret <code className="code rounded bg-mint px-1">{p.secretName}</code> nel Worker su Cloudflare.</p>
                 )}
                 {p.runsIn === 'server' && ok && (
-                  <button className="btn-ghost mt-auto" onClick={() => testCloud(p.id, p.models[p.models.length - 1].id)}>
-                    Prova con {p.models[p.models.length - 1].label}
-                  </button>
+                  <div className="mt-auto space-y-2">
+                    <ModelSelect
+                      value={testModel[p.id] ?? p.models[p.models.length - 1].id}
+                      options={modelsFor(p.id)}
+                      label={`Modello da provare per ${p.label}`}
+                      onChange={(v) => setTestModel((t) => ({ ...t, [p.id]: v }))}
+                    />
+                    <button className="btn-ghost w-full" onClick={() => testCloud(p.id, testModel[p.id] ?? p.models[p.models.length - 1].id)}>
+                      Prova il modello
+                    </button>
+                    <p className="text-[12px] text-muted">{models[p.id]?.live ? `${models[p.id].list.length} modelli disponibili con la tua chiave` : 'Elenco dal catalogo'}</p>
+                  </div>
                 )}
                 {tests[p.id] && <p className="mt-2 text-[12px] text-muted">{tests[p.id]}</p>}
                 {p.runsIn === 'browser' && (
@@ -121,10 +147,9 @@ export function ImpostazioniPage() {
         <div className="panel divide-y divide-rule">
           {TASKS.map((t) => {
             const r = routing[t.id];
-            const prov = PROVIDERS.find((p) => p.id === r.provider);
             const warn = r.provider !== 'local' && r.provider !== 'demo' && !configured(r.provider);
             return (
-              <div key={t.id} className="grid items-center gap-3 px-4 py-3 md:grid-cols-[1fr_180px_240px]">
+              <div key={t.id} className="grid items-center gap-3 px-4 py-3 md:grid-cols-[1fr_190px_280px]">
                 <div>
                   <div className="font-semibold">{t.label}</div>
                   <div className="text-[13px] text-muted">
@@ -142,7 +167,7 @@ export function ImpostazioniPage() {
                   aria-label={`Provider per ${t.label}`}
                   onChange={(e) => {
                     const p = PROVIDERS.find((x) => x.id === e.target.value)!;
-                    setRouting({ ...routing, [t.id]: { provider: p.id, model: p.models[0].id } });
+                    setRouting({ ...routing, [t.id]: { provider: p.id, model: modelsFor(p.id)[0]?.id ?? p.models[0].id } });
                   }}
                 >
                   {PROVIDERS.map((p) => (
@@ -151,20 +176,7 @@ export function ImpostazioniPage() {
                     </option>
                   ))}
                 </select>
-                <input
-                  className="field num text-[13px]"
-                  list={`models-${t.id}`}
-                  value={r.model}
-                  aria-label={`Modello per ${t.label}`}
-                  onChange={(e) => setRouting({ ...routing, [t.id]: { ...r, model: e.target.value } })}
-                />
-                <datalist id={`models-${t.id}`}>
-                  {(r.provider === 'local' && localModels ? localModels.map((id) => ({ id, label: id })) : (prov?.models ?? [])).map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.label}
-                    </option>
-                  ))}
-                </datalist>
+                <ModelSelect value={r.model} options={modelsFor(r.provider)} label={`Modello per ${t.label}`} onChange={(v) => setRouting({ ...routing, [t.id]: { ...r, model: v } })} />
               </div>
             );
           })}
@@ -247,5 +259,36 @@ function Num({ label, v, set }: { label: string; v: number; set: (v: number) => 
       <label className="label">{label}</label>
       <input className="field num" inputMode="decimal" defaultValue={v} onBlur={(e) => set(Number(e.target.value.replace(',', '.')) || 0)} />
     </div>
+  );
+}
+
+/** Menu dei modelli del provider, con la voce "Altro" per scrivere un ID non in elenco. */
+function ModelSelect({ value, options, label, onChange }: { value: string; options: { id: string; label: string }[]; label: string; onChange: (v: string) => void }) {
+  const known = options.some((o) => o.id === value);
+  const [custom, setCustom] = useState(!known && value !== '');
+  if (custom)
+    return (
+      <div className="flex gap-2">
+        <input className="field code text-[13px]" value={value} aria-label={label} placeholder="ID del modello" onChange={(e) => onChange(e.target.value)} />
+        <button type="button" className="btn-ghost shrink-0 px-2.5" onClick={() => { setCustom(false); if (options[0]) onChange(options[0].id); }}>
+          Elenco
+        </button>
+      </div>
+    );
+  return (
+    <select
+      className="field text-[14px]"
+      value={known ? value : ''}
+      aria-label={label}
+      onChange={(e) => (e.target.value === '__altro' ? setCustom(true) : onChange(e.target.value))}
+    >
+      {!known && <option value="">Scegli un modello</option>}
+      {options.map((o) => (
+        <option key={o.id} value={o.id}>
+          {o.label === o.id ? o.id : `${o.label} · ${o.id}`}
+        </option>
+      ))}
+      <option value="__altro">Altro: scrivi l'ID…</option>
+    </select>
   );
 }

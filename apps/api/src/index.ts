@@ -11,6 +11,9 @@ import {
   extractRfq,
   priceQuote,
   complete,
+  listModels,
+  PROVIDERS,
+  type ProviderId,
   type CostLine,
   type DraftKind,
   type Part,
@@ -25,7 +28,7 @@ import { getDb, type DB } from './db/client';
 import { checklistStep, documenti, emailInbox, impostazioni, llmRuns, pratiche, tariffari, vociEconomiche } from './db/schema';
 import type { Env } from './env';
 import { classify, fetchUnread, gmailConfigured, markProcessed } from './gmail';
-import { getRouting, logRun, providerStatus, resolveTask } from './llm';
+import { getRouting, keyFor, logRun, providerStatus, resolveTask } from './llm';
 import { completeStep, convert, createPratica, loadPratica, nextNumeroFile, praticaFromRfq, reopenStep } from './services';
 
 type App = { Bindings: Env; Variables: { db: DB } };
@@ -83,6 +86,20 @@ app.put('/settings/:key', async (c) => {
 /* ------------------------------------ LLM ----------------------------------- */
 
 app.get('/llm/providers', (c) => c.json(providerStatus(c.env)));
+
+/** Modelli disponibili per un provider: letti dall'API con la chiave configurata, altrimenti dal catalogo. */
+app.get('/llm/models/:provider', async (c) => {
+  const provider = c.req.param('provider') as ProviderId;
+  const catalog = PROVIDERS.find((p) => p.id === provider)?.models.map((m) => ({ id: m.id, label: m.label })) ?? [];
+  const apiKey = keyFor(c.env, provider);
+  if (!['anthropic', 'openai', 'gemini'].includes(provider) || !apiKey) return c.json({ live: false, models: catalog });
+  try {
+    const models = await listModels({ provider, model: '', apiKey });
+    return c.json({ live: true, models: models.length ? models : catalog });
+  } catch (e) {
+    return c.json({ live: false, models: catalog, error: (e as Error).message });
+  }
+});
 
 app.post('/llm/test', async (c) => {
   const body = z.object({ provider: z.enum(['anthropic', 'openai', 'gemini', 'demo']), model: z.string() }).parse(await c.req.json());
