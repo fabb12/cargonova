@@ -1,68 +1,57 @@
-# Cargonova Email Processor
+# Cargonova v2 · Ufficio Spedizioni Digitale
 
-## Descrizione
-**Cargonova Email Processor** è uno strumento progettato per automatizzare la gestione delle email di quotazione e richiesta di spedizione tra un cliente e una società di trasporto. Il sistema rileva automaticamente le email ricevute, analizza il contenuto utilizzando un'AI per estrarre informazioni rilevanti, e invia risposte dettagliate ai mittenti. Questo processo aiuta a migliorare l'efficienza e la precisione delle risposte, riducendo al minimo l'intervento manuale.
+Web app (PWA) che porta una pratica di spedizione internazionale dalla richiesta del cliente alla chiusura contabile: **5 livelli e 15 step**, con database relazionale, API di quotazione e motore LLM multi-provider.
 
-## Funzionalità
-Il sistema fornisce due funzionalità principali:
-1. **Elaborazione delle email di quotazione**: Estrae dettagli relativi a peso, dimensioni, quotazioni in USD, spese EXW, route e giorni di consegna dalla risposta del cliente. Calcola automaticamente il costo totale della spedizione (incluso un margine di profitto).
-2. **Elaborazione delle richieste di spedizione**: Riceve e interpreta le richieste di spedizione contenenti dettagli sui pacchi. Converte le informazioni in un formato JSON e invia i dati al sistema di spedizione SeaRates per ottenere un preventivo.
+> Stato: **proof of concept**. L'architettura è pensata per passare in produzione senza riscrivere l'app (vedi «Dalla PoC alla produzione»).
 
-## Dettagli Tecnici
+## Cosa fa
 
-### Funzioni Principali
-1. **Autenticazione e gestione dell'API Gmail**:
-   - La classe `EmailProcessor` gestisce l'autenticazione tramite Gmail API per l'accesso all'account email. Verifica periodicamente la presenza di nuove email e attiva il processo di risposta automatica quando necessario.
+| Livello | Step | Cosa succede |
+|---|---|---|
+| 1. Vertice: commerciale e pricing | 1–3 | L'LLM legge l'email RFQ e compila la scheda; segnala i dati mancanti; il motore preventivi calcola noli, spese, assicurazione e margine |
+| 2. Operativo: booking | 4–6 | Numero file automatico, lettura PDF del booking, bozza dell'ordine di ritiro |
+| 3. Compliance: documenti e dogana | 7–9 | Lettura di fattura e packing list, controllo incrociato con B/L o AWB, DAE |
+| 4. Esecuzione: tracking e consegna | 10–12 | Pre-Alert, ATD/ATA, verifica POD con AI Vision |
+| 5. Base: amministrazione | 13–15 | Fatture passive vs preventivo, extra (soste, demurrage), P&L |
 
-2. **Estrazione dei Dati delle Email**:
-   - In base al tipo di email (quotazione o richiesta di spedizione), il sistema utilizza la funzione appropriata:
-     - `process_quotation_email`: Rileva le quotazioni, estrae peso, dimensioni e calcola spese aggiuntive (es. spese EXW, giorni di consegna e route).
-     - `process_shipping_request_email`: Analizza le email di spedizione e invia i dettagli dell'ordine alla piattaforma SeaRates per calcolare il preventivo di spedizione.
-   
-3. **Calcolo delle Spese e del Costo Totale**:
-   - Calcola automaticamente il costo finale in CHF includendo:
-     - **Totale Nolo**: basato sul peso e sulla quotazione in USD.
-     - **Spese EXW**: calcolate da tre voci (`Terminal`, `Doc & Cus Handling`, `Trucking to Airport`), estratte direttamente dall’email.
-     - **Spese Dogana e Import**: calcola le spese di dogana e importazione, oltre a un margine di profitto aziendale del 10% sul totale.
-   
-4. **Invio della Risposta Email**:
-   - Il sistema risponde automaticamente al cliente con un'email formattata in HTML, contenente il riepilogo del preventivo. La risposta include i dettagli della quotazione e un link di accettazione che indirizza il cliente al sito web per completare l’operazione.
+Ogni step ha **blocchi operativi**: non si chiude se mancano lo step precedente, i documenti o i dati richiesti.
 
-### Estrazione e Calcolo dei Dati
-- **Estrazione Peso e Dimensioni**: L'AI elabora il contenuto dell'email e ritorna i valori di peso e dimensioni in un formato JSON.
-- **Spese EXW**: Vengono estratte direttamente dall'email con espressioni regolari e calcolate in CHF con il tasso di cambio USD -> CHF.
-- **Calcolo Giorni di Consegna**: Aggiunge automaticamente 3 giorni al range indicato nella quotazione per migliorare la precisione.
-- **Route**: Estrae e semplifica la visualizzazione della rotta direttamente dall’email.
+## Architettura
 
-### Esecuzione Periodica
-La funzione `check_email_periodically` consente al sistema di verificare ogni minuto la presenza di nuove email, garantendo la reattività del sistema.
-
-### Struttura del Codice
-- `process_email`: Funzione principale che distingue tra le email di quotazione e di spedizione.
-- `is_quotation_email`, `is_shipping_request_email`: Riconoscono il tipo di email in base al contenuto e alle parole chiave specifiche.
-- `calcola_costo_trasporto`: Calcola il costo del trasporto terrestre utilizzando una tabella di griglia tariffaria per il trasporto su strada (es. Zurigo-Ticino).
-
-## Requisiti di Installazione
-
-### Prerequisiti
-- **Python 3.8+**
-- Pacchetti Python indicati in `requirements.txt`:
-  - `google-auth`, `google-auth-oauthlib`, `requests`, `Flask`, `anthropic`, ecc.
-
-### Configurazione
-1. **OAuth 2.0 Gmail**: Scaricare `credentials.json` per l'accesso API e memorizzarlo nella directory principale del progetto.
-2. **Variabili di Configurazione**:
-   - API Key per SeaRates (`ANTHROPIC_API_KEY`) e altri dettagli di autenticazione necessari devono essere configurati.
-
-### Esecuzione
-Avviare il server Flask per il sistema:
-```bash
-flask run
+```
+apps/web      PWA React + Vite + Tailwind (installabile, lettura offline)
+apps/api      Cloudflare Worker (Hono) + D1 (SQLite) + R2 (PDF) + Cron (Gmail)
+packages/core Logica condivisa, senza dipendenze dal runtime:
+              workflow 15 step · motore preventivi · schemi zod · adattatori LLM
 ```
 
-L'applicazione inizierà a controllare periodicamente le email e risponderà automaticamente alle nuove quotazioni e richieste di spedizione.
+- **Un solo deploy**: il Worker serve sia le API (`/api/*`) sia la PWA compilata.
+- **LLM multi-provider** con la stessa interfaccia: Anthropic Claude, OpenAI, Google Gemini, modelli locali (Ollama, llama.cpp, vLLM, LM Studio) e un parser a regole per lavorare senza chiavi. In *Impostazioni* si sceglie il modello per ogni compito.
+- I **modelli locali** vengono chiamati dal browser, perché il cloud non può raggiungere il tuo PC: i dati restano nella rete locale.
+- Output degli LLM sempre **strutturato e validato** (JSON Schema dal provider + zod lato app, con un tentativo di correzione).
 
-## Possibili Miglioramenti
-- **Gestione Errori**: Migliorare il logging per identificare eventuali errori nelle risposte dell’API SeaRates e gestirli con fallback automatizzati.
-- **Ottimizzazione AI**: Raffinare i prompt per l'estrazione dei dati per aumentare la precisione dei risultati.
-- **Estensione per altre lingue**: Implementare il supporto multilingue per email in lingue diverse dall'inglese.
+## Avvio in locale
+
+```bash
+npm install
+cp apps/api/.dev.vars.example apps/api/.dev.vars   # chiavi API facoltative
+npm run dev                                       # API su :8787, PWA su :5173
+node apps/api/seed/seed.mjs                       # (facoltativo) pratiche di esempio
+npm test                                          # test del core
+```
+
+Senza chiavi API l'app funziona con il parser a regole (eredità della v1).
+
+## Deploy su Cloudflare (piano gratuito)
+
+Vedi [docs/SETUP.md](docs/SETUP.md): creazione di D1 e R2, secret, collegamento Gmail OAuth, protezione con Cloudflare Access, modelli locali.
+
+## Dalla PoC alla produzione
+
+- **Database**: lo schema Drizzle (`apps/api/src/db/schema.ts`) si porta su PostgreSQL (Neon o Supabase) cambiando il dialetto; le colonne JSON diventano JSONB.
+- **Accesso**: Cloudflare Access davanti al Worker (gratis fino a 50 utenti) o `APP_TOKEN` per la PoC.
+- **Limiti free**: D1 500 MB per database; Workers 100.000 richieste al giorno.
+
+## Da Cargonova v1
+
+La v1 (branch `master`) è stata rifatta; la logica di business è stata portata nel core. Dettaglio in [docs/LEGACY.md](docs/LEGACY.md).

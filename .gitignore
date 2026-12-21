@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.wrangler/
+.dev.vars
+.env
+.env.*
+*.log
+coverage/
+.DS_Store
+# Credenziali: mai nel repository
+credentials.json
+token.json
