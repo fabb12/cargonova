@@ -1,5 +1,5 @@
 import { Calculator, FilePlus2, Inbox, LayoutDashboard, ListChecks, Settings, WifiOff } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { NavLink, Outlet } from 'react-router';
 
 const NAV = [
@@ -76,6 +76,7 @@ export function Layout() {
 
       <div className="min-w-0">
         {import.meta.env.VITE_DEMO === '1' && <DemoBanner />}
+        <AccessGate />
         {!online && (
           <div className="flex items-center gap-2 bg-harbor px-4 py-2 text-[13px] font-medium text-paper">
             <WifiOff size={14} aria-hidden /> Sei offline: vedi gli ultimi dati salvati. Le modifiche richiedono la connessione.
@@ -120,6 +121,44 @@ function DemoBanner() {
       >
         Ripristina i dati di esempio
       </button>
+    </div>
+  );
+}
+
+/** Se il server richiede il codice di accesso (secret APP_TOKEN), lo chiede una volta e lo ricorda su questo dispositivo. */
+function AccessGate() {
+  const [open, setOpen] = useState(false);
+  const [wrong, setWrong] = useState(false);
+  useEffect(() => {
+    const show = () => {
+      setWrong(Boolean(localStorage.getItem('cn.appToken')));
+      setOpen(true);
+    };
+    window.addEventListener('cn:unauthorized', show);
+    return () => window.removeEventListener('cn:unauthorized', show);
+  }, []);
+  if (!open) return null;
+  const submit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const code = String(new FormData(e.currentTarget).get('code') ?? '').trim();
+    if (!code) return;
+    localStorage.setItem('cn.appToken', code);
+    location.reload();
+  };
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-ink/70 p-4" role="dialog" aria-modal="true" aria-labelledby="gate-title">
+      <form onSubmit={submit} className="w-full max-w-sm rounded-lg bg-white p-6 shadow-xl">
+        <h2 id="gate-title" className="text-[20px] font-bold">
+          Accesso riservato
+        </h2>
+        <p className="mt-1 text-[14px] text-muted">Inserisci il codice di accesso dell'ufficio. Resta salvato su questo dispositivo.</p>
+        {wrong && <p className="mt-3 rounded bg-red-50 px-3 py-2 text-[13px] text-red-700">Il codice salvato non è valido. Inseriscilo di nuovo.</p>}
+        <label className="label mt-4" htmlFor="code">
+          Codice di accesso
+        </label>
+        <input id="code" name="code" type="password" autoComplete="current-password" className="field" autoFocus />
+        <button className="btn-primary mt-4 w-full">Entra</button>
+      </form>
     </div>
   );
 }

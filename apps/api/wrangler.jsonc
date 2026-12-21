@@ -14,12 +14,12 @@
     {
       "binding": "DB",
       "database_name": "cargonova",
-      // Sostituire con l'id restituito da: npx wrangler d1 create cargonova
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "d464d527-4490-4d81-a164-1ca751f03f5e",
       "migrations_dir": "migrations"
     }
   ],
-  "r2_buckets": [{ "binding": "FILES", "bucket_name": "cargonova-files" }],
+  // Archivio PDF (facoltativo): attiva R2 sull'account, crea il bucket cargonova-files e aggiungi
+  // "r2_buckets": [{ "binding": "FILES", "bucket_name": "cargonova-files" }],
   // Controllo Gmail ogni 5 minuti
   "triggers": { "crons": ["*/5 * * * *"] },
   "observability": { "enabled": true }

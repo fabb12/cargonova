@@ -22,6 +22,7 @@ async function req<T>(method: string, path: string, body?: unknown): Promise<T> 
     body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
   });
   const data = await res.json().catch(() => ({}));
+  if (res.status === 401) window.dispatchEvent(new Event('cn:unauthorized'));
   if (!res.ok) throw new ApiError(data.error ?? `Errore ${res.status}`, res.status, data);
   return data as T;
 }
