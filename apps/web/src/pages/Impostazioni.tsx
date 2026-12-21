@@ -1,0 +1,251 @@
+import { PROVIDERS, TASKS, type ProviderId, type TaskRouting } from '@cargonova/core';
+import { Check, CircleAlert, Cpu, KeyRound, Save, Server } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { api } from '../api';
+import { LOCAL_DEFAULT_URL, listLocalModels, localBaseUrl } from '../local-llm';
+import { ErrorNote, PageHeader, Spinner, useAsync, useToast } from '../components/ui';
+
+export function ImpostazioniPage() {
+  const toast = useToast();
+  const settings = useAsync(() => api.settings());
+  const providers = useAsync(() => api.providers());
+  const usage = useAsync(() => api.usage());
+  const [routing, setRouting] = useState<TaskRouting>();
+  const [pricing, setPricing] = useState<any>();
+  const [localUrl, setLocalUrl] = useState(localBaseUrl());
+  const [localModels, setLocalModels] = useState<string[]>();
+  const [localErr, setLocalErr] = useState<string>();
+  const [tests, setTests] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (settings.data) {
+      setRouting(settings.data.llm_routing);
+      setPricing(settings.data.pricing);
+    }
+  }, [settings.data]);
+
+  const configured = (id: string) => providers.data?.find((p) => p.id === id)?.configured;
+
+  async function testLocal() {
+    localStorage.setItem('cn.localUrl', localUrl);
+    setLocalErr(undefined);
+    try {
+      setLocalModels(await listLocalModels(localUrl));
+    } catch (e) {
+      setLocalModels(undefined);
+      setLocalErr(`${(e as Error).message}. Verifica che il server sia avviato e accetti richieste da questa origine (Ollama: OLLAMA_ORIGINS=${location.origin}).`);
+    }
+  }
+
+  async function testCloud(provider: ProviderId, model: string) {
+    setTests((t) => ({ ...t, [provider]: '…' }));
+    try {
+      const r = await api.testLlm(provider, model);
+      setTests((t) => ({ ...t, [provider]: r.ok ? `${r.text} (${r.latencyMs} ms)` : (r.error ?? 'errore') }));
+    } catch (e) {
+      setTests((t) => ({ ...t, [provider]: (e as Error).message }));
+    }
+  }
+
+  if (!routing || !pricing) return settings.error ? <ErrorNote error={settings.error} onRetry={settings.reload} /> : <Spinner label="Carico le impostazioni" />;
+
+  return (
+    <>
+      <PageHeader title="Impostazioni" subtitle="Scegli quale modello esegue ogni compito, collega un modello locale e fissa i parametri di prezzo." />
+
+      <section className="mb-10">
+        <h2 className="mb-3 text-[19px] font-bold">Provider LLM</h2>
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+          {PROVIDERS.filter((p) => p.id !== 'demo').map((p) => {
+            const ok = configured(p.id);
+            return (
+              <div key={p.id} className="panel flex flex-col p-4">
+                <div className="mb-1 flex items-center justify-between">
+                  <h3 className="font-bold">{p.label}</h3>
+                  {p.runsIn === 'browser' ? (
+                    <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-harbor">
+                      <Cpu size={13} aria-hidden /> nel tuo PC
+                    </span>
+                  ) : ok ? (
+                    <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-pine">
+                      <Check size={13} aria-hidden /> chiave attiva
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-amber">
+                      <KeyRound size={13} aria-hidden /> manca la chiave
+                    </span>
+                  )}
+                </div>
+                <p className="mb-3 text-[13px] text-muted">{p.note}</p>
+                {p.runsIn === 'server' && !ok && (
+                  <code className="num mb-3 block rounded bg-stone-100 px-2 py-1 text-[12px]">npx wrangler secret put {p.secretName}</code>
+                )}
+                {p.runsIn === 'server' && ok && (
+                  <button className="btn-ghost mt-auto" onClick={() => testCloud(p.id, p.models[p.models.length - 1].id)}>
+                    Prova con {p.models[p.models.length - 1].label}
+                  </button>
+                )}
+                {tests[p.id] && <p className="mt-2 text-[12px] text-muted">{tests[p.id]}</p>}
+                {p.runsIn === 'browser' && (
+                  <div className="mt-auto space-y-2">
+                    <input className="field num text-[13px]" value={localUrl} onChange={(e) => setLocalUrl(e.target.value)} placeholder={LOCAL_DEFAULT_URL} aria-label="Endpoint locale" />
+                    <button className="btn-ghost w-full" onClick={testLocal}>
+                      <Server size={15} aria-hidden /> Collega e cerca modelli
+                    </button>
+                    {localModels && <p className="text-[12px] text-pine">{localModels.length ? `Trovati: ${localModels.join(', ')}` : 'Server raggiunto, nessun modello installato.'}</p>}
+                    {localErr && <p className="text-[12px] text-amber">{localErr}</p>}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="mb-10">
+        <div className="mb-3 flex items-end justify-between gap-4">
+          <div>
+            <h2 className="text-[19px] font-bold">Chi fa cosa</h2>
+            <p className="text-[14px] text-muted">Ogni compito del workflow può usare un modello diverso. Senza chiave si passa al parser a regole.</p>
+          </div>
+          <button
+            className="btn-primary"
+            onClick={async () => {
+              await api.saveSetting('llm_routing', routing);
+              toast('Assegnazione modelli salvata');
+            }}
+          >
+            <Save size={16} aria-hidden /> Salva
+          </button>
+        </div>
+        <div className="panel divide-y divide-rule">
+          {TASKS.map((t) => {
+            const r = routing[t.id];
+            const prov = PROVIDERS.find((p) => p.id === r.provider);
+            const warn = r.provider !== 'local' && r.provider !== 'demo' && !configured(r.provider);
+            return (
+              <div key={t.id} className="grid items-center gap-3 px-4 py-3 md:grid-cols-[1fr_180px_240px]">
+                <div>
+                  <div className="font-semibold">{t.label}</div>
+                  <div className="text-[13px] text-muted">
+                    Step {t.steps.join(', ')} · {t.hint}
+                    {warn && (
+                      <span className="ml-1 inline-flex items-center gap-1 text-amber">
+                        <CircleAlert size={12} aria-hidden /> userà il parser a regole finché manca la chiave
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <select
+                  className="field"
+                  value={r.provider}
+                  aria-label={`Provider per ${t.label}`}
+                  onChange={(e) => {
+                    const p = PROVIDERS.find((x) => x.id === e.target.value)!;
+                    setRouting({ ...routing, [t.id]: { provider: p.id, model: p.models[0].id } });
+                  }}
+                >
+                  {PROVIDERS.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.label}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  className="field num text-[13px]"
+                  list={`models-${t.id}`}
+                  value={r.model}
+                  aria-label={`Modello per ${t.label}`}
+                  onChange={(e) => setRouting({ ...routing, [t.id]: { ...r, model: e.target.value } })}
+                />
+                <datalist id={`models-${t.id}`}>
+                  {(r.provider === 'local' && localModels ? localModels.map((id) => ({ id, label: id })) : (prov?.models ?? [])).map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.label}
+                    </option>
+                  ))}
+                </datalist>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="mb-10">
+        <div className="mb-3 flex items-end justify-between">
+          <div>
+            <h2 className="text-[19px] font-bold">Parametri di prezzo</h2>
+            <p className="text-[14px] text-muted">Valori predefiniti del preventivo. Le spese ZRH sono quelle della prima versione di Cargonova.</p>
+          </div>
+          <button
+            className="btn-primary"
+            onClick={async () => {
+              await api.saveSetting('pricing', pricing);
+              toast('Parametri di prezzo salvati');
+            }}
+          >
+            <Save size={16} aria-hidden /> Salva
+          </button>
+        </div>
+        <div className="panel grid grid-cols-2 gap-3 p-4 md:grid-cols-4">
+          <Num label="Margine %" v={pricing.marginPct} set={(v) => setPricing({ ...pricing, marginPct: v })} />
+          <div>
+            <label className="label">Valuta offerta</label>
+            <input className="field num uppercase" maxLength={3} value={pricing.quoteCurrency} onChange={(e) => setPricing({ ...pricing, quoteCurrency: e.target.value.toUpperCase() })} />
+          </div>
+          {Object.entries(pricing.fx as Record<string, number>).map(([c, r]) => (
+            <Num key={c} label={`1 ${c} in ${pricing.quoteCurrency}`} v={r} set={(v) => setPricing({ ...pricing, fx: { ...pricing.fx, [c]: v } })} />
+          ))}
+          <Num label="Transped dogana CHF" v={pricing.zrh.transpedDoganaChf} set={(v) => setPricing({ ...pricing, zrh: { ...pricing.zrh, transpedDoganaChf: v } })} />
+          <Num label="Spese import ZRH CHF" v={pricing.zrh.speseImportZrhChf} set={(v) => setPricing({ ...pricing, zrh: { ...pricing.zrh, speseImportZrhChf: v } })} />
+          <Num label="Tasse ZRH CHF" v={pricing.zrh.taxZrhChf} set={(v) => setPricing({ ...pricing, zrh: { ...pricing.zrh, taxZrhChf: v } })} />
+        </div>
+      </section>
+
+      <section>
+        <h2 className="mb-3 text-[19px] font-bold">Uso dei modelli negli ultimi 30 giorni</h2>
+        {usage.data?.length ? (
+          <div className="panel overflow-x-auto">
+            <table className="w-full text-[13px]">
+              <thead className="bg-stone-50 text-left text-[12px] text-muted">
+                <tr>
+                  <th className="px-4 py-2">Compito</th>
+                  <th className="px-4 py-2">Modello</th>
+                  <th className="px-4 py-2 text-right">Chiamate</th>
+                  <th className="px-4 py-2 text-right">Errori</th>
+                  <th className="px-4 py-2 text-right">Token in / out</th>
+                  <th className="px-4 py-2 text-right">Latenza media</th>
+                </tr>
+              </thead>
+              <tbody className="num divide-y divide-rule">
+                {usage.data.map((u, i) => (
+                  <tr key={i}>
+                    <td className="px-4 py-2 font-sans">{TASKS.find((t) => t.id === u.task)?.label ?? u.task}</td>
+                    <td className="px-4 py-2">{u.model}</td>
+                    <td className="px-4 py-2 text-right">{u.calls}</td>
+                    <td className="px-4 py-2 text-right">{u.errors}</td>
+                    <td className="px-4 py-2 text-right">
+                      {u.inputTokens.toLocaleString('it-IT')} / {u.outputTokens.toLocaleString('it-IT')}
+                    </td>
+                    <td className="px-4 py-2 text-right">{u.avgLatency ?? '—'} ms</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="text-muted">Ancora nessuna chiamata registrata.</p>
+        )}
+      </section>
+    </>
+  );
+}
+
+function Num({ label, v, set }: { label: string; v: number; set: (v: number) => void }) {
+  return (
+    <div>
+      <label className="label">{label}</label>
+      <input className="field num" inputMode="decimal" defaultValue={v} onBlur={(e) => set(Number(e.target.value.replace(',', '.')) || 0)} />
+    </div>
+  );
+}

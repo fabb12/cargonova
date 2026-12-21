@@ -1,0 +1,175 @@
+import { ACTOR_LABELS, MODE_LABELS, type Actor, type TransportMode } from '@cargonova/core';
+import { Bot, Database, Eye, Plane, Plug, Ship, Truck, User, Zap, Container, LoaderCircle } from 'lucide-react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+
+/* ------------------------------ dati asincroni ------------------------------ */
+
+export function useAsync<T>(fn: () => Promise<T>, deps: unknown[] = []) {
+  const [data, setData] = useState<T | undefined>();
+  const [error, setError] = useState<string | undefined>();
+  const [loading, setLoading] = useState(true);
+  const fnRef = useRef(fn);
+  fnRef.current = fn;
+  const reload = useCallback(async () => {
+    setLoading(true);
+    try {
+      setData(await fnRef.current());
+      setError(undefined);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+  useEffect(() => {
+    reload();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+  return { data, setData, error, loading, reload };
+}
+
+/* ---------------------------------- toast ----------------------------------- */
+
+type ToastKind = 'ok' | 'error' | 'ai';
+const ToastCtx = createContext<(msg: string, kind?: ToastKind) => void>(() => {});
+export const useToast = () => useContext(ToastCtx);
+
+export function ToastProvider({ children }: { children: ReactNode }) {
+  const [items, setItems] = useState<{ id: number; msg: string; kind: ToastKind }[]>([]);
+  const push = useCallback((msg: string, kind: ToastKind = 'ok') => {
+    const id = Date.now() + Math.random();
+    setItems((x) => [...x, { id, msg, kind }]);
+    setTimeout(() => setItems((x) => x.filter((t) => t.id !== id)), kind === 'error' ? 7000 : 4000);
+  }, []);
+  return (
+    <ToastCtx.Provider value={push}>
+      {children}
+      <div className="pointer-events-none fixed inset-x-0 bottom-20 z-50 flex flex-col items-center gap-2 px-4 md:bottom-6 md:items-end" aria-live="polite">
+        {items.map((t) => (
+          <div
+            key={t.id}
+            className={`pointer-events-auto max-w-md rounded-md px-4 py-2.5 text-sm font-medium shadow-lg ${
+              t.kind === 'error' ? 'bg-red-700 text-white' : t.kind === 'ai' ? 'bg-amber text-paper' : 'bg-ink text-paper'
+            }`}
+          >
+            {t.msg}
+          </div>
+        ))}
+      </div>
+    </ToastCtx.Provider>
+  );
+}
+
+/* ------------------------------- elementi base ------------------------------ */
+
+const ACTOR_STYLE: Record<Actor, string> = {
+  db: 'bg-mint text-pine ring-pine/20',
+  api: 'bg-sky-50 text-harbor ring-harbor/20',
+  llm: 'bg-peach text-amber ring-amber/25',
+  vision: 'bg-peach text-amber ring-amber/25',
+  human: 'bg-stone-100 text-stone-700 ring-stone-300',
+};
+const ACTOR_ICON: Record<Actor, typeof Database> = { db: Database, api: Plug, llm: Bot, vision: Eye, human: User };
+
+export function ActorTag({ actor }: { actor: Actor }) {
+  const Icon = ACTOR_ICON[actor];
+  return (
+    <span className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[12px] font-semibold ring-1 ring-inset ${ACTOR_STYLE[actor]}`}>
+      <Icon size={12} strokeWidth={2.4} aria-hidden />
+      {ACTOR_LABELS[actor]}
+    </span>
+  );
+}
+
+const MODE_ICON: Record<string, typeof Plane> = { air: Plane, sea_lcl: Ship, sea_fcl: Container, road: Truck, express: Zap };
+
+export function ModeIcon({ mode, size = 16, className = '' }: { mode?: string | null; size?: number; className?: string }) {
+  const Icon = (mode && MODE_ICON[mode]) || Ship;
+  return <Icon size={size} className={className} aria-label={mode ? MODE_LABELS[mode as TransportMode] : 'Modalità non indicata'} />;
+}
+
+export function modeLabel(mode?: string | null) {
+  return mode ? (MODE_LABELS[mode as TransportMode] ?? mode) : 'Da definire';
+}
+
+/** Tratta in codici UN/LOCODE, come sulle etichette cargo. */
+export function Lane({ from, to, big = false }: { from?: { unlocode?: string | null; city?: string | null } | null; to?: { unlocode?: string | null; city?: string | null } | null; big?: boolean }) {
+  const code = (p?: { unlocode?: string | null; city?: string | null } | null) => p?.unlocode ?? p?.city?.slice(0, 5).toUpperCase() ?? '?????';
+  return (
+    <span className={`num inline-flex items-baseline gap-2 font-semibold tracking-tight ${big ? 'text-3xl md:text-4xl' : 'text-[14px]'}`}>
+      <span>{code(from)}</span>
+      <span className={`text-stone-400 ${big ? 'text-2xl' : ''}`} aria-label="verso">
+        ⟶
+      </span>
+      <span>{code(to)}</span>
+    </span>
+  );
+}
+
+export function money(n: number | null | undefined, ccy = 'CHF') {
+  if (n === null || n === undefined || Number.isNaN(n)) return '—';
+  return new Intl.NumberFormat('it-CH', { style: 'currency', currency: ccy, maximumFractionDigits: 2 }).format(n);
+}
+
+export function fmtNum(n: number | null | undefined, digits = 2) {
+  if (n === null || n === undefined) return '—';
+  return new Intl.NumberFormat('it-IT', { maximumFractionDigits: digits }).format(n);
+}
+
+export function fmtDate(s?: string | null) {
+  if (!s) return '—';
+  const d = new Date(s);
+  if (Number.isNaN(d.getTime())) return s;
+  return d.toLocaleDateString('it-IT', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+export function Spinner({ label }: { label?: string }) {
+  return (
+    <span className="inline-flex items-center gap-2 text-sm text-muted">
+      <LoaderCircle size={16} className="animate-spin" aria-hidden />
+      {label}
+    </span>
+  );
+}
+
+export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
+  return (
+    <header className="mb-6 flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+      <div>
+        <h1 className="text-[28px] font-extrabold leading-tight tracking-tight md:text-[32px]">{title}</h1>
+        {subtitle && <p className="mt-1 max-w-[70ch] text-muted">{subtitle}</p>}
+      </div>
+      {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+    </header>
+  );
+}
+
+export function ErrorNote({ error, onRetry }: { error?: string; onRetry?: () => void }) {
+  if (!error) return null;
+  return (
+    <div className="mb-4 flex items-center justify-between gap-3 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+      <span>{error}</span>
+      {onRetry && (
+        <button className="font-semibold underline" onClick={onRetry}>
+          Riprova
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Indica quale motore ha prodotto un risultato (e se è il parser demo). */
+export function EngineNote({ provider, model, fallback }: { provider?: string; model?: string; fallback?: boolean }) {
+  if (!provider) return null;
+  if (provider === 'demo')
+    return (
+      <p className="rounded-md bg-peach px-3 py-2 text-[13px] text-amber">
+        Letto con il parser a regole{fallback ? ' perché manca la chiave API del modello scelto' : ''}. Aggiungi una chiave in Impostazioni per usare un LLM.
+      </p>
+    );
+  return (
+    <p className="text-[13px] text-muted">
+      Letto da <span className="num text-amber">{model}</span>
+    </p>
+  );
+}
