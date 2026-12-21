@@ -108,8 +108,8 @@ export function PreventivoPage() {
         subtitle={p ? `Per la pratica ${p.numeroFile ?? 'in bozza'} di ${p.clienteAzienda ?? 'cliente'}. Il calcolo si aggiorna mentre modifichi.` : 'Incolla la quotazione di un agente o costruisci le voci a mano. Il calcolo si aggiorna mentre modifichi.'}
       />
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
-        <div className="space-y-6">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="min-w-0 space-y-6">
           <section className="panel p-4">
             <label className="label" htmlFor="agent">
               Quotazione dell'agente o del vettore
@@ -149,67 +149,77 @@ export function PreventivoPage() {
             ))}
           </section>
 
-          <section className="panel overflow-x-auto">
-            <table className="w-full min-w-[720px] text-[13px]">
-              <thead className="bg-mint/50 text-left text-[12px] text-muted">
-                <tr>
-                  <th className="px-3 py-2 font-semibold">Voce</th>
-                  <th className="px-2 py-2 font-semibold">Categoria</th>
-                  <th className="px-2 py-2 font-semibold">Base</th>
-                  <th className="px-2 py-2 text-right font-semibold">Tariffa</th>
-                  <th className="px-2 py-2 font-semibold">Valuta</th>
-                  <th className="px-2 py-2 text-right font-semibold">Minimo</th>
-                  <th className="px-3 py-2 text-right font-semibold">Importo {quoteCurrency}</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-rule">
-                {lines.map((l, i) => {
-                  const priced = result?.lines.find((x) => x.code === l.code && x.label === l.label);
-                  return (
-                    <tr key={i}>
-                      <td className="px-3 py-1.5">
-                        <input className="field py-1" value={l.label} onChange={(e) => updLine(i, { label: e.target.value })} aria-label="Voce" />
-                        <div className="mt-0.5 text-[11px] text-muted">{priced?.explain} · fonte {l.source}</div>
-                      </td>
-                      <td className="px-2">
-                        <select className="field py-1" value={l.category} onChange={(e) => updLine(i, { category: e.target.value as CostLine['category'] })} aria-label="Categoria">
-                          {Object.entries(CATS).map(([k, v]) => (
-                            <option key={k} value={k}>
-                              {v}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                      <td className="px-2">
-                        <select className="field py-1" value={l.basis} onChange={(e) => updLine(i, { basis: e.target.value as CostLine['basis'] })} aria-label="Base">
-                          {Object.entries(BASES).map(([k, v]) => (
-                            <option key={k} value={k}>
-                              {v}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                      <td className="px-2">
-                        <input className="field num w-24 py-1 text-right" inputMode="decimal" value={l.rate} onChange={(e) => updLine(i, { rate: Number(e.target.value.replace(',', '.')) || 0 })} aria-label="Tariffa" />
-                      </td>
-                      <td className="px-2">
-                        <input className="field num w-16 py-1 uppercase" maxLength={3} value={l.currency} onChange={(e) => updLine(i, { currency: e.target.value.toUpperCase() })} aria-label="Valuta" />
-                      </td>
-                      <td className="px-2">
-                        <input className="field num w-20 py-1 text-right" inputMode="decimal" value={l.minimum ?? ''} onChange={(e) => updLine(i, { minimum: e.target.value ? Number(e.target.value.replace(',', '.')) : undefined })} aria-label="Minimo" />
-                      </td>
-                      <td className="num px-3 text-right font-semibold">{priced ? fmtNum(priced.amountQuote) : '—'}</td>
-                      <td className="pr-2">
-                        <button aria-label="Rimuovi voce" className="text-stone-300 hover:text-red-700" onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}>
-                          <Trash2 size={14} />
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+          <section className="panel min-w-0 overflow-hidden" aria-label="Voci di costo">
+            {/* Intestazione solo su schermi larghi; sotto, ogni voce diventa una scheda */}
+            <div className="hidden grid-cols-[minmax(0,2fr)_minmax(0,1.1fr)_minmax(0,1.2fr)_88px_68px_80px_104px_24px] gap-2 bg-mint/50 px-3 py-2 text-[12px] font-semibold text-muted 2xl:grid">
+              <span>Voce</span>
+              <span>Categoria</span>
+              <span>Base</span>
+              <span className="text-right">Tariffa</span>
+              <span>Valuta</span>
+              <span className="text-right">Minimo</span>
+              <span className="text-right">Importo {quoteCurrency}</span>
+              <span />
+            </div>
+            <ul className="divide-y divide-rule">
+              {lines.length === 0 && <li className="px-4 py-6 text-center text-[14px] text-muted">Importa una quotazione o aggiungi le voci a mano.</li>}
+              {lines.map((l, i) => {
+                const priced = result?.lines.find((x) => x.code === l.code && x.label === l.label);
+                const lab = 'mb-1 block text-[11px] font-semibold text-muted 2xl:sr-only';
+                return (
+                  <li key={i} className="grid grid-cols-2 gap-x-3 gap-y-2 px-3 py-3 sm:grid-cols-3 2xl:grid-cols-[minmax(0,2fr)_minmax(0,1.1fr)_minmax(0,1.2fr)_88px_68px_80px_104px_24px] 2xl:items-start 2xl:gap-2 2xl:py-2">
+                    <div className="col-span-2 sm:col-span-3 2xl:col-span-1">
+                      <label className={lab}>Voce</label>
+                      <input className="field py-1.5" value={l.label} onChange={(e) => updLine(i, { label: e.target.value })} aria-label="Voce" />
+                      <div className="mt-0.5 truncate text-[11px] text-muted">{priced?.explain} · fonte {l.source}</div>
+                    </div>
+                    <div>
+                      <label className={lab}>Categoria</label>
+                      <select className="field py-1.5" value={l.category} onChange={(e) => updLine(i, { category: e.target.value as CostLine['category'] })} aria-label="Categoria">
+                        {Object.entries(CATS).map(([k, v]) => (
+                          <option key={k} value={k}>
+                            {v}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className={lab}>Base</label>
+                      <select className="field py-1.5" value={l.basis} onChange={(e) => updLine(i, { basis: e.target.value as CostLine['basis'] })} aria-label="Base">
+                        {Object.entries(BASES).map(([k, v]) => (
+                          <option key={k} value={k}>
+                            {v}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className={lab}>Tariffa</label>
+                      <input className="field num py-1.5 text-right" inputMode="decimal" value={l.rate} onChange={(e) => updLine(i, { rate: Number(e.target.value.replace(',', '.')) || 0 })} aria-label="Tariffa" />
+                    </div>
+                    <div>
+                      <label className={lab}>Valuta</label>
+                      <input className="field code py-1.5 uppercase" maxLength={3} value={l.currency} onChange={(e) => updLine(i, { currency: e.target.value.toUpperCase() })} aria-label="Valuta" />
+                    </div>
+                    <div>
+                      <label className={lab}>Minimo</label>
+                      <input className="field num py-1.5 text-right" inputMode="decimal" value={l.minimum ?? ''} onChange={(e) => updLine(i, { minimum: e.target.value ? Number(e.target.value.replace(',', '.')) : undefined })} aria-label="Minimo" />
+                    </div>
+                    <div className="flex items-end justify-between gap-2 2xl:block 2xl:pt-1.5 2xl:text-right">
+                      <div>
+                        <span className={lab}>Importo {quoteCurrency}</span>
+                        <span className="num text-[15px] font-semibold">{priced ? fmtNum(priced.amountQuote) : '—'}</span>
+                      </div>
+                    </div>
+                    <div className="col-span-2 flex justify-end sm:col-span-3 2xl:col-span-1 2xl:pt-2">
+                      <button aria-label="Rimuovi voce" className="inline-flex items-center gap-1 text-[12px] text-muted hover:text-red-700" onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}>
+                        <Trash2 size={14} aria-hidden /> <span className="2xl:sr-only">Rimuovi</span>
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
             <button
               className="m-3 inline-flex items-center gap-1 text-[13px] font-semibold text-pine"
               onClick={() => setLines((ls) => [...ls, { code: `M${ls.length + 1}`, label: 'Nuova voce', category: 'other', basis: 'flat', rate: 0, currency: quoteCurrency, source: 'manuale' }])}
@@ -219,7 +229,7 @@ export function PreventivoPage() {
           </section>
         </div>
 
-        <aside className="xl:sticky xl:top-6 xl:self-start">
+        <aside className="min-w-0 xl:sticky xl:top-6 xl:self-start">
           <div className="rounded-lg bg-ink p-5 text-paper">
             <div className="text-[13px] font-semibold text-stone-400">Prezzo al cliente</div>
             <div className="num text-[34px] font-semibold leading-tight">{money(result?.sellTotal, quoteCurrency)}</div>

@@ -77,7 +77,7 @@ export function PraticaPage() {
         </div>
       </header>
 
-      <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_440px]">
+      <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1fr)_440px]">
         {/* ----------------------------- Checklist ----------------------------- */}
         <section aria-label="Checklist 15 step">
           {LEVELS.map((lv) => (

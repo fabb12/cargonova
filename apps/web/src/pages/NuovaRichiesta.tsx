@@ -69,7 +69,7 @@ export function NuovaRichiestaPage() {
   return (
     <>
       <PageHeader title="Nuova richiesta" subtitle="Incolla l'email del cliente: l'LLM estrae merce, pesi, tratta e Incoterm, tu controlli e apri la pratica." />
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <section className="flex flex-col gap-3">
           <label className="label" htmlFor="rfq">
             Email del cliente
