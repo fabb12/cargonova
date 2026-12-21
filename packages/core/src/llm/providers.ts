@@ -5,9 +5,22 @@
 import { LlmError, type LlmRequest, type LlmResponse, type Part, type ProviderConfig } from './types';
 import { demoComplete } from './demo';
 
+/** fetch con un nuovo tentativo quando il provider è momentaneamente sovraccarico (429, 500, 502, 503, 529). */
+function withRetry(f: typeof fetch): typeof fetch {
+  return (async (input: RequestInfo | URL, init?: RequestInit) => {
+    let res = await f(input, init);
+    for (let attempt = 1; attempt <= 2 && [429, 500, 502, 503, 529].includes(res.status); attempt++) {
+      const wait = Number(res.headers.get('retry-after')) * 1000 || 800 * attempt;
+      await new Promise((r) => setTimeout(r, Math.min(wait, 4000)));
+      res = await f(input, init);
+    }
+    return res;
+  }) as typeof fetch;
+}
+
 export async function complete(cfg: ProviderConfig, req: LlmRequest): Promise<LlmResponse> {
   const started = Date.now();
-  const f = cfg.fetch ?? fetch;
+  const f = withRetry(cfg.fetch ?? fetch);
   let out: Omit<LlmResponse, 'latencyMs' | 'provider' | 'model'>;
   switch (cfg.provider) {
     case 'anthropic':

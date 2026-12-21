@@ -87,6 +87,8 @@ export function ImpostazioniPage() {
                     <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-pine">
                       <Check size={13} aria-hidden /> chiave attiva
                     </span>
+                  ) : import.meta.env.VITE_DEMO === '1' ? (
+                    <span className="text-[12px] font-semibold text-muted">nell'app online</span>
                   ) : (
                     <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-amber">
                       <KeyRound size={13} aria-hidden /> manca la chiave
@@ -94,7 +96,7 @@ export function ImpostazioniPage() {
                   )}
                 </div>
                 <p className="mb-3 text-[13px] text-muted">{p.note}</p>
-                {p.runsIn === 'server' && !ok && (
+                {p.runsIn === 'server' && !ok && import.meta.env.VITE_DEMO !== '1' && (
                   <p className="mb-3 text-[12px] text-muted">Aggiungi il secret <code className="code rounded bg-mint px-1">{p.secretName}</code> nel Worker su Cloudflare.</p>
                 )}
                 {p.runsIn === 'server' && ok && (
@@ -149,14 +151,14 @@ export function ImpostazioniPage() {
             const r = routing[t.id];
             const warn = r.provider !== 'local' && r.provider !== 'demo' && !configured(r.provider);
             return (
-              <div key={t.id} className="grid items-center gap-3 px-4 py-3 md:grid-cols-[1fr_190px_280px]">
-                <div>
+              <div key={t.id} className="grid grid-cols-1 items-center gap-3 px-4 py-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_190px_minmax(0,280px)]">
+                <div className="sm:col-span-2 xl:col-span-1">
                   <div className="font-semibold">{t.label}</div>
                   <div className="text-[13px] text-muted">
                     Step {t.steps.join(', ')} · {t.hint}
                     {warn && (
                       <span className="ml-1 inline-flex items-center gap-1 text-amber">
-                        <CircleAlert size={12} aria-hidden /> userà il parser a regole finché manca la chiave
+                        <CircleAlert size={12} aria-hidden /> {import.meta.env.VITE_DEMO === '1' ? 'nella demo si usa il parser a regole' : 'userà il parser a regole finché manca la chiave'}
                       </span>
                     )}
                   </div>

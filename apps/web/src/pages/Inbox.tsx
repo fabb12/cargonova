@@ -84,7 +84,7 @@ export function InboxPage() {
       {list.loading && !list.data ? (
         <Spinner label="Carico" />
       ) : (
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
           <ul className="panel divide-y divide-rule self-start">
             {list.data?.length === 0 && <li className="px-4 py-8 text-center text-muted">Nessuna email.</li>}
             {list.data?.map((m) => {

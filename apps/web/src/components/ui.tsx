@@ -161,6 +161,12 @@ export function ErrorNote({ error, onRetry }: { error?: string; onRetry?: () => 
 /** Indica quale motore ha prodotto un risultato (e se è il parser demo). */
 export function EngineNote({ provider, model, fallback }: { provider?: string; model?: string; fallback?: boolean }) {
   if (!provider) return null;
+  if (provider === 'demo' && import.meta.env.VITE_DEMO === '1')
+    return (
+      <p className="rounded-md bg-mint px-3 py-2 text-[13px] text-harbor">
+        Versione dimostrativa: lettura con il parser a regole. Claude, GPT e Gemini lavorano nell'app online su Cloudflare.
+      </p>
+    );
   if (provider === 'demo')
     return (
       <p className="rounded-md bg-peach px-3 py-2 text-[13px] text-amber">
