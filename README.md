@@ -4,7 +4,7 @@ Web app (PWA) che porta una pratica di spedizione internazionale dalla richiesta
 
 > Stato: **proof of concept**. L'architettura è pensata per passare in produzione senza riscrivere l'app (vedi «Dalla PoC alla produzione»).
 
-**Demo online:** https://fabb12.github.io/cargonova/ (dati di esempio nel browser, senza server né LLM)
+**App online:** https://cargonova.fabio-fargnoli.workers.dev (accesso con Cloudflare Access). L'indirizzo https://fabb12.github.io/cargonova/ reindirizza qui.
 
 ## Cosa fa
 
