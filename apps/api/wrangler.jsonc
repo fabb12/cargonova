@@ -4,6 +4,8 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
+  // Non cancellare le variabili impostate dalla dashboard di Cloudflare a ogni deploy
+  "keep_vars": true,
   // La PWA compilata viene servita dallo stesso Worker: un solo deploy, un solo dominio.
   "assets": {
     "directory": "../web/dist",
