@@ -1,18 +1,20 @@
 # Cargonova v2 · Ufficio Spedizioni Digitale
 
-Web app (PWA) che porta una pratica di spedizione internazionale dalla richiesta del cliente alla chiusura contabile: **5 livelli e 15 step**, con database relazionale, API di quotazione e motore LLM multi-provider.
+Web app (PWA) che porta una pratica di spedizione internazionale dalla richiesta del cliente alla chiusura contabile: **5 fasi e 15 step**, con database relazionale, API di quotazione e motore LLM multi-provider.
 
 > Stato: **proof of concept**. L'architettura è pensata per passare in produzione senza riscrivere l'app (vedi «Dalla PoC alla produzione»).
 
+**Demo online:** https://fabb12.github.io/cargonova/ (dati di esempio nel browser, senza server né LLM)
+
 ## Cosa fa
 
-| Livello | Step | Cosa succede |
+| Fase | Step | Cosa succede |
 |---|---|---|
-| 1. Vertice: commerciale e pricing | 1–3 | L'LLM legge l'email RFQ e compila la scheda; segnala i dati mancanti; il motore preventivi calcola noli, spese, assicurazione e margine |
-| 2. Operativo: booking | 4–6 | Numero file automatico, lettura PDF del booking, bozza dell'ordine di ritiro |
-| 3. Compliance: documenti e dogana | 7–9 | Lettura di fattura e packing list, controllo incrociato con B/L o AWB, DAE |
-| 4. Esecuzione: tracking e consegna | 10–12 | Pre-Alert, ATD/ATA, verifica POD con AI Vision |
-| 5. Base: amministrazione | 13–15 | Fatture passive vs preventivo, extra (soste, demurrage), P&L |
+| 1. Quotazione | 1–3 | L'LLM legge l'email RFQ e compila la scheda; segnala i dati mancanti; il motore preventivi calcola noli, spese, assicurazione e margine |
+| 2. Booking | 4–6 | Numero file automatico, lettura PDF del booking, bozza dell'ordine di ritiro |
+| 3. Documenti e dogana | 7–9 | Lettura di fattura e packing list, controllo incrociato con B/L o AWB, DAE |
+| 4. In viaggio | 10–12 | Pre-Alert, ATD/ATA, verifica POD con AI Vision |
+| 5. Fatturazione | 13–15 | Fatture passive vs preventivo, extra (soste, demurrage), P&L |
 
 Ogni step ha **blocchi operativi**: non si chiude se mancano lo step precedente, i documenti o i dati richiesti.
 

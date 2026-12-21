@@ -1,6 +1,6 @@
 import type { CostLine } from '@cargonova/core';
 
-/** Richieste di esempio (aziende inventate) portate a livelli diversi della piramide. */
+/** Richieste di esempio (aziende inventate) in fasi diverse del workflow. */
 export const DEMO_RFQS: { text: string; upTo: number; carrier?: string; mode?: 'sea'; ageH?: number }[] = [
   {
     upTo: 0,

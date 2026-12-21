@@ -2,23 +2,10 @@ import { STEPS } from '@cargonova/core';
 import { AlertTriangle } from 'lucide-react';
 import { Link } from 'react-router';
 import type { Pratica } from '../api';
-import { TIER_STYLE } from './Pyramid';
 import { Lane, ModeIcon, fmtNum, modeLabel, money } from './ui';
 
-/** 15 tacche raggruppate per livello: lo stato della pratica in un colpo d'occhio. */
-export function StepTicks({ done }: { done: number }) {
-  return (
-    <span className="inline-flex items-center gap-[5px]" role="img" aria-label={`${done} step su 15 completati`}>
-      {[1, 2, 3, 4, 5].map((lv) => (
-        <span key={lv} className="inline-flex gap-[2px]">
-          {STEPS.filter((s) => s.level === lv).map((s) => (
-            <span key={s.n} className={`h-3.5 w-[5px] rounded-[1px] ${s.n <= done ? TIER_STYLE[lv].bg : 'bg-stone-200'}`} />
-          ))}
-        </span>
-      ))}
-    </span>
-  );
-}
+export { PhaseProgress as StepTicks } from './Phases';
+import { PhaseProgress } from './Phases';
 
 const STATO: Record<Pratica['stato'], string> = {
   bozza: 'bg-peach text-amber',
@@ -43,7 +30,7 @@ export function Manifest({ rows }: { rows: Pratica[] }) {
             <th className="px-4 py-2.5 font-semibold">Cliente</th>
             <th className="px-4 py-2.5 font-semibold">Tratta</th>
             <th className="px-4 py-2.5 font-semibold">Merce</th>
-            <th className="px-4 py-2.5 font-semibold">Avanzamento</th>
+            <th className="px-4 py-2.5 font-semibold">Fase</th>
             <th className="px-4 py-2.5 text-right font-semibold">Offerta</th>
           </tr>
         </thead>
@@ -81,8 +68,8 @@ export function Manifest({ rows }: { rows: Pratica[] }) {
                   )}
                 </td>
                 <td className="block px-4 md:table-cell md:py-3">
-                  <StepTicks done={done} />
-                  <div className="mt-1 text-[12px] text-muted">{next ? `Prossimo: ${next.n}. ${next.title}` : 'Pratica chiusa'}</div>
+                  <PhaseProgress done={done} />
+                  <div className="mt-0.5 text-[12px] text-muted">{next ? `Prossimo: ${next.title}` : 'Pratica chiusa'}</div>
                 </td>
                 <td className="num block px-4 pb-3 font-semibold md:table-cell md:py-3 md:text-right">{money(p.totaleOfferta, p.valuta)}</td>
               </tr>

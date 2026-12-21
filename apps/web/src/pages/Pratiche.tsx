@@ -13,7 +13,7 @@ export function PratichePage() {
 
   return (
     <>
-      <PageHeader title="Pratiche" subtitle="Cerca per cliente o numero file, filtra per stato e livello." />
+      <PageHeader title="Pratiche" subtitle="Cerca per cliente o numero file, filtra per stato e fase." />
       <div className="mb-4 grid gap-3 md:grid-cols-[1fr_180px_240px]">
         <label className="relative">
           <span className="sr-only">Cerca</span>
@@ -27,11 +27,11 @@ export function PratichePage() {
           <option value="chiusa">Chiusa</option>
           <option value="persa">Persa</option>
         </select>
-        <select className="field" value={livello} onChange={(e) => setLivello(e.target.value)} aria-label="Livello">
-          <option value="">Tutti i livelli</option>
+        <select className="field" value={livello} onChange={(e) => setLivello(e.target.value)} aria-label="Fase">
+          <option value="">Tutte le fasi</option>
           {LEVELS.map((l) => (
             <option key={l.n} value={l.n}>
-              {l.n}. {l.area} · {l.name}
+              {l.n}. {l.area}
             </option>
           ))}
         </select>

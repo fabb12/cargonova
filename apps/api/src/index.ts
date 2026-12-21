@@ -431,12 +431,35 @@ app.get('/dashboard', async (c) => {
     .from(llmRuns)
     .where(gte(llmRuns.createdAt, since))
     .get();
+  // Cose da gestire e agenda: calcolate sulle pratiche aperte (PoC: fino a 100)
+  const aperte = await d.select().from(pratiche).where(or(eq(pratiche.stato, 'attiva'), eq(pratiche.stato, 'bozza'))).orderBy(pratiche.createdAt).limit(100).all();
+  const attenzione = [];
+  for (const p of aperte) {
+    const full = await loadPratica(d, p.id);
+    if (!full) continue;
+    const done = full.steps.filter((s) => s.stato === 'completato').map((s) => s.step);
+    const next = STEPS.find((s) => !done.includes(s.n));
+    if (!next) continue;
+    const bl = full.blockers[next.n] ?? [];
+    attenzione.push({ praticaId: p.id, numeroFile: p.numeroFile, cliente: p.clienteAzienda ?? p.clienteNome, origine: p.origine, destinazione: p.destinazione, modalita: p.modalita, adr: p.adr, step: { n: next.n, title: next.title }, motivo: bl[0]?.message ?? null, bloccata: bl.length > 0, createdAt: p.createdAt });
+  }
+  const agenda = aperte
+    .flatMap((p) => [
+      p.etd && !p.atd ? { praticaId: p.id, numeroFile: p.numeroFile, cliente: p.clienteAzienda, tipo: 'partenza', data: p.etd, origine: p.origine, destinazione: p.destinazione, modalita: p.modalita, vettore: p.vettore } : null,
+      p.eta && !p.ata ? { praticaId: p.id, numeroFile: p.numeroFile, cliente: p.clienteAzienda, tipo: 'arrivo', data: p.eta, origine: p.origine, destinazione: p.destinazione, modalita: p.modalita, vettore: p.vettore } : null,
+    ])
+    .filter(Boolean)
+    .sort((a, b) => a!.data.localeCompare(b!.data))
+    .slice(0, 8);
   const n = Object.fromEntries(stati.map((s) => [s.stato, s.n]));
   const won = (n.attiva ?? 0) + (n.chiusa ?? 0);
   return c.json({
     livelli: LEVELS.map((l) => ({ ...l, pratiche: perLevel.find((p) => p.livello === l.n)?.n ?? 0, steps: STEPS.filter((s) => s.level === l.n).map((s) => s.n) })),
     stati: n,
+    attenzione: attenzione.sort((a, b) => Number(b.bloccata) - Number(a.bloccata) || a.createdAt.localeCompare(b.createdAt)).slice(0, 8),
+    agenda,
     kpi: {
+      attive: aperte.length,
       tempoRispostaRfqOre: rfqTime?.h ? Math.round(rfqTime.h * 10) / 10 : null,
       winRate: won + (n.persa ?? 0) ? Math.round((won / (won + (n.persa ?? 0))) * 100) : null,
       marginePreventivato: margin ? Math.round((margin.ricavi - margin.costi) * 100) / 100 : 0,

@@ -110,7 +110,31 @@ export interface PraticaFull {
 export interface Dashboard {
   livelli: (LevelDef & { pratiche: number; steps: number[] })[];
   stati: Record<string, number>;
+  attenzione: {
+    praticaId: string;
+    numeroFile: string | null;
+    cliente: string | null;
+    origine: Pratica['origine'];
+    destinazione: Pratica['destinazione'];
+    modalita: string | null;
+    adr: boolean;
+    step: { n: number; title: string };
+    motivo: string | null;
+    bloccata: boolean;
+  }[];
+  agenda: {
+    praticaId: string;
+    numeroFile: string | null;
+    cliente: string | null;
+    tipo: 'partenza' | 'arrivo';
+    data: string;
+    origine: Pratica['origine'];
+    destinazione: Pratica['destinazione'];
+    modalita: string | null;
+    vettore: string | null;
+  }[];
   kpi: {
+    attive: number;
     tempoRispostaRfqOre: number | null;
     winRate: number | null;
     marginePreventivato: number;

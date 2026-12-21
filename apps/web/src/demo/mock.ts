@@ -299,10 +299,33 @@ on('GET', '/api/dashboard', () => {
   });
   const prev = db.voci.filter((v) => v.fase === 'preventivo');
   const won = (st.attiva ?? 0) + (st.chiusa ?? 0);
+  const attenzione = open
+    .map((p) => {
+      const f = full(p.id)!;
+      const done = f.steps.filter((s) => s.stato === 'completato').map((s) => s.step);
+      const next = STEPS.find((s) => !done.includes(s.n));
+      if (!next) return null;
+      const bl = f.blockers[next.n] ?? [];
+      return { praticaId: p.id, numeroFile: p.numeroFile, cliente: p.clienteAzienda ?? p.clienteNome, origine: p.origine, destinazione: p.destinazione, modalita: p.modalita, adr: p.adr, step: { n: next.n, title: next.title }, motivo: bl[0]?.message ?? null, bloccata: bl.length > 0, createdAt: p.createdAt };
+    })
+    .filter(Boolean)
+    .sort((a: any, b: any) => Number(b.bloccata) - Number(a.bloccata) || a.createdAt.localeCompare(b.createdAt))
+    .slice(0, 8);
+  const agenda = open
+    .flatMap((p) => [
+      p.etd && !p.atd ? { praticaId: p.id, numeroFile: p.numeroFile, cliente: p.clienteAzienda, tipo: 'partenza', data: p.etd, origine: p.origine, destinazione: p.destinazione, modalita: p.modalita, vettore: p.vettore } : null,
+      p.eta && !p.ata ? { praticaId: p.id, numeroFile: p.numeroFile, cliente: p.clienteAzienda, tipo: 'arrivo', data: p.eta, origine: p.origine, destinazione: p.destinazione, modalita: p.modalita, vettore: p.vettore } : null,
+    ])
+    .filter(Boolean)
+    .sort((a: any, b: any) => a.data.localeCompare(b.data))
+    .slice(0, 8);
   return {
     livelli: LEVELS.map((l) => ({ ...l, pratiche: open.filter((p) => p.livello === l.n).length, steps: STEPS.filter((s) => s.level === l.n).map((s) => s.n) })),
     stati: st,
+    attenzione,
+    agenda,
     kpi: {
+      attive: open.length,
       tempoRispostaRfqOre: rfqT.length ? Math.round((rfqT.reduce((a, b) => a + b, 0) / rfqT.length) * 10) / 10 : null,
       winRate: won + (st.persa ?? 0) ? Math.round((won / (won + (st.persa ?? 0))) * 100) : null,
       marginePreventivato: r2(prev.filter((v) => v.tipo === 'ricavo').reduce((a, v) => a + v.importoPratica, 0) - prev.filter((v) => v.tipo === 'costo').reduce((a, v) => a + v.importoPratica, 0)),

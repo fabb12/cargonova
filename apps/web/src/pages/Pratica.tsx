@@ -3,8 +3,7 @@ import { AlertTriangle, ArrowLeft, Bot, Check, Copy, FileText, Hash, Mail, Paper
 import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { api, ApiError, type PraticaFull } from '../api';
-import { TIER_STYLE } from '../components/Pyramid';
-import { StepTicks } from '../components/Manifest';
+import { PhaseProgress } from '../components/Phases';
 import { ActorTag, ask, EngineNote, ErrorNote, Lane, ModeIcon, Spinner, fmtDate, fmtNum, modeLabel, money, useAsync, useToast } from '../components/ui';
 
 type Tab = 'dati' | 'documenti' | 'economia' | 'bozze';
@@ -71,8 +70,8 @@ export function PraticaPage() {
           <div className="text-right">
             <div className="text-[13px] font-semibold text-muted">Offerta al cliente</div>
             <div className="num text-[28px] font-semibold">{money(p.totaleOfferta, p.valuta)}</div>
-            <div className="mt-1">
-              <StepTicks done={done.length} />
+            <div className="mt-2 w-56">
+              <PhaseProgress done={done.length} />
             </div>
           </div>
         </div>
@@ -83,11 +82,15 @@ export function PraticaPage() {
         <section aria-label="Checklist 15 step">
           {LEVELS.map((lv) => (
             <div key={lv.n} className="mb-6">
-              <div className={`tier mb-2 flex items-center justify-between px-4 py-2 text-paper ${TIER_STYLE[lv.n].bg}`} style={{ maxWidth: TIER_STYLE[lv.n].width, minWidth: 'min(100%, 460px)' }}>
-                <span className="text-[14px] font-extrabold">
-                  {lv.n}. {lv.area} · {lv.name}
+              <div className="mb-2 flex items-baseline justify-between gap-3">
+                <h2 className="flex items-center gap-2 text-[16px] font-bold">
+                  <span className="num flex h-6 w-6 items-center justify-center rounded-full bg-ink text-[12px] text-paper">{lv.n}</span>
+                  {lv.area}
+                  <span className="hidden text-[13px] font-normal text-muted sm:inline">· {lv.name}</span>
+                </h2>
+                <span className="text-[13px] text-muted">
+                  {stepsOfLevel(lv.n).filter((x) => done.includes(x.n)).length} di {stepsOfLevel(lv.n).length} · {lv.output}
                 </span>
-                <span className={`text-[12px] font-semibold ${TIER_STYLE[lv.n].sub}`}>{lv.output}</span>
               </div>
               <ol className="panel divide-y divide-rule">
                 {stepsOfLevel(lv.n).map((s) => {

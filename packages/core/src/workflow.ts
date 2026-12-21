@@ -1,5 +1,5 @@
 /**
- * Workflow operativo: 5 livelli (piramide) e 15 step.
+ * Workflow operativo: 5 fasi e 15 step.
  * Fonte: presentazione "Ufficio Spedizioni Digitale", slide 2-3 e 13-17.
  *
  * Ogni step dichiara chi lo esegue (actor), i documenti e i campi richiesti.
@@ -80,11 +80,11 @@ export interface Step {
 }
 
 export const LEVELS: Level[] = [
-  { n: 1, key: 'vertice', name: 'Commerciale e pricing', area: 'Vertice', output: 'Offerta accettata', kpi: ['Tempo risposta RFQ', 'Win rate'] },
-  { n: 2, key: 'operativo', name: 'Pianificazione e booking', area: 'Operativo', output: 'Booking e pick-up', kpi: ['Puntualità ritiro merce'] },
-  { n: 3, key: 'compliance', name: 'Documentazione e dogana', area: 'Compliance', output: 'Merce sdoganata', kpi: ['Errori formali'] },
-  { n: 4, key: 'esecuzione', name: 'Monitoraggio e consegna', area: 'Esecuzione', output: 'POD firmata', kpi: ['On-time delivery'] },
-  { n: 5, key: 'base', name: 'Chiusura amministrativa', area: 'Base', output: 'Fattura e P&L', kpi: ['Scostamento costi', 'Giorni fatturazione'] },
+  { n: 1, key: 'quotazione', name: 'Richiesta, noli e offerta al cliente', area: 'Quotazione', output: 'Offerta accettata', kpi: ['Tempo risposta RFQ', 'Win rate'] },
+  { n: 2, key: 'booking', name: 'Apertura pratica, booking e ritiro', area: 'Booking', output: 'Booking e pick-up', kpi: ['Puntualità ritiro merce'] },
+  { n: 3, key: 'documenti', name: 'Documenti di trasporto e dogana', area: 'Documenti e dogana', output: 'Merce sdoganata', kpi: ['Errori formali'] },
+  { n: 4, key: 'trasporto', name: 'Pre-alert, tracking e consegna', area: 'In viaggio', output: 'POD firmata', kpi: ['On-time delivery'] },
+  { n: 5, key: 'chiusura', name: 'Fatture, extra e margine', area: 'Fatturazione', output: 'Fattura e P&L', kpi: ['Scostamento costi', 'Giorni fatturazione'] },
 ];
 
 export const STEPS: Step[] = [

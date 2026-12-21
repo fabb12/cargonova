@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { NavLink, Outlet } from 'react-router';
 
 const NAV = [
-  { to: '/', label: 'Piramide', icon: LayoutDashboard, end: true },
+  { to: '/', label: 'Panoramica', icon: LayoutDashboard, end: true },
   { to: '/pratiche', label: 'Pratiche', icon: ListChecks },
   { to: '/inbox', label: 'Inbox', icon: Inbox },
   { to: '/nuova', label: 'Nuova richiesta', short: 'Nuova', icon: FilePlus2 },
@@ -28,12 +28,10 @@ function useOnline() {
 
 function Mark() {
   return (
-    <svg viewBox="0 0 40 32" className="h-7 w-9" aria-hidden>
-      <rect x="11" y="0" width="18" height="5" rx="1" fill="#EA580C" />
-      <rect x="8.5" y="6.75" width="23" height="5" rx="1" fill="#0F5247" />
-      <rect x="6" y="13.5" width="28" height="5" rx="1" fill="#136F63" />
-      <rect x="3" y="20.25" width="34" height="5" rx="1" fill="#2F4A5C" />
-      <rect x="0" y="27" width="40" height="5" rx="1" fill="#FAF9F6" />
+    <svg viewBox="0 0 32 32" className="h-8 w-8" aria-hidden>
+      <rect width="32" height="32" rx="8" fill="#0F5247" />
+      <path d="M16 5.5c.9 5.2 2.3 6.6 7.5 7.5-5.2.9-6.6 2.3-7.5 7.5-.9-5.2-2.3-6.6-7.5-7.5 5.2-.9 6.6-2.3 7.5-7.5Z" fill="#FAF9F6" />
+      <rect x="7" y="23.5" width="18" height="2.5" rx="1.25" fill="#EA580C" />
     </svg>
   );
 }

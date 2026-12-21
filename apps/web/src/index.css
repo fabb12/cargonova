@@ -70,8 +70,3 @@ body {
 @utility panel {
   @apply rounded-lg border border-rule bg-white;
 }
-
-/* La piramide: ogni banda è un livello. Le larghezze sono quelle della slide 3. */
-.tier {
-  clip-path: polygon(1.2% 0, 98.8% 0, 100% 100%, 0 100%);
-}
