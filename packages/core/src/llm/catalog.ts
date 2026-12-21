@@ -95,7 +95,7 @@ export const DEFAULT_ROUTING: TaskRouting = {
   rfq_extraction: { provider: 'anthropic', model: 'claude-haiku-5-5' },
   carrier_quote: { provider: 'anthropic', model: 'claude-sonnet-5-5' },
   document_extraction: { provider: 'anthropic', model: 'claude-sonnet-5-5' },
-  cross_check: { provider: 'anthropic', model: 'claude-opus-5-5' },
+  cross_check: { provider: 'anthropic', model: 'claude-sonnet-5-5' },
   drafting: { provider: 'anthropic', model: 'claude-haiku-5-5' },
   pod_vision: { provider: 'gemini', model: 'gemini-3.8-flash' },
 };
