@@ -10,3 +10,4 @@ coverage/
 # Credenziali: mai nel repository
 credentials.json
 token.json
+dist-demo/

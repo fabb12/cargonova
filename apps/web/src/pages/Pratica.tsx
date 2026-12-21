@@ -5,7 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { api, ApiError, type PraticaFull } from '../api';
 import { TIER_STYLE } from '../components/Pyramid';
 import { StepTicks } from '../components/Manifest';
-import { ActorTag, EngineNote, ErrorNote, Lane, ModeIcon, Spinner, fmtDate, fmtNum, modeLabel, money, useAsync, useToast } from '../components/ui';
+import { ActorTag, ask, EngineNote, ErrorNote, Lane, ModeIcon, Spinner, fmtDate, fmtNum, modeLabel, money, useAsync, useToast } from '../components/ui';
 
 type Tab = 'dati' | 'documenti' | 'economia' | 'bozze';
 
@@ -198,7 +198,7 @@ export function PraticaPage() {
           <button
             className="mt-6 inline-flex items-center gap-1 text-[13px] font-semibold text-red-700 hover:underline"
             onClick={async () => {
-              if (!confirm('Eliminare definitivamente la pratica con documenti e voci economiche?')) return;
+              if (!ask('Eliminare definitivamente la pratica con documenti e voci economiche?')) return;
               await api.deletePratica(id);
               toast('Pratica eliminata');
               nav('/pratiche');
@@ -434,7 +434,7 @@ function DocumentiPanel({ data, intent, onChanged }: { data: PraticaFull; intent
                 aria-label={`Elimina ${d.nomeFile}`}
                 className="text-stone-400 hover:text-red-700"
                 onClick={async () => {
-                  if (!confirm(`Eliminare ${d.nomeFile}?`)) return;
+                  if (!ask(`Eliminare ${d.nomeFile}?`)) return;
                   await api.deleteDocumento(d.id);
                   onChanged();
                 }}

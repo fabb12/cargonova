@@ -1,0 +1,442 @@
+/**
+ * Modalità demo (build con VITE_DEMO=1): le API /api/* sono simulate nel browser
+ * con la stessa logica del core (workflow, preventivi, parser a regole).
+ * I dati restano nel browser di chi la apre. Serve a provare interfaccia e flusso
+ * senza Worker, database né chiavi API.
+ */
+import {
+  DEFAULT_ROUTING,
+  DEFAULT_ZRH,
+  LEVELS,
+  PROVIDERS,
+  STEPS,
+  buildAirExwZrhLines,
+  chargeableWeight,
+  currentLevel,
+  demoExtractCarrierQuote,
+  demoExtractRfq,
+  fxRate,
+  priceQuote,
+  rfqMissingFields,
+  stepBlockers,
+  type CostLine,
+  type DocType,
+  type QuoteInput,
+  type RfqExtraction,
+} from '@cargonova/core';
+import { DEMO_RFQS, GENERIC_LINES, LEGACY_QUOTE } from './seed-data';
+
+type Row = Record<string, any>;
+interface Store {
+  pratiche: Row[];
+  steps: Row[];
+  documenti: Row[];
+  voci: Row[];
+  inbox: Row[];
+  runs: Row[];
+  settings: Row;
+}
+
+const KEY = 'cn.demo.v1';
+const now = () => new Date().toISOString();
+const uid = () => crypto.randomUUID();
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+let db: Store;
+
+function save() {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(db));
+  } catch {
+    /* storage non disponibile: i dati restano in memoria */
+  }
+}
+
+function fresh(): Store {
+  return {
+    pratiche: [],
+    steps: [],
+    documenti: [],
+    voci: [],
+    inbox: [],
+    runs: [],
+    settings: { llm_routing: DEFAULT_ROUTING, pricing: { quoteCurrency: 'CHF', fx: { USD: 0.86, EUR: 0.94 }, marginPct: 10, zrh: DEFAULT_ZRH } },
+  };
+}
+
+/* ------------------------------- logica ---------------------------------- */
+
+function createPratica(data: Row): string {
+  const id = uid();
+  db.pratiche.push({
+    id, numeroFile: null, stato: 'bozza', livello: 1, clienteNome: null, clienteAzienda: null, clienteEmail: null, modalita: null, incoterm: null,
+    origine: null, destinazione: null, merce: null, pesoKg: null, cbm: null, adr: false, vettore: null, bookingRef: null, etd: null, atd: null, eta: null, ata: null,
+    valuta: 'CHF', totaleOfferta: null, rfq: null, origineRichiesta: 'manuale', note: null, createdAt: now(), updatedAt: now(), ...data,
+  });
+  for (const s of STEPS) db.steps.push({ id: uid(), praticaId: id, step: s.n, stato: 'da_fare', completatoAt: null, completatoDa: null, alertAi: null });
+  return id;
+}
+
+function fromRfq(rfq: RfqExtraction): Row {
+  return {
+    clienteNome: rfq.customer.name, clienteAzienda: rfq.customer.company, clienteEmail: rfq.customer.email,
+    modalita: rfq.mode === 'unknown' ? null : rfq.mode, incoterm: rfq.incoterm, origine: rfq.origin, destinazione: rfq.destination,
+    merce: rfq.cargo, pesoKg: rfq.cargo.totalGrossKg, cbm: rfq.cargo.totalCbm, adr: rfq.cargo.adr.dangerous, rfq,
+  };
+}
+
+function addDoc(praticaId: string, tipo: string, nomeFile: string, extra: Row = {}) {
+  const d = { id: uid(), praticaId, tipo, nomeFile, mime: 'text/plain', dimensione: 1200, storageKey: null, estratto: null, estrattoDa: null, createdAt: now(), ...extra };
+  db.documenti.push(d);
+  return d;
+}
+
+function full(id: string) {
+  const p = db.pratiche.find((x) => x.id === id);
+  if (!p) return null;
+  const steps = db.steps.filter((s) => s.praticaId === id).sort((a, b) => a.step - b.step);
+  const documenti = db.documenti.filter((d) => d.praticaId === id).reverse();
+  const voci = db.voci.filter((v) => v.praticaId === id);
+  const completed = steps.filter((s) => s.stato === 'completato').map((s) => s.step);
+  const ctx = {
+    completedSteps: completed,
+    documents: documenti.map((d) => ({ tipo: d.tipo as DocType })),
+    fields: {
+      cliente: p.clienteAzienda || p.clienteNome || p.clienteEmail, modalita: p.modalita, incoterm: p.incoterm, origine: p.origine?.city,
+      destinazione: p.destinazione?.city, peso_kg: p.pesoKg, numero_file: p.numeroFile, booking_ref: p.bookingRef, etd: p.etd, atd: p.atd, ata: p.ata,
+    },
+  };
+  const blockers = Object.fromEntries(STEPS.map((s) => [s.n, completed.includes(s.n) ? [] : stepBlockers(s.n, ctx)]));
+  const sum = (t: string, f: string) => r2(voci.filter((v) => v.tipo === t && v.fase === f).reduce((a, v) => a + v.importoPratica, 0));
+  const pc = sum('costo', 'preventivo'), pr = sum('ricavo', 'preventivo'), cc = sum('costo', 'consuntivo'), cr = sum('ricavo', 'consuntivo');
+  return {
+    pratica: p, steps, documenti, voci, blockers,
+    pl: { preventivo: { costi: pc, ricavi: pr, margine: r2(pr - pc) }, consuntivo: { costi: cc, ricavi: cr, margine: r2(cr - cc) }, scostamentoCosti: pc ? Math.round(((cc - pc) / pc) * 1000) / 10 : null },
+  };
+}
+
+class HttpError extends Error {
+  constructor(public status: number, message: string, public extra: Row = {}) {
+    super(message);
+  }
+}
+
+function completeStep(id: string, n: number) {
+  const f = full(id);
+  if (!f) throw new HttpError(404, 'Pratica non trovata');
+  const bl = f.blockers[n] ?? [];
+  if (bl.length) throw new HttpError(409, 'Step bloccato', { blockers: bl });
+  const row = db.steps.find((s) => s.praticaId === id && s.step === n)!;
+  row.stato = 'completato';
+  row.completatoAt = now();
+  row.completatoDa = 'operatore';
+  const done = db.steps.filter((s) => s.praticaId === id && s.stato === 'completato').map((s) => s.step);
+  const lv = currentLevel(done);
+  const p = f.pratica;
+  p.livello = Math.min(lv, 5);
+  p.stato = lv === 6 ? 'chiusa' : p.stato === 'bozza' ? 'attiva' : p.stato;
+  p.updatedAt = now();
+}
+
+function numeroFile(id: string) {
+  const p = db.pratiche.find((x) => x.id === id)!;
+  if (!p.numeroFile) {
+    const y = new Date().getFullYear();
+    const n = db.pratiche.filter((x) => x.numeroFile?.startsWith(`CN-${y}-`)).length + 1;
+    p.numeroFile = `CN-${y}-${String(n).padStart(4, '0')}`;
+    p.stato = 'attiva';
+  }
+}
+
+function savePreventivo(id: string, input: QuoteInput) {
+  const r = priceQuote(input);
+  db.voci = db.voci.filter((v) => !(v.praticaId === id && v.fase === 'preventivo'));
+  for (const l of r.lines)
+    db.voci.push({ id: uid(), praticaId: id, tipo: 'costo', fase: 'preventivo', codice: l.code, descrizione: l.label, categoria: l.category, importo: l.amount, valuta: l.currency, importoPratica: l.amountQuote, fornitore: null, fonte: l.source, extra: false, createdAt: now() });
+  db.voci.push({ id: uid(), praticaId: id, tipo: 'ricavo', fase: 'preventivo', codice: 'OFFERTA', descrizione: 'Totale offerta cliente', categoria: 'other', importo: r.sellTotal, valuta: r.currency, importoPratica: r.sellTotal, fornitore: null, fonte: 'calcolo', extra: false, createdAt: now() });
+  const p = db.pratiche.find((x) => x.id === id)!;
+  p.totaleOfferta = r.sellTotal;
+  p.valuta = r.currency;
+  return r;
+}
+
+function carrierLines(text: string, grossKg?: number, cbm?: number) {
+  const q = demoExtractCarrierQuote(text);
+  const mode = q.mode === 'unknown' ? 'air' : q.mode;
+  const kg = q.chargeableKg ?? chargeableWeight(mode, grossKg ?? q.grossKg ?? 0, cbm ?? q.cbm ?? 0);
+  const freight = q.charges.find((x) => x.category === 'freight' && x.basis === 'per_kg');
+  let lines: CostLine[];
+  if (mode === 'air' && /ZRH|ZUR/i.test(q.destination ?? q.routing ?? '') && freight) {
+    const pick = (re: RegExp) => q.charges.find((x) => re.test(x.label));
+    lines = buildAirExwZrhLines({ ratePerKg: freight.rate, currency: freight.currency, terminalPerKg: pick(/terminal/i)?.rate, docHandlingFlat: pick(/doc|handl/i)?.rate, truckingFlat: pick(/truck|trasporto/i)?.rate }, kg, db.settings.pricing.zrh);
+  } else lines = q.charges.map((x, i) => ({ code: `L${i + 1}`, label: x.label, category: x.category, basis: x.basis, rate: x.rate, currency: x.currency, minimum: x.minimum ?? undefined, source: 'llm' as const }));
+  return { q, mode, kg, lines };
+}
+
+function classify(text: string) {
+  const t = text.toUpperCase();
+  if (/\b(USD|EUR|CHF|GBP)\b/.test(t) && ['EXW', 'LOCAL CHARGES', 'TERMINAL', '/KG', '/CBM', 'TRANSIT TIME'].some((k) => t.includes(k))) return 'quotazione_agente';
+  if (/(QUOTAZION|PREVENTIV|OFFERTA|RFQ|QUOTE|SPEDIZION|SHIPMENT)/.test(t) || /\d+\s*(KG|CBM|PALLET|BANCAL)/.test(t)) return 'rfq_cliente';
+  return 'altro';
+}
+
+function logRun(task: string, praticaId?: string) {
+  db.runs.push({ id: uid(), task, provider: 'demo', model: 'regole-v1', inputTokens: 0, outputTokens: 0, latencyMs: 3, ok: true, praticaId, createdAt: now() });
+}
+
+/** Bozze a modello: in demo nessun LLM, ma testi realistici costruiti dai dati della pratica. */
+function draft(p: Row, kind: string) {
+  const who = p.clienteNome ? `Gentile ${p.clienteNome}` : 'Buongiorno';
+  const lane = `${p.origine?.city ?? '?'} → ${p.destinazione?.city ?? '?'}`;
+  const merce = `${p.merce?.packages?.map((k: Row) => `${k.count} ${k.type ?? 'colli'}`).join(', ') || 'colli'} · ${p.pesoKg ?? '?'} kg · ${p.cbm ?? '?'} m³`;
+  const ref = p.numeroFile ?? 'in apertura';
+  const firma = '\n\nCordiali saluti\nUfficio Spedizioni';
+  switch (kind) {
+    case 'richiesta_dati_mancanti': {
+      const miss = p.rfq?.missingFields?.length ? p.rfq.missingFields : ['Nessun dato mancante'];
+      return { subject: `Quotazione ${lane}: dati necessari`, body: `${who},\n\ngrazie per la richiesta di quotazione per la spedizione ${lane}. Per prepararvi un'offerta precisa ci servono ancora:\n\n${miss.map((m: string) => `• ${m}`).join('\n')}\n\nAppena li riceviamo vi inviamo il preventivo.${firma}` };
+    }
+    case 'offerta':
+      return { subject: `Offerta trasporto ${lane}`, body: `${who},\n\ncome richiesto vi inviamo la nostra migliore offerta:\n\nTratta: ${lane}\nResa: ${p.incoterm ?? 'da concordare'}\nMerce: ${merce}\nTotale: ${p.totaleOfferta ? `${p.totaleOfferta.toFixed(2)} ${p.valuta}` : 'da calcolare'}\nValidità: 14 giorni, salvo disponibilità di spazio\n\nRestiamo a disposizione per confermare il booking.${firma}` };
+    case 'pickup':
+      return { subject: `Ordine di ritiro – pratica ${ref}`, body: `Buongiorno,\n\nvi chiediamo di ritirare la seguente merce:\n\nRitiro presso: ${p.clienteAzienda ?? '—'}, ${p.origine?.city ?? '—'}\nColli: ${merce}${p.adr ? `\nATTENZIONE: merce pericolosa ADR${p.merce?.adr?.unNumber ? ` UN${p.merce.adr.unNumber}` : ''}` : ''}\nRiferimento: ${ref}\nFinestra oraria: 08:00–12:00\n\nGrazie per la conferma.${firma}` };
+    case 'pre_alert':
+      return { subject: `Pre-Alert ${ref} – ${lane}`, body: `Dear partner,\n\nplease find our pre-alert:\n\nFile: ${ref}\nCarrier: ${p.vettore ?? 'TBA'} · Booking ${p.bookingRef ?? 'TBA'}\nETD ${p.etd ?? 'TBA'} / ETA ${p.eta ?? 'TBA'}\nCargo: ${merce}\n\nDocuments attached: commercial invoice, packing list, transport document.\n\nBest regards\nUfficio Spedizioni` };
+    default:
+      return { subject: `Aggiornamento spedizione ${ref}`, body: `${who},\n\nvi aggiorniamo sulla spedizione ${lane}: ${p.atd ? `la merce è partita il ${p.atd}` : 'la merce è in preparazione per la partenza'}${p.eta ? `, arrivo previsto il ${p.eta}` : ''}.${firma}` };
+  }
+}
+
+/* -------------------------------- seed ----------------------------------- */
+
+function seed() {
+  for (const r of DEMO_RFQS) {
+    const rfq = demoExtractRfq(r.text);
+    const id = createPratica({ ...fromRfq(rfq), origineRichiesta: 'email' });
+    addDoc(id, 'rfq_email', 'richiesta-cliente.txt', { estratto: { testo: r.text } });
+    const done = (n: number) => completeStep(id, n);
+    if (r.upTo >= 1) done(1);
+    if (r.upTo >= 2) {
+      const toZrh = rfq.mode === 'air' && rfq.destination.unlocode === 'CHZRH';
+      const lines = toZrh ? carrierLines(LEGACY_QUOTE, rfq.cargo.totalGrossKg ?? 0, rfq.cargo.totalCbm ?? 0).lines : (GENERIC_LINES[rfq.mode] ?? GENERIC_LINES.air);
+      done(2);
+      const s = db.settings.pricing;
+      savePreventivo(id, { mode: rfq.mode === 'unknown' ? 'air' : rfq.mode, grossKg: rfq.cargo.totalGrossKg ?? 0, cbm: rfq.cargo.totalCbm ?? 0, goodsValue: rfq.cargo.goodsValue ?? undefined, goodsCurrency: rfq.cargo.goodsCurrency ?? 'EUR', quoteCurrency: s.quoteCurrency, fx: s.fx, marginPct: s.marginPct, lines });
+      addDoc(id, 'offerta', 'offerta.pdf');
+      done(3);
+    }
+    const p = db.pratiche.find((x) => x.id === id)!;
+    if (r.upTo >= 4) {
+      addDoc(id, 'conferma_ordine', 'conferma-ordine.pdf');
+      numeroFile(id);
+      done(4);
+      Object.assign(p, { vettore: r.carrier, bookingRef: `BK${Math.floor(Math.random() * 9e5 + 1e5)}`, etd: '2027-01-14', eta: '2027-01-19' });
+      addDoc(id, 'booking_confirmation', 'booking.pdf');
+      done(5);
+      addDoc(id, 'pickup_order', 'ordine-ritiro.pdf');
+      done(6);
+    }
+    if (r.upTo >= 7) {
+      addDoc(id, 'commercial_invoice', 'fattura-commerciale.pdf');
+      addDoc(id, 'packing_list', 'packing-list.pdf');
+      done(7);
+      addDoc(id, r.mode === 'sea' ? 'bl_draft' : 'awb_draft', r.mode === 'sea' ? 'bozza-bl.pdf' : 'bozza-awb.pdf');
+      done(8);
+      addDoc(id, 'dae', 'dae.pdf');
+      done(9);
+    }
+    if (r.upTo >= 10) {
+      addDoc(id, 'pre_alert', 'pre-alert.pdf');
+      done(10);
+      Object.assign(p, { atd: '2026-12-15', ata: '2026-12-19' });
+      done(11);
+      addDoc(id, 'pod', 'pod-firmata.jpg');
+      done(12);
+      db.voci.push({ id: uid(), praticaId: id, tipo: 'costo', fase: 'consuntivo', codice: null, descrizione: 'Fattura vettore aereo', categoria: 'freight', importo: 410, valuta: 'EUR', importoPratica: r2(410 * 0.94), fornitore: 'Air cargo carrier', fonte: 'llm', extra: false, createdAt: now() });
+    }
+    // date di creazione distribuite negli ultimi giorni, per KPI realistici
+    p.createdAt = new Date(Date.now() - (r.ageH ?? 6) * 3600e3).toISOString();
+  }
+  db.inbox.push(
+    { id: uid(), messageId: 'demo-1', mittente: 'rates@dongguan-forwarding.cn', oggetto: 'RE: rate request Dongguan - ZRH', corpo: LEGACY_QUOTE, ricevutaAt: now(), stato: 'nuova', classificazione: 'quotazione_agente', praticaId: null, createdAt: now() },
+    {
+      id: uid(), messageId: 'demo-2', mittente: 'acquisti@ottica-veneta.it', oggetto: 'Richiesta quotazione Verona → Amburgo',
+      corpo: 'Buongiorno, ci servirebbe una quotazione camion da Verona a Amburgo, 3 bancali 120x80x120 cm, peso lordo totale 950 kg, resa DAP. Merce pronta il 15/01/2027.\nCordiali saluti\nLuca Bianchi\nOttica Veneta Srl\nacquisti@ottica-veneta.it',
+      ricevutaAt: now(), stato: 'nuova', classificazione: 'rfq_cliente', praticaId: null, createdAt: now(),
+    },
+  );
+  db.runs = DEMO_RFQS.map(() => ({ id: uid(), task: 'rfq_extraction', provider: 'demo', model: 'regole-v1', inputTokens: 0, outputTokens: 0, latencyMs: 4, ok: true, createdAt: now() }));
+}
+
+/* -------------------------------- router --------------------------------- */
+
+type Handler = (m: RegExpMatchArray, body: any, url: URL) => unknown;
+const routes: [string, RegExp, Handler][] = [];
+const on = (method: string, path: string, h: Handler) => routes.push([method, new RegExp(`^${path.replace(/:\w+/g, '([^/]+)')}$`), h]);
+
+on('GET', '/api/health', () => ({ ok: true, demo: true }));
+on('GET', '/api/settings', () => ({ ...db.settings, gmail: { configured: false } }));
+on('PUT', '/api/settings/:key', (m, b) => ((db.settings[m[1]] = b), { ok: true }));
+on('GET', '/api/llm/providers', () => PROVIDERS.map((p) => ({ ...p, configured: p.id === 'demo' || p.id === 'local' })));
+on('POST', '/api/llm/test', () => ({ ok: false, error: 'Nella demo online non ci sono chiavi API' }));
+on('GET', '/api/llm/usage', () => {
+  const g: Record<string, Row> = {};
+  for (const r of db.runs) {
+    const k = `${r.task}|${r.model}`;
+    g[k] ??= { provider: r.provider, model: r.model, task: r.task, calls: 0, errors: 0, inputTokens: 0, outputTokens: 0, avgLatency: r.latencyMs };
+    g[k].calls++;
+  }
+  return Object.values(g);
+});
+
+on('GET', '/api/dashboard', () => {
+  const open = db.pratiche.filter((p) => p.stato === 'attiva' || p.stato === 'bozza');
+  const st: Record<string, number> = {};
+  for (const p of db.pratiche) st[p.stato] = (st[p.stato] ?? 0) + 1;
+  const rfqT = db.steps.filter((s) => s.step === 3 && s.stato === 'completato').map((s) => {
+    const p = db.pratiche.find((x) => x.id === s.praticaId)!;
+    return (new Date(s.completatoAt).getTime() - new Date(p.createdAt).getTime()) / 3600e3;
+  });
+  const prev = db.voci.filter((v) => v.fase === 'preventivo');
+  const won = (st.attiva ?? 0) + (st.chiusa ?? 0);
+  return {
+    livelli: LEVELS.map((l) => ({ ...l, pratiche: open.filter((p) => p.livello === l.n).length, steps: STEPS.filter((s) => s.level === l.n).map((s) => s.n) })),
+    stati: st,
+    kpi: {
+      tempoRispostaRfqOre: rfqT.length ? Math.round((rfqT.reduce((a, b) => a + b, 0) / rfqT.length) * 10) / 10 : null,
+      winRate: won + (st.persa ?? 0) ? Math.round((won / (won + (st.persa ?? 0))) * 100) : null,
+      marginePreventivato: r2(prev.filter((v) => v.tipo === 'ricavo').reduce((a, v) => a + v.importoPratica, 0) - prev.filter((v) => v.tipo === 'costo').reduce((a, v) => a + v.importoPratica, 0)),
+      emailDaGestire: db.inbox.filter((m) => m.stato === 'nuova').length,
+      chiamateLlm24h: db.runs.length,
+      tokenLlm24h: 0,
+    },
+  };
+});
+
+on('GET', '/api/pratiche', (_m, _b, url) => {
+  const q = url.searchParams;
+  return db.pratiche
+    .filter((p) => (!q.get('livello') || p.livello === Number(q.get('livello'))) && (!q.get('stato') || p.stato === q.get('stato')))
+    .filter((p) => !q.get('q') || [p.clienteAzienda, p.clienteNome, p.numeroFile].some((x) => x?.toLowerCase().includes(q.get('q')!.toLowerCase())))
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    .map((p) => ({ ...p, stepCompletati: db.steps.filter((s) => s.praticaId === p.id && s.stato === 'completato').length }));
+});
+on('POST', '/api/pratiche', (_m, b) => {
+  const rfq: RfqExtraction | undefined = b.rfq;
+  const id = createPratica({ ...(rfq ? fromRfq(rfq) : {}), origineRichiesta: b.origine ?? 'manuale' });
+  if (b.rfqText) addDoc(id, 'rfq_email', 'richiesta-cliente.txt', { estratto: { testo: b.rfqText } });
+  return { id };
+});
+on('GET', '/api/pratiche/:id', (m) => full(m[1]) ?? (() => { throw new HttpError(404, 'Pratica non trovata'); })());
+on('PATCH', '/api/pratiche/:id', (m, b) => {
+  const p = db.pratiche.find((x) => x.id === m[1]);
+  if (!p) throw new HttpError(404, 'Pratica non trovata');
+  Object.assign(p, b, { updatedAt: now() });
+  return full(m[1]);
+});
+on('DELETE', '/api/pratiche/:id', (m) => {
+  db.pratiche = db.pratiche.filter((p) => p.id !== m[1]);
+  db.steps = db.steps.filter((s) => s.praticaId !== m[1]);
+  db.documenti = db.documenti.filter((s) => s.praticaId !== m[1]);
+  db.voci = db.voci.filter((s) => s.praticaId !== m[1]);
+  return { ok: true };
+});
+on('POST', '/api/pratiche/:id/numero-file', (m) => (numeroFile(m[1]), full(m[1])));
+on('POST', '/api/pratiche/:id/steps/:n/complete', (m) => (completeStep(m[1], Number(m[2])), full(m[1])));
+on('POST', '/api/pratiche/:id/steps/:n/reopen', (m) => {
+  const id = m[1], n = Number(m[2]);
+  for (const s of db.steps) if (s.praticaId === id && s.step >= n) Object.assign(s, { stato: 'da_fare', completatoAt: null, completatoDa: null });
+  const p = db.pratiche.find((x) => x.id === id)!;
+  p.livello = Math.min(currentLevel(db.steps.filter((s) => s.praticaId === id && s.stato === 'completato').map((s) => s.step)), 5);
+  p.stato = 'attiva';
+  return full(id);
+});
+on('POST', '/api/pratiche/:id/documenti', (m, b: FormData) => {
+  const f = b.get('file') as File;
+  const d = addDoc(m[1], String(b.get('tipo') ?? 'altro'), f.name, { mime: f.type, dimensione: f.size });
+  return { documento: d, note: b.get('estrai') === '1' ? 'Demo online: la lettura AI dei PDF è attiva solo con una chiave API configurata' : undefined };
+});
+on('DELETE', '/api/documenti/:id', (m) => ((db.documenti = db.documenti.filter((d) => d.id !== m[1])), { ok: true }));
+on('POST', '/api/pratiche/:id/voci', (m, b) => {
+  const p = db.pratiche.find((x) => x.id === m[1])!;
+  db.voci.push({ id: uid(), praticaId: m[1], codice: null, categoria: 'other', fonte: 'manuale', createdAt: now(), ...b, importoPratica: r2(b.importo * fxRate(b.valuta, p.valuta, db.settings.pricing.fx)) });
+  return full(m[1]);
+});
+on('DELETE', '/api/voci/:id', (m) => ((db.voci = db.voci.filter((v) => v.id !== m[1])), { ok: true }));
+on('POST', '/api/pratiche/:id/preventivo', (m, b) => ({ quote: savePreventivo(m[1], b), pratica: full(m[1]) }));
+on('POST', '/api/pratiche/:id/bozza', (m, b) => {
+  const p = db.pratiche.find((x) => x.id === m[1])!;
+  logRun('drafting', p.id);
+  return { clientSide: false, data: draft(p, b.kind), provider: 'demo', model: 'regole-v1', fallback: true, latencyMs: 3 };
+});
+on('POST', '/api/pratiche/:id/cross-check', () => {
+  throw new HttpError(400, 'Il controllo incrociato richiede documenti letti da un LLM: non disponibile nella demo online');
+});
+on('POST', '/api/rfq/parse', (_m, b) => {
+  logRun('rfq_extraction');
+  const data = demoExtractRfq(b.text);
+  data.missingFields = rfqMissingFields(data);
+  return { clientSide: false, data, provider: 'demo', model: 'regole-v1', fallback: true, latencyMs: 3 };
+});
+on('POST', '/api/quote/calculate', (_m, b) => priceQuote(b));
+on('POST', '/api/quote/carrier-parse', (_m, b) => {
+  logRun('carrier_quote');
+  const r = carrierLines(b.text, b.grossKg, b.cbm);
+  return { clientSide: false, data: r.q, provider: 'demo', model: 'regole-v1', fallback: true, latencyMs: 3, mode: r.mode, chargeableKg: r.kg, lines: r.lines };
+});
+on('GET', '/api/inbox', () => [...db.inbox].reverse());
+on('POST', '/api/inbox', (_m, b) => {
+  const row = { id: uid(), messageId: `manuale-${uid()}`, ricevutaAt: now(), stato: 'nuova', classificazione: classify(b.corpo), praticaId: null, createdAt: now(), ...b };
+  db.inbox.push(row);
+  return row;
+});
+on('POST', '/api/inbox/poll', () => {
+  throw new HttpError(400, 'Gmail non è collegato nella demo online');
+});
+on('POST', '/api/inbox/:id/convert', (m) => {
+  const mail = db.inbox.find((x) => x.id === m[1]);
+  if (!mail) throw new HttpError(404, 'Email non trovata');
+  const rfq = demoExtractRfq(mail.corpo);
+  const id = createPratica({ ...fromRfq(rfq), origineRichiesta: 'email' });
+  addDoc(id, 'rfq_email', `${mail.oggetto ?? 'email'}.txt`, { estratto: { testo: mail.corpo, mittente: mail.mittente } });
+  Object.assign(mail, { stato: 'elaborata', praticaId: id });
+  logRun('rfq_extraction', id);
+  return { id, extraction: rfq, provider: 'demo', fallback: true };
+});
+
+export function resetDemo() {
+  db = fresh();
+  seed();
+  save();
+}
+
+export function installDemoApi() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    db = raw ? JSON.parse(raw) : (undefined as unknown as Store);
+  } catch {
+    /* ignora */
+  }
+  if (!db) resetDemo();
+
+  const realFetch = window.fetch.bind(window);
+  window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url, location.href);
+    if (!url.pathname.startsWith('/api/')) return realFetch(input, init);
+    const method = (init?.method ?? 'GET').toUpperCase();
+    const body = init?.body instanceof FormData ? init.body : init?.body ? JSON.parse(String(init.body)) : undefined;
+    for (const [m, re, h] of routes) {
+      const match = url.pathname.match(re);
+      if (m !== method || !match) continue;
+      try {
+        const out = h(match, body, url);
+        save();
+        return new Response(JSON.stringify(out), { status: method === 'POST' && /\/pratiche$|\/inbox$/.test(url.pathname) ? 201 : 200, headers: { 'content-type': 'application/json' } });
+      } catch (e) {
+        const err = e as HttpError;
+        return new Response(JSON.stringify({ error: err.message, ...(err.extra ?? {}) }), { status: err.status ?? 500 });
+      }
+    }
+    return new Response(JSON.stringify({ error: `Non disponibile nella demo: ${method} ${url.pathname}` }), { status: 404 });
+  };
+}

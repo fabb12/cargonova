@@ -3,11 +3,17 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
+const DEMO = process.env.VITE_DEMO === '1';
+
 export default defineConfig({
+  base: DEMO ? './' : '/',
+  build: DEMO ? { outDir: 'dist-demo', target: 'es2022' } : { target: 'es2022' },
   plugins: [
     react(),
     tailwindcss(),
     VitePWA({
+      // Nella demo i service worker non sono consentiti: il plugin resta ma non genera nulla.
+      disable: DEMO,
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg', 'apple-touch-icon.png'],
       manifest: {

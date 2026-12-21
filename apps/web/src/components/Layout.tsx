@@ -77,6 +77,7 @@ export function Layout() {
       </aside>
 
       <div className="min-w-0">
+        {import.meta.env.VITE_DEMO === '1' && <DemoBanner />}
         {!online && (
           <div className="flex items-center gap-2 bg-harbor px-4 py-2 text-[13px] font-medium text-paper">
             <WifiOff size={14} aria-hidden /> Sei offline: vedi gli ultimi dati salvati. Le modifiche richiedono la connessione.
@@ -102,6 +103,25 @@ export function Layout() {
           </NavLink>
         ))}
       </nav>
+    </div>
+  );
+}
+
+function DemoBanner() {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 bg-peach px-4 py-2 text-[13px] text-amber md:px-8">
+      <span>
+        <strong>Demo online.</strong> Dati di esempio salvati solo in questo browser; senza chiavi API le letture usano il parser a regole.
+      </span>
+      <button
+        className="font-semibold underline"
+        onClick={async () => {
+          (await import('../demo/mock')).resetDemo();
+          location.reload();
+        }}
+      >
+        Ripristina i dati di esempio
+      </button>
     </div>
   );
 }

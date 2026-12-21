@@ -1,6 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createBrowserRouter, RouterProvider } from 'react-router';
+import { createBrowserRouter, createMemoryRouter, RouterProvider } from 'react-router';
 import { registerSW } from 'virtual:pwa-register';
 import { Layout } from './components/Layout';
 import { ToastProvider } from './components/ui';
@@ -13,9 +13,11 @@ import { PraticaPage } from './pages/Pratica';
 import { PratichePage } from './pages/Pratiche';
 import { PreventivoPage } from './pages/Preventivo';
 
-registerSW({ immediate: true });
+const DEMO = import.meta.env.VITE_DEMO === '1';
+if (DEMO) (await import('./demo/mock')).installDemoApi();
+else registerSW({ immediate: true });
 
-const router = createBrowserRouter([
+const routes = [
   {
     element: <Layout />,
     children: [
@@ -28,7 +30,9 @@ const router = createBrowserRouter([
       { path: '/impostazioni', element: <ImpostazioniPage /> },
     ],
   },
-]);
+];
+// Nella demo (pagina ospitata in un frame) la navigazione resta in memoria.
+const router = DEMO ? createMemoryRouter(routes) : createBrowserRouter(routes);
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

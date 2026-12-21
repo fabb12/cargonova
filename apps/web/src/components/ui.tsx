@@ -173,3 +173,9 @@ export function EngineNote({ provider, model, fallback }: { provider?: string; m
     </p>
   );
 }
+
+/** confirm() non funziona nei frame sandbox (demo online): lì l'azione procede. */
+export function ask(msg: string): boolean {
+  if (import.meta.env.VITE_DEMO === '1') return true;
+  return window.confirm(msg);
+}
