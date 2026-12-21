@@ -70,6 +70,14 @@ function parseJsonLoose(text: string): unknown {
 
 /* ------------------------------- Anthropic -------------------------------- */
 
+/** Modelli che hanno rifiutato tool_choice forzato in questa istanza: si evita il primo tentativo a vuoto. */
+const NO_FORCED_TOOL = new Set<string>();
+
+function relaxToolChoice(body: Record<string, unknown>, toolName: string) {
+  body.tool_choice = { type: 'auto' };
+  body.system = `${body.system}\n\nRispondi esclusivamente chiamando lo strumento "${toolName}" con il risultato completo.`;
+}
+
 async function anthropic(cfg: ProviderConfig, req: LlmRequest, f: typeof fetch) {
   const content = req.user.map((p) => {
     if (p.type === 'text') return { type: 'text', text: p.text };
@@ -87,11 +95,24 @@ async function anthropic(cfg: ProviderConfig, req: LlmRequest, f: typeof fetch) 
     body.tools = [{ name: toolName, description: 'Restituisci il risultato strutturato.', input_schema: req.schema }];
     body.tool_choice = { type: 'tool', name: toolName };
   }
-  const res = await f('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-api-key': requireKey(cfg), 'anthropic-version': '2023-06-01' },
-    body: JSON.stringify(body),
-  });
+  const send = () =>
+    f('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-api-key': requireKey(cfg), 'anthropic-version': '2023-06-01' },
+      body: JSON.stringify(body),
+    });
+  if (req.schema && NO_FORCED_TOOL.has(cfg.model)) relaxToolChoice(body, toolName);
+  let res = await send();
+  // Alcuni modelli (es. con ragionamento sempre attivo) non accettano lo strumento forzato:
+  // si riprova lasciando scegliere al modello, con l'istruzione di usare lo strumento.
+  if (res.status === 400 && req.schema) {
+    const detail = await res.clone().text();
+    if (/tool_choice/i.test(detail)) {
+      NO_FORCED_TOOL.add(cfg.model);
+      relaxToolChoice(body, toolName);
+      res = await send();
+    }
+  }
   if (!res.ok) await readError(res, 'anthropic');
   const data = (await res.json()) as {
     content: { type: string; text?: string; input?: unknown }[];
@@ -99,9 +120,17 @@ async function anthropic(cfg: ProviderConfig, req: LlmRequest, f: typeof fetch) 
   };
   const tool = data.content.find((c) => c.type === 'tool_use');
   const text = data.content.filter((c) => c.type === 'text').map((c) => c.text).join('\n');
+  let json: unknown = tool?.input;
+  if (!json && req.schema && text) {
+    try {
+      json = parseJsonLoose(text);
+    } catch {
+      /* lo validerà il chiamante */
+    }
+  }
   return {
     text: tool ? JSON.stringify(tool.input) : text,
-    json: tool?.input,
+    json,
     usage: { inputTokens: data.usage?.input_tokens, outputTokens: data.usage?.output_tokens },
   };
 }
