@@ -2,8 +2,6 @@ export interface Env {
   DB: D1Database;
   FILES?: R2Bucket;
   ASSETS?: Fetcher;
-  /** Se impostato, tutte le chiamate /api richiedono "Authorization: Bearer <APP_TOKEN>". In produzione usare Cloudflare Access. */
-  APP_TOKEN?: string;
   ANTHROPIC_API_KEY?: string;
   OPENAI_API_KEY?: string;
   GEMINI_API_KEY?: string;

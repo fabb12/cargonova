@@ -41,7 +41,7 @@ export default defineConfig({
         runtimeCaching: [
           {
             // Lettura offline: l'ultima versione di dashboard, pratiche e impostazioni resta consultabile.
-            urlPattern: ({ url, request }) => url.pathname.startsWith('/api/') && request.method === 'GET' && !url.pathname.includes('/file'),
+            urlPattern: ({ url, request }) => url.pathname.startsWith('/api/') && request.method === 'GET' && !url.pathname.includes('/file') && !url.pathname.startsWith('/api/auth') && !url.pathname.startsWith('/api/utenti'),
             handler: 'NetworkFirst',
             options: { cacheName: 'api', networkTimeoutSeconds: 4, expiration: { maxEntries: 200, maxAgeSeconds: 7 * 86400 } },
           },

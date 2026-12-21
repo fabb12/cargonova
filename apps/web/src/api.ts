@@ -9,8 +9,6 @@ export class ApiError extends Error {
 function headers(json = true): HeadersInit {
   const h: Record<string, string> = {};
   if (json) h['content-type'] = 'application/json';
-  const token = localStorage.getItem('cn.appToken');
-  if (token) h.authorization = `Bearer ${token}`;
   return h;
 }
 
@@ -22,9 +20,20 @@ async function req<T>(method: string, path: string, body?: unknown): Promise<T> 
     body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
   });
   const data = await res.json().catch(() => ({}));
-  if (res.status === 401) window.dispatchEvent(new Event('cn:unauthorized'));
+  if (res.status === 401 && !path.startsWith('/auth/')) window.dispatchEvent(new Event('cn:unauthorized'));
   if (!res.ok) throw new ApiError(data.error ?? `Errore ${res.status}`, res.status, data);
   return data as T;
+}
+
+export interface Utente {
+  id: string;
+  email: string;
+  nome: string;
+  ruolo: 'admin' | 'operatore';
+  attivo: boolean;
+  cambioPassword: boolean;
+  ultimoAccesso: string | null;
+  createdAt: string;
 }
 
 export interface Pratica {
@@ -168,6 +177,15 @@ export type TaskRun<T> =
   | { clientSide: false; data: T; provider: string; model: string; fallback: boolean; latencyMs: number };
 
 export const api = {
+  authStatus: () => req<{ setupRequired: boolean }>('GET', '/auth/status'),
+  me: () => req<{ utente: Utente }>('GET', '/auth/me'),
+  login: (email: string, password: string) => req<{ utente: Utente }>('POST', '/auth/login', { email, password }),
+  logout: () => req<{ ok: true }>('POST', '/auth/logout'),
+  setup: (b: { nome: string; email: string; password: string }) => req<{ utente: Utente }>('POST', '/auth/setup', b),
+  changePassword: (attuale: string, nuova: string) => req<{ ok: true }>('POST', '/auth/password', { attuale, nuova }),
+  utenti: () => req<Utente[]>('GET', '/utenti'),
+  createUtente: (b: { nome: string; email: string; ruolo: Utente['ruolo']; password: string }) => req<Utente>('POST', '/utenti', b),
+  updateUtente: (id: string, b: Partial<Utente> & { password?: string }) => req<Utente>('PATCH', `/utenti/${id}`, b),
   dashboard: () => req<Dashboard>('GET', '/dashboard'),
   pratiche: (q: Record<string, string> = {}) => req<Pratica[]>('GET', `/pratiche?${new URLSearchParams(q)}`),
   pratica: (id: string) => req<PraticaFull>('GET', `/pratiche/${id}`),

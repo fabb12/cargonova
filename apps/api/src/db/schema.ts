@@ -160,3 +160,34 @@ export const llmRuns = sqliteTable('llm_runs', {
   praticaId: text('pratica_id'),
   createdAt: createdAt(),
 });
+
+/* ------------------------------- Utenti e accessi ------------------------------ */
+
+export const utenti = sqliteTable('utenti', {
+  id: id(),
+  email: text('email').notNull().unique(),
+  nome: text('nome').notNull(),
+  ruolo: text('ruolo', { enum: ['admin', 'operatore'] }).notNull().default('operatore'),
+  /** PBKDF2-SHA256: "iterazioni$salt$hash" in base64 */
+  passwordHash: text('password_hash').notNull(),
+  attivo: integer('attivo', { mode: 'boolean' }).notNull().default(true),
+  /** L'utente deve scegliere una nuova password al prossimo accesso (dopo creazione o reset dall'admin) */
+  cambioPassword: integer('cambio_password', { mode: 'boolean' }).notNull().default(false),
+  tentativiFalliti: integer('tentativi_falliti').notNull().default(0),
+  bloccatoFino: text('bloccato_fino'),
+  ultimoAccesso: text('ultimo_accesso'),
+  createdAt: createdAt(),
+});
+
+export const sessioni = sqliteTable(
+  'sessioni',
+  {
+    /** SHA-256 del token del cookie: il token in chiaro non viene mai salvato */
+    id: text('id').primaryKey(),
+    utenteId: text('utente_id').notNull().references(() => utenti.id, { onDelete: 'cascade' }),
+    scadenza: text('scadenza').notNull(),
+    userAgent: text('user_agent'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('sessioni_utente_idx').on(t.utenteId)],
+);

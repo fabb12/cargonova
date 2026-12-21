@@ -1,5 +1,6 @@
-import { Calculator, FilePlus2, Inbox, LayoutDashboard, ListChecks, Settings, WifiOff } from 'lucide-react';
-import { useEffect, useState, type FormEvent } from 'react';
+import { Calculator, FilePlus2, Inbox, LayoutDashboard, ListChecks, LogOut, Settings, UserRound, Users, WifiOff } from 'lucide-react';
+import { useAuth } from '../auth';
+import { useEffect, useState } from 'react';
 import { NavLink, Outlet } from 'react-router';
 
 const NAV = [
@@ -44,6 +45,8 @@ function Mark() {
 
 export function Layout() {
   const online = useOnline();
+  const { utente, logout } = useAuth();
+  const nav = utente.ruolo === 'admin' ? [...NAV.slice(0, 5), { to: '/utenti', label: 'Utenti', icon: Users }, NAV[5]] : NAV;
   return (
     <div className="min-h-dvh md:grid md:grid-cols-[232px_1fr]">
       <aside className="sticky top-0 hidden h-dvh flex-col bg-ink px-4 py-6 text-white md:flex">
@@ -55,7 +58,7 @@ export function Layout() {
           </div>
         </div>
         <nav className="flex flex-col gap-1" aria-label="Principale">
-          {NAV.map(({ to, label, icon: Icon, end }) => (
+          {nav.map(({ to, label, icon: Icon, end }) => (
             <NavLink
               key={to}
               to={to}
@@ -69,27 +72,49 @@ export function Layout() {
             </NavLink>
           ))}
         </nav>
-        <div className="mt-auto space-y-2 px-2 text-[12px] text-sky-100/60">
-          <div className="flex items-center gap-2">
-            <span className="h-2 w-2 rounded-full bg-teal ring-2 ring-sky/30" /> Codice e database
+        <div className="mt-auto space-y-4">
+          <div className="space-y-2 px-2 text-[12px] text-sky-100/60">
+            <div className="flex items-center gap-2">
+              <span className="h-2 w-2 rounded-full bg-teal ring-2 ring-sky/30" /> Codice e database
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="h-2 w-2 rounded-full bg-ember ring-2 ring-orange-300/30" /> Motore LLM
+            </div>
           </div>
-          <div className="flex items-center gap-2">
-            <span className="h-2 w-2 rounded-full bg-ember ring-2 ring-orange-300/30" /> Motore LLM
+          <div className="flex items-center gap-2 rounded-xl bg-white/5 p-2">
+            <NavLink to="/profilo" className="flex min-w-0 flex-1 items-center gap-2 rounded-lg p-1 hover:bg-white/5">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/15 text-[13px] font-bold">{utente.nome.charAt(0).toUpperCase()}</span>
+              <span className="min-w-0">
+                <span className="block truncate text-[13px] font-semibold text-white">{utente.nome}</span>
+                <span className="block text-[11px] text-sky-100/60">{utente.ruolo === 'admin' ? 'Amministratore' : 'Operatore'}</span>
+              </span>
+            </NavLink>
+            {import.meta.env.VITE_DEMO !== '1' && (
+              <button onClick={logout} className="rounded-lg p-2 text-sky-100/70 hover:bg-white/10 hover:text-white" aria-label="Esci" title="Esci">
+                <LogOut size={16} />
+              </button>
+            )}
           </div>
-          <div className="pt-2 text-sky-100/40">v2 · PoC</div>
         </div>
       </aside>
 
       <div className="min-w-0">
-        <AccessGate />
         {!online && (
           <div className="flex items-center gap-2 bg-harbor px-4 py-2 text-[13px] font-medium text-paper">
             <WifiOff size={14} aria-hidden /> Sei offline: vedi gli ultimi dati salvati. Le modifiche richiedono la connessione.
           </div>
         )}
-        <header className="flex items-center gap-3 bg-ink px-4 py-3 text-paper md:hidden">
+        <header className="flex items-center gap-3 bg-ink px-4 py-3 text-white md:hidden">
           <Mark />
-          <span className="text-[17px] font-extrabold">Cargonova</span>
+          <span className="flex-1 text-[17px] font-extrabold">Cargonova</span>
+          {utente.ruolo === 'admin' && (
+            <NavLink to="/utenti" className="rounded-full p-2 text-sky-100/80 hover:bg-white/10" aria-label="Utenti">
+              <Users size={18} />
+            </NavLink>
+          )}
+          <NavLink to="/profilo" className="flex h-8 w-8 items-center justify-center rounded-full bg-white/15 text-[13px] font-bold" aria-label="Il tuo profilo">
+            {utente.nome.charAt(0).toUpperCase() || <UserRound size={16} />}
+          </NavLink>
         </header>
         <main className="mx-auto max-w-[1240px] px-4 pb-28 pt-6 md:px-8 md:pb-12 md:pt-10">
           <Outlet />
@@ -107,44 +132,6 @@ export function Layout() {
           </NavLink>
         ))}
       </nav>
-    </div>
-  );
-}
-
-/** Se il server richiede il codice di accesso (secret APP_TOKEN), lo chiede una volta e lo ricorda su questo dispositivo. */
-function AccessGate() {
-  const [open, setOpen] = useState(false);
-  const [wrong, setWrong] = useState(false);
-  useEffect(() => {
-    const show = () => {
-      setWrong(Boolean(localStorage.getItem('cn.appToken')));
-      setOpen(true);
-    };
-    window.addEventListener('cn:unauthorized', show);
-    return () => window.removeEventListener('cn:unauthorized', show);
-  }, []);
-  if (!open) return null;
-  const submit = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const code = String(new FormData(e.currentTarget).get('code') ?? '').trim();
-    if (!code) return;
-    localStorage.setItem('cn.appToken', code);
-    location.reload();
-  };
-  return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-ink/70 p-4" role="dialog" aria-modal="true" aria-labelledby="gate-title">
-      <form onSubmit={submit} className="w-full max-w-sm rounded-lg bg-white p-6 shadow-xl">
-        <h2 id="gate-title" className="text-[20px] font-bold">
-          Accesso riservato
-        </h2>
-        <p className="mt-1 text-[14px] text-muted">Inserisci il codice di accesso dell'ufficio. Resta salvato su questo dispositivo.</p>
-        {wrong && <p className="mt-3 rounded bg-red-50 px-3 py-2 text-[13px] text-red-700">Il codice salvato non è valido. Inseriscilo di nuovo.</p>}
-        <label className="label mt-4" htmlFor="code">
-          Codice di accesso
-        </label>
-        <input id="code" name="code" type="password" autoComplete="current-password" className="field" autoFocus />
-        <button className="btn-primary mt-4 w-full">Entra</button>
-      </form>
     </div>
   );
 }

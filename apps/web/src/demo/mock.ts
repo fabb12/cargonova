@@ -275,6 +275,11 @@ const routes: [string, RegExp, Handler][] = [];
 const on = (method: string, path: string, h: Handler) => routes.push([method, new RegExp(`^${path.replace(/:\w+/g, '([^/]+)')}$`), h]);
 
 on('GET', '/api/health', () => ({ ok: true, demo: true }));
+const DEMO_USER = { id: 'demo', email: 'demo@cargonova.app', nome: 'Utente demo', ruolo: 'admin', attivo: true, cambioPassword: false, ultimoAccesso: null, createdAt: '2026-12-01' };
+on('GET', '/api/auth/status', () => ({ setupRequired: false }));
+on('GET', '/api/auth/me', () => ({ utente: DEMO_USER }));
+on('POST', '/api/auth/logout', () => ({ ok: true }));
+on('GET', '/api/utenti', () => [DEMO_USER]);
 on('GET', '/api/settings', () => ({ ...db.settings, gmail: { configured: false } }));
 on('PUT', '/api/settings/:key', (m, b) => ((db.settings[m[1]] = b), { ok: true }));
 on('GET', '/api/llm/providers', () => PROVIDERS.map((p) => ({ ...p, configured: p.id === 'demo' || p.id === 'local' })));
