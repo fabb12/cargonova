@@ -1,6 +1,6 @@
-# Pubblica la demo della PWA (API simulate nel browser) su GitHub Pages
-# a ogni push su master. Richiede: Settings → Pages → Source: "GitHub Actions".
-name: Demo su GitHub Pages
+# GitHub Pages reindirizza all'app vera su Cloudflare (https://cargonova.fabio-fargnoli.workers.dev).
+# La demo con dati simulati resta disponibile in locale: VITE_DEMO=1 npm run build -w apps/web
+name: GitHub Pages (redirect all'app)
 
 on:
   push:
@@ -21,18 +21,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm test
-      - run: npm run build -w apps/web
-        env:
-          VITE_DEMO: '1'
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: apps/web/dist-demo
+          path: pages-redirect
 
   deploy:
     needs: build
