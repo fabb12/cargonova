@@ -26,10 +26,13 @@ export interface TaskResult<T> {
   repaired: boolean;
 }
 
-const BASE = `Sei l'assistente operativo di uno spedizioniere internazionale (freight forwarder).
+const today = () => new Date().toISOString().slice(0, 10);
+const BASE_TEXT = `Sei l'assistente operativo di uno spedizioniere internazionale (freight forwarder).
 Regole: non inventare mai dati. Se un'informazione non è presente scrivi null.
 Converti le unità: pesi in kg, dimensioni in cm, volumi in m³. Date in formato ISO YYYY-MM-DD.
-Codici paese ISO 3166-1 alpha-2, codici località UN/LOCODE quando li conosci con certezza.`;
+Codici paese ISO 3166-1 alpha-2, codici località UN/LOCODE quando li conosci con certezza.
+Non fare supposizioni su infrastrutture, aeroporti o porti: riporta solo ciò che è scritto.`;
+const base = () => `${BASE_TEXT}\nOggi è ${today()}: una data senza anno indica la prossima occorrenza futura di quel giorno.`;
 
 async function runStructured<S extends z.ZodType>(
   cfg: ProviderConfig,
@@ -57,13 +60,13 @@ async function runStructured<S extends z.ZodType>(
 
 /** Step 1: dall'email del cliente alla scheda RFQ. */
 export async function extractRfq(cfg: ProviderConfig, emailText: string, files: Part[] = []): Promise<TaskResult<RfqExtraction>> {
-  const system = `${BASE}
+  const system = `${base()}
 Compito: leggi la richiesta di quotazione (RFQ) di un cliente ed estrai i dati per preventivare la spedizione.
 - mode: air, sea_lcl, sea_fcl, road, express; "unknown" se non deducibile.
 - Se ci sono più colli con misure diverse, elenca ogni tipo in packages.
 - totalCbm: se mancano ma ci sono le misure, calcola L×W×H×count/1.000.000.
 - adr.dangerous: true solo se la merce è indicata come pericolosa (ADR/IMDG/IATA DG, numero UN, classe).
-- missingFields: in italiano, i dati indispensabili per quotare che il cliente non ha dato.
+- missingFields: in italiano, al massimo 5 voci brevi (3-6 parole), solo i dati indispensabili per quotare che mancano. Non chiedere dati utili solo più avanti (HS code, indirizzi esatti, valore merce se non serve assicurazione).
 - summary: una o due frasi in italiano.`;
   const res = await runStructured(cfg, RfqExtractionSchema, 'rfq', system, [{ type: 'text', text: `Email del cliente:\n"""\n${emailText}\n"""` }, ...files]);
   // Il controllo dei campi mancanti è deterministico: si uniscono le due liste.
@@ -74,7 +77,7 @@ Compito: leggi la richiesta di quotazione (RFQ) di un cliente ed estrai i dati p
 
 /** Step 2: quotazione di un agente/vettore (email o listino) → voci di costo. */
 export function extractCarrierQuote(cfg: ProviderConfig, text: string, files: Part[] = []): Promise<TaskResult<CarrierQuote>> {
-  const system = `${BASE}
+  const system = `${base()}
 Compito: leggi la quotazione di un agente o vettore e trasformala in voci di costo.
 - category freight = nolo principale; origin = spese all'origine (EXW, terminal, documenti, trucking); destination = spese a destino.
 - basis: per_kg, per_cbm, per_unit (per AWB, per container, per B/L), flat.
@@ -84,7 +87,7 @@ Compito: leggi la quotazione di un agente o vettore e trasformala in voci di cos
 
 /** Step 5, 7, 13: lettura di un documento commerciale o di trasporto. */
 export function extractDocument(cfg: ProviderConfig, files: Part[], hint?: string): Promise<TaskResult<TradeDocument>> {
-  const system = `${BASE}
+  const system = `${base()}
 Compito: leggi il documento allegato (fattura commerciale, packing list, B/L, AWB, booking, fattura passiva o POD) ed estrai i campi.
 Per i POD indica in signaturePresent se è visibile una firma del destinatario.`;
   return runStructured(cfg, TradeDocumentSchema, 'trade_document', system, [{ type: 'text', text: hint ? `Tipo atteso: ${hint}` : 'Identifica il tipo di documento.' }, ...files]);
@@ -92,7 +95,7 @@ Per i POD indica in signaturePresent se è visibile una firma del destinatario.`
 
 /** Step 8: confronto fattura / packing list / bozza B/L o AWB. */
 export function crossCheck(cfg: ProviderConfig, docs: { name: string; data: unknown }[]): Promise<TaskResult<CrossCheck>> {
-  const system = `${BASE}
+  const system = `${base()}
 Compito: confronta i documenti della stessa spedizione e trova le discrepanze su: numero colli, pesi lordo/netto, volume, descrizione merce, HS code, shipper, consignee, porti, Incoterm.
 severity "bloccante" se l'errore impedisce l'emissione del titolo o della bolla doganale.`;
   const text = docs.map((d) => `### ${d.name}\n${JSON.stringify(d.data, null, 2)}`).join('\n\n');
@@ -111,7 +114,7 @@ const DRAFT_BRIEF: Record<DraftKind, string> = {
 
 /** Step 3, 6, 10: bozze testuali. La lingua segue quella del destinatario. */
 export function draftEmail(cfg: ProviderConfig, kind: DraftKind, context: unknown, language = 'it'): Promise<TaskResult<Draft>> {
-  const system = `${BASE}
+  const system = `${base()}
 Compito: scrivi una bozza di email professionale. ${DRAFT_BRIEF[kind]}
 Lingua: ${language}. Tono cordiale e conciso. Firma: "Ufficio Spedizioni". Usa solo i dati forniti.`;
   return runStructured(cfg, DraftSchema, 'draft', system, [{ type: 'text', text: JSON.stringify(context, null, 2) }]);

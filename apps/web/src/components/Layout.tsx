@@ -29,9 +29,15 @@ function useOnline() {
 function Mark() {
   return (
     <svg viewBox="0 0 32 32" className="h-8 w-8" aria-hidden>
-      <rect width="32" height="32" rx="8" fill="#0F5247" />
-      <path d="M16 5.5c.9 5.2 2.3 6.6 7.5 7.5-5.2.9-6.6 2.3-7.5 7.5-.9-5.2-2.3-6.6-7.5-7.5 5.2-.9 6.6-2.3 7.5-7.5Z" fill="#FAF9F6" />
-      <rect x="7" y="23.5" width="18" height="2.5" rx="1.25" fill="#EA580C" />
+      <defs>
+        <linearGradient id="cn-g" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#1993D1" />
+          <stop offset="1" stopColor="#0B4F86" />
+        </linearGradient>
+      </defs>
+      <rect width="32" height="32" rx="9" fill="url(#cn-g)" />
+      <path d="M16 5c.9 5.1 2.3 6.5 7.4 7.4-5.1.9-6.5 2.3-7.4 7.4-.9-5.1-2.3-6.5-7.4-7.4C13.7 11.5 15.1 10.1 16 5Z" fill="#fff" />
+      <path d="M6.5 24.5c2.4-1.6 4.8-1.6 7.2 0s4.8 1.6 7.2 0 4.2-1.4 5.6-.6" stroke="#7CC8EF" strokeWidth="2" strokeLinecap="round" fill="none" />
     </svg>
   );
 }
@@ -40,12 +46,12 @@ export function Layout() {
   const online = useOnline();
   return (
     <div className="min-h-dvh md:grid md:grid-cols-[232px_1fr]">
-      <aside className="sticky top-0 hidden h-dvh flex-col bg-ink px-4 py-6 text-paper md:flex">
+      <aside className="sticky top-0 hidden h-dvh flex-col bg-ink px-4 py-6 text-white md:flex">
         <div className="mb-8 flex items-center gap-3 px-2">
           <Mark />
           <div>
             <div className="text-[17px] font-extrabold leading-none">Cargonova</div>
-            <div className="mt-1 text-[12px] text-emerald-200/70">Your logistics supernova</div>
+            <div className="mt-1 text-[12px] text-sky/80">Your logistics supernova</div>
           </div>
         </div>
         <nav className="flex flex-col gap-1" aria-label="Principale">
@@ -55,7 +61,7 @@ export function Layout() {
               to={to}
               end={end}
               className={({ isActive }) =>
-                `flex items-center gap-3 rounded-md px-3 py-2 text-[14px] font-semibold transition-colors ${isActive ? 'bg-ink-2 text-paper shadow-[inset_3px_0_0_#EA580C]' : 'text-stone-300 hover:bg-ink-2 hover:text-paper'}`
+                `flex items-center gap-3 rounded-md px-3 py-2 text-[14px] font-semibold transition-colors ${isActive ? 'bg-white/10 text-white shadow-[inset_3px_0_0_#7CC8EF]' : 'text-sky-100/70 hover:bg-white/5 hover:text-white'}`
               }
             >
               <Icon size={18} aria-hidden />
@@ -63,14 +69,14 @@ export function Layout() {
             </NavLink>
           ))}
         </nav>
-        <div className="mt-auto space-y-2 px-2 text-[12px] text-stone-400">
+        <div className="mt-auto space-y-2 px-2 text-[12px] text-sky-100/60">
           <div className="flex items-center gap-2">
-            <span className="h-2 w-2 rounded-full bg-pine ring-2 ring-emerald-400/40" /> Codice e database
+            <span className="h-2 w-2 rounded-full bg-teal ring-2 ring-sky/30" /> Codice e database
           </div>
           <div className="flex items-center gap-2">
-            <span className="h-2 w-2 rounded-full bg-amber ring-2 ring-orange-400/40" /> Motore LLM
+            <span className="h-2 w-2 rounded-full bg-ember ring-2 ring-orange-300/30" /> Motore LLM
           </div>
-          <div className="pt-2 text-stone-500">v2 · PoC</div>
+          <div className="pt-2 text-sky-100/40">v2 · PoC</div>
         </div>
       </aside>
 
@@ -92,11 +98,11 @@ export function Layout() {
       </div>
 
       <nav
-        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t border-ink-2 bg-ink pb-[env(safe-area-inset-bottom)] md:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t border-white/10 bg-ink/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
         aria-label="Principale"
       >
         {NAV.map(({ to, label, short, icon: Icon, end }) => (
-          <NavLink key={to} to={to} end={end} className={({ isActive }) => `flex flex-col items-center gap-0.5 py-2 text-[10.5px] font-semibold ${isActive ? 'text-ember' : 'text-stone-400'}`}>
+          <NavLink key={to} to={to} end={end} className={({ isActive }) => `flex flex-col items-center gap-0.5 py-2 text-[10.5px] font-semibold ${isActive ? 'text-sky' : 'text-sky-100/60'}`}>
             <Icon size={20} aria-hidden />
             {short ?? label}
           </NavLink>

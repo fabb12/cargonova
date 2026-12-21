@@ -47,7 +47,7 @@ export function PraticaPage() {
 
       <header className="mb-8 border-b border-rule pb-6">
         <div className="mb-2 flex flex-wrap items-center gap-2 text-[14px]">
-          <span className="num font-semibold">{p.numeroFile ?? 'Bozza senza numero file'}</span>
+          <span className="code font-semibold">{p.numeroFile ?? 'Bozza senza numero file'}</span>
           <span className="text-muted">·</span>
           <span className="font-semibold">{p.clienteAzienda ?? p.clienteNome ?? 'Cliente da definire'}</span>
           {p.adr && (
@@ -180,7 +180,7 @@ export function PraticaPage() {
 
         {/* ------------------------------ Pannelli ------------------------------ */}
         <aside className="xl:sticky xl:top-6 xl:self-start">
-          <div role="tablist" className="mb-3 grid grid-cols-4 gap-1 rounded-md bg-stone-100 p-1">
+          <div role="tablist" className="mb-3 grid grid-cols-4 gap-1 rounded-md bg-mint p-1">
             {(
               [
                 ['dati', 'Dati'],
@@ -265,13 +265,12 @@ function DatiPanel({ data, onSaved }: { data: PraticaFull; onSaved: (d: PraticaF
     { k: 'clienteAzienda', l: 'Azienda', v: p.clienteAzienda, col: 2 },
     { k: 'clienteNome', l: 'Referente', v: p.clienteNome },
     { k: 'clienteEmail', l: 'Email', type: 'email', v: p.clienteEmail },
-    { k: 'incoterm', l: 'Incoterm', v: p.incoterm },
+    { k: 'origine.city', l: 'Origine', v: p.origine?.city },
+    { k: 'origine.unlocode', l: 'UN/LOCODE origine', v: p.origine?.unlocode },
+    { k: 'destinazione.city', l: 'Destinazione', v: p.destinazione?.city },
+    { k: 'destinazione.unlocode', l: 'UN/LOCODE destino', v: p.destinazione?.unlocode },
     { k: 'pesoKg', l: 'Peso lordo kg', type: 'number', v: p.pesoKg },
     { k: 'cbm', l: 'Volume m³', type: 'number', v: p.cbm },
-    { k: 'origine.city', l: 'Origine', v: p.origine?.city },
-    { k: 'origine.unlocode', l: 'UN/LOCODE', v: p.origine?.unlocode },
-    { k: 'destinazione.city', l: 'Destinazione', v: p.destinazione?.city },
-    { k: 'destinazione.unlocode', l: 'UN/LOCODE', v: p.destinazione?.unlocode },
     { k: 'vettore', l: 'Vettore', v: p.vettore },
     { k: 'bookingRef', l: 'Rif. booking', v: p.bookingRef },
     { k: 'etd', l: 'ETD', type: 'date', v: p.etd },
@@ -293,6 +292,7 @@ function DatiPanel({ data, onSaved }: { data: PraticaFull; onSaved: (d: PraticaF
       } else body[f.k] = val;
     }
     body.modalita = fd.get('modalita') || null;
+    body.incoterm = String(fd.get('incoterm') ?? '').trim().toUpperCase() || null;
     body.adr = fd.get('adr') === 'on';
     body.note = String(fd.get('note') ?? '') || null;
     setSaving(true);
@@ -308,7 +308,7 @@ function DatiPanel({ data, onSaved }: { data: PraticaFull; onSaved: (d: PraticaF
 
   return (
     <form onSubmit={submit} className="panel grid grid-cols-2 gap-3 p-4" key={p.updatedAt}>
-      <div className="col-span-2">
+      <div>
         <label className="label" htmlFor="modalita">
           Modalità
         </label>
@@ -321,12 +321,18 @@ function DatiPanel({ data, onSaved }: { data: PraticaFull; onSaved: (d: PraticaF
           ))}
         </select>
       </div>
+      <div>
+        <label className="label" htmlFor="incoterm">
+          Incoterm
+        </label>
+        <input id="incoterm" name="incoterm" defaultValue={p.incoterm ?? ''} className="field code uppercase" />
+      </div>
       {fields.map((f) => (
         <div key={f.k} className={f.col === 2 ? 'col-span-2' : ''}>
           <label className="label" htmlFor={f.k}>
             {f.l}
           </label>
-          <input id={f.k} name={f.k} type={f.type === 'number' ? 'text' : (f.type ?? 'text')} inputMode={f.type === 'number' ? 'decimal' : undefined} defaultValue={(f.v as string) ?? ''} className={`field ${f.k.endsWith('unlocode') || f.k === 'incoterm' ? 'num uppercase' : ''}`} />
+          <input id={f.k} name={f.k} type={f.type === 'number' ? 'text' : (f.type ?? 'text')} inputMode={f.type === 'number' ? 'decimal' : undefined} defaultValue={(f.v as string) ?? ''} className={`field ${f.k.endsWith('unlocode') || f.k === 'incoterm' ? 'code uppercase' : ''}`} />
         </div>
       ))}
       <label className="col-span-2 flex items-center gap-2 text-sm font-semibold">
@@ -456,7 +462,7 @@ function DocumentiPanel({ data, intent, onChanged }: { data: PraticaFull; intent
 function ExtractedView({ data }: { data: Record<string, any> }) {
   const rows = Object.entries(data).filter(([, v]) => v !== null && v !== '' && !(Array.isArray(v) && v.length === 0));
   return (
-    <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-md bg-stone-50 p-3 text-[13px]">
+    <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-md bg-mint/50 p-3 text-[13px]">
       {rows.map(([k, v]) => (
         <div key={k} className="contents">
           <dt className="text-muted">{k}</dt>
@@ -550,7 +556,7 @@ function EconomiaPanel({ data, onChanged, reload }: { data: PraticaFull; onChang
         <input name="fornitore" className="field" placeholder="Fornitore / cliente" />
         <input name="descrizione" className="field col-span-2" placeholder="Descrizione, es. Demurrage 3 giorni" required />
         <input name="importo" className="field num" placeholder="Importo" inputMode="decimal" required />
-        <input name="valuta" className="field num uppercase" defaultValue={ccy} maxLength={3} aria-label="Valuta" />
+        <input name="valuta" className="field code uppercase" defaultValue={ccy} maxLength={3} aria-label="Valuta" />
         <label className="col-span-2 flex items-center gap-2 text-sm">
           <input type="checkbox" name="extra" className="h-4 w-4 accent-amber" /> Extra non preventivato (soste, demurrage/detention)
         </label>
@@ -593,7 +599,7 @@ function BozzePanel({ praticaId, email }: { praticaId: string; email: string | n
       <ul className="panel divide-y divide-rule">
         {KINDS.map(([k, l]) => (
           <li key={k}>
-            <button className="flex w-full items-center justify-between px-4 py-3 text-left text-[14px] font-semibold hover:bg-stone-50" onClick={() => gen(k)} disabled={!!busy}>
+            <button className="flex w-full items-center justify-between px-4 py-3 text-left text-[14px] font-semibold hover:bg-mint/40" onClick={() => gen(k)} disabled={!!busy}>
               {l}
               {busy === k ? <Spinner /> : <Bot size={16} className="text-amber" aria-hidden />}
             </button>

@@ -8,7 +8,7 @@ import { EngineNote, PageHeader, fmtNum, money, useAsync, useToast } from '../co
 
 const CATS: Record<string, string> = { freight: 'Nolo', origin: 'Origine', destination: 'Destino', customs: 'Dogana', insurance: 'Assicurazione', transport: 'Trasporto', other: 'Altro' };
 const BASES: Record<string, string> = { per_kg: '/kg tassabile', per_cbm: '/m³', per_unit: '× unità', flat: 'forfait', percent_of_value: '% valore merce', percent_of_freight: '% del nolo' };
-const CAT_COLOR: Record<string, string> = { freight: 'bg-pine', origin: 'bg-teal', destination: 'bg-harbor', customs: 'bg-amber', insurance: 'bg-ember', transport: 'bg-stone-500', other: 'bg-stone-300' };
+const CAT_COLOR: Record<string, string> = { freight: 'bg-pine', origin: 'bg-teal', destination: 'bg-harbor', customs: 'bg-amber', insurance: 'bg-ember', transport: 'bg-mint/500', other: 'bg-stone-300' };
 
 export function PreventivoPage() {
   const toast = useToast();
@@ -114,7 +114,7 @@ export function PreventivoPage() {
             <label className="label" htmlFor="agent">
               Quotazione dell'agente o del vettore
             </label>
-            <textarea id="agent" className="field num min-h-36 text-[13px]" value={agentText} onChange={(e) => setAgentText(e.target.value)} placeholder="Es. EXW Dongguan TO ZRH, AF USD 3.69/KG, TERMINAL USD 0.09/KG…" />
+            <textarea id="agent" className="field code min-h-36 text-[13px]" value={agentText} onChange={(e) => setAgentText(e.target.value)} placeholder="Es. EXW Dongguan TO ZRH, AF USD 3.69/KG, TERMINAL USD 0.09/KG…" />
             <div className="mt-3 flex flex-wrap items-center gap-3">
               <button className="btn-ai" onClick={parseAgent} disabled={agentText.trim().length < 10 || busy === 'parse'}>
                 <Bot size={16} aria-hidden /> {busy === 'parse' ? 'Leggo…' : 'Importa le voci'}
@@ -151,7 +151,7 @@ export function PreventivoPage() {
 
           <section className="panel overflow-x-auto">
             <table className="w-full min-w-[720px] text-[13px]">
-              <thead className="bg-stone-50 text-left text-[12px] text-muted">
+              <thead className="bg-mint/50 text-left text-[12px] text-muted">
                 <tr>
                   <th className="px-3 py-2 font-semibold">Voce</th>
                   <th className="px-2 py-2 font-semibold">Categoria</th>

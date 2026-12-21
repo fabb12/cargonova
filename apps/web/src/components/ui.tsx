@@ -96,7 +96,7 @@ export function modeLabel(mode?: string | null) {
 export function Lane({ from, to, big = false }: { from?: { unlocode?: string | null; city?: string | null } | null; to?: { unlocode?: string | null; city?: string | null } | null; big?: boolean }) {
   const code = (p?: { unlocode?: string | null; city?: string | null } | null) => p?.unlocode ?? p?.city?.slice(0, 5).toUpperCase() ?? '?????';
   return (
-    <span className={`num inline-flex items-baseline gap-2 font-semibold tracking-tight ${big ? 'text-3xl md:text-4xl' : 'text-[14px]'}`}>
+    <span className={`code inline-flex items-baseline gap-2 font-semibold tracking-tight ${big ? 'text-3xl md:text-4xl' : 'text-[14px]'}`}>
       <span>{code(from)}</span>
       <span className={`text-stone-400 ${big ? 'text-2xl' : ''}`} aria-label="verso">
         ⟶

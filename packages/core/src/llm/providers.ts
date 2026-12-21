@@ -114,7 +114,8 @@ async function openaiCompatible(cfg: ProviderConfig, req: LlmRequest, f: typeof 
       { role: 'user', content: openaiParts(req.user, official) },
     ],
   };
-  if (official) body.max_completion_tokens = req.maxTokens ?? 4096;
+  // I modelli OpenAI con ragionamento consumano token prima della risposta: budget più ampio.
+  if (official) body.max_completion_tokens = Math.max(req.maxTokens ?? 4096, 2048) * 2;
   else body.max_tokens = req.maxTokens ?? 4096;
   if (req.schema) {
     body.response_format = { type: 'json_schema', json_schema: { name: req.schemaName ?? 'risultato', schema: req.schema, strict: false } };

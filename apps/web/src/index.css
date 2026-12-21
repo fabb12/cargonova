@@ -8,18 +8,20 @@
   --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
 
-  --color-ink: #111c1a;
-  --color-ink-2: #1b2a27;
-  --color-pine: #0f5247;
-  --color-teal: #136f63;
-  --color-harbor: #2f4a5c;
-  --color-amber: #c2410c;
-  --color-ember: #ea580c;
-  --color-paper: #faf9f6;
-  --color-mint: #ecfdf5;
-  --color-peach: #fff7ed;
-  --color-rule: #d6d3d1;
-  --color-muted: #57534e;
+  /* Palette mare: profondo → oceano → azzurro, con un corallo per ciò che richiede attenzione */
+  --color-ink: #0b2545;
+  --color-ink-2: #13345e;
+  --color-pine: #0b6aa6; /* oceano: azioni primarie, dati confermati */
+  --color-teal: #1993d1; /* azzurro */
+  --color-harbor: #3a6a92;
+  --color-amber: #c2410c; /* motore LLM */
+  --color-ember: #f26b3a; /* corallo: attenzione */
+  --color-paper: #f3f7fb;
+  --color-mint: #e4f1fa;
+  --color-peach: #fff4ec;
+  --color-rule: #dbe5ee;
+  --color-muted: #566a80;
+  --color-sky: #7cc8ef;
 }
 
 html {
@@ -29,9 +31,23 @@ body {
   @apply bg-paper font-sans text-[15px] leading-relaxed text-ink antialiased;
 }
 
+/* Cifre allineate, nel carattere del testo */
 .num {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+/* Codici (UN/LOCODE, numeri file, riferimenti) */
+.code {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+
+/* Fascia "mare" della panoramica */
+.sea {
+  background:
+    radial-gradient(120% 140% at 100% 0%, rgba(124, 200, 239, 0.35) 0%, rgba(124, 200, 239, 0) 55%),
+    linear-gradient(135deg, #0b2545 0%, #0b4f86 55%, #1386c4 100%);
 }
 
 :focus-visible {
@@ -50,23 +66,23 @@ body {
 
 /* Componenti di base */
 @utility field {
-  @apply w-full rounded-md border border-rule bg-white px-3 py-2 text-[15px] text-ink placeholder:text-stone-400 focus:border-pine focus:outline-none focus:ring-2 focus:ring-pine/15;
+  @apply w-full rounded-lg border border-rule bg-white px-3 py-2 text-[15px] text-ink placeholder:text-stone-400 focus:border-pine focus:outline-none focus:ring-2 focus:ring-pine/15;
 }
 @utility label {
   @apply mb-1 block text-[13px] font-semibold text-muted;
 }
 @utility btn {
-  @apply inline-flex items-center justify-center gap-2 rounded-md px-3.5 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+  @apply inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50;
 }
 @utility btn-primary {
-  @apply btn bg-pine text-paper hover:bg-teal;
+  @apply btn bg-pine text-white shadow-sm shadow-pine/20 hover:bg-ink-2;
 }
 @utility btn-ai {
-  @apply btn bg-amber text-paper hover:bg-ember;
+  @apply btn bg-amber text-white hover:bg-ember;
 }
 @utility btn-ghost {
-  @apply btn border border-rule bg-white text-ink hover:border-stone-400;
+  @apply btn border border-rule bg-white text-ink hover:border-teal hover:text-pine;
 }
 @utility panel {
-  @apply rounded-lg border border-rule bg-white;
+  @apply rounded-xl border border-rule bg-white shadow-[0_1px_2px_rgba(11,37,69,0.04),0_4px_16px_-8px_rgba(11,37,69,0.08)];
 }

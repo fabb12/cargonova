@@ -13,7 +13,7 @@ export function PhaseProgress({ done, showLabel = true }: { done: number; showLa
           const filled = steps.filter((s) => s.n <= done).length / steps.length;
           return (
             <span key={l.n} className="h-1.5 flex-1 overflow-hidden rounded-full bg-stone-200">
-              <span className="block h-full rounded-full bg-pine" style={{ width: `${filled * 100}%` }} />
+              <span className="block h-full rounded-full bg-gradient-to-r from-pine to-teal" style={{ width: `${filled * 100}%` }} />
             </span>
           );
         })}
@@ -42,7 +42,7 @@ export function Pipeline({ levels, selected, onSelect }: { levels: Dashboard['li
               type="button"
               aria-pressed={active}
               onClick={() => onSelect(active ? undefined : l.n)}
-              className={`relative border-rule px-4 pb-4 pt-3.5 text-left transition-colors hover:bg-stone-50 ${i > 0 ? 'sm:border-l' : ''} ${i % 2 ? 'border-l sm:border-l' : ''} ${i > 1 ? 'border-t sm:border-t-0' : ''} ${active ? 'bg-mint/60 hover:bg-mint/60' : ''}`}
+              className={`relative border-rule px-4 pb-4 pt-3.5 text-left transition-colors hover:bg-mint/40 ${i > 0 ? 'sm:border-l' : ''} ${i % 2 ? 'border-l sm:border-l' : ''} ${i > 1 ? 'border-t sm:border-t-0' : ''} ${active ? 'bg-mint hover:bg-mint' : ''}`}
             >
               <span className="flex items-center gap-2 text-[13px] font-semibold text-muted">
                 <span className={`num flex h-5 w-5 items-center justify-center rounded-full text-[11px] ${active ? 'bg-pine text-paper' : 'bg-stone-100 text-stone-600'}`}>{l.n}</span>
@@ -51,7 +51,7 @@ export function Pipeline({ levels, selected, onSelect }: { levels: Dashboard['li
               <span className="num mt-2 block text-[30px] font-semibold leading-none text-ink">{l.pratiche}</span>
               <span className="mt-1 block text-[12px] text-muted">{l.name}</span>
               <span className="absolute inset-x-0 bottom-0 h-1 bg-stone-100">
-                <span className={`block h-full ${active ? 'bg-pine' : 'bg-teal/70'}`} style={{ width: `${(l.pratiche / total) * 100}%` }} />
+                <span className={`block h-full ${active ? 'bg-pine' : 'bg-teal/60'}`} style={{ width: `${(l.pratiche / total) * 100}%` }} />
               </span>
             </button>
           );

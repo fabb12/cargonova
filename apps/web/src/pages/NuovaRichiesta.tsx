@@ -74,7 +74,7 @@ export function NuovaRichiestaPage() {
           <label className="label" htmlFor="rfq">
             Email del cliente
           </label>
-          <textarea id="rfq" className="field num min-h-[340px] text-[13.5px] leading-6" value={text} onChange={(e) => setText(e.target.value)} placeholder="Incolla qui il testo della richiesta di quotazione" />
+          <textarea id="rfq" className="field code min-h-[340px] text-[13.5px] leading-6" value={text} onChange={(e) => setText(e.target.value)} placeholder="Incolla qui il testo della richiesta di quotazione" />
           <div className="flex flex-wrap gap-2">
             <button className="btn-ai" onClick={parse} disabled={text.trim().length < 10 || !!busy}>
               <Bot size={16} aria-hidden /> {busy === 'parse' ? 'Leggo la richiesta…' : 'Leggi la richiesta'}
@@ -138,7 +138,7 @@ export function NuovaRichiestaPage() {
                 </div>
                 <div>
                   <label className="label">Incoterm</label>
-                  <input className="field num uppercase" value={rfq.incoterm ?? ''} onChange={(e) => upd((r) => (r.incoterm = e.target.value.toUpperCase() || null))} />
+                  <input className="field code uppercase" value={rfq.incoterm ?? ''} onChange={(e) => upd((r) => (r.incoterm = e.target.value.toUpperCase() || null))} />
                 </div>
                 <div>
                   <label className="label">Origine</label>

@@ -24,7 +24,7 @@ export function Manifest({ rows }: { rows: Pratica[] }) {
   return (
     <div className="panel overflow-hidden">
       <table className="w-full text-left text-[14px]">
-        <thead className="hidden bg-stone-50 text-[12px] font-semibold text-muted md:table-header-group">
+        <thead className="hidden bg-mint/50 text-[12px] font-semibold text-muted md:table-header-group">
           <tr>
             <th className="px-4 py-2.5 font-semibold">File</th>
             <th className="px-4 py-2.5 font-semibold">Cliente</th>
@@ -39,10 +39,10 @@ export function Manifest({ rows }: { rows: Pratica[] }) {
             const done = p.stepCompletati ?? 0;
             const next = STEPS.find((s) => s.n === done + 1);
             return (
-              <tr key={p.id} className="group relative block hover:bg-stone-50 md:table-row">
+              <tr key={p.id} className="group relative block hover:bg-mint/40 md:table-row">
                 <td className="block px-4 pt-3 md:table-cell md:py-3">
-                  <Link to={`/pratiche/${p.id}`} className="num font-semibold text-ink after:absolute after:inset-0 group-hover:text-pine">
-                    {p.numeroFile ?? 'Senza n° file'}
+                  <Link to={`/pratiche/${p.id}`} className={`${p.numeroFile ? 'code font-semibold text-ink' : 'text-[13px] font-medium text-muted'} after:absolute after:inset-0 group-hover:text-pine`}>
+                    {p.numeroFile ?? 'Nuova pratica'}
                   </Link>
                   <span className={`ml-2 rounded px-1.5 py-0.5 text-[11px] font-semibold ${STATO[p.stato]}`}>{p.stato}</span>
                 </td>

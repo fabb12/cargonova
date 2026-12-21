@@ -207,7 +207,7 @@ export function ImpostazioniPage() {
         {usage.data?.length ? (
           <div className="panel overflow-x-auto">
             <table className="w-full text-[13px]">
-              <thead className="bg-stone-50 text-left text-[12px] text-muted">
+              <thead className="bg-mint/50 text-left text-[12px] text-muted">
                 <tr>
                   <th className="px-4 py-2">Compito</th>
                   <th className="px-4 py-2">Modello</th>

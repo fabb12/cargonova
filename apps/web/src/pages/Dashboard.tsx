@@ -4,9 +4,9 @@ import { Link } from 'react-router';
 import { api, type Dashboard } from '../api';
 import { Manifest } from '../components/Manifest';
 import { Pipeline } from '../components/Phases';
-import { ErrorNote, Lane, ModeIcon, PageHeader, Spinner, fmtDate, money, useAsync } from '../components/ui';
+import { ErrorNote, Lane, ModeIcon, Spinner, fmtDate, money, useAsync } from '../components/ui';
 
-const raw = new Date().toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
+const raw = new Date().toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 const today = raw.charAt(0).toUpperCase() + raw.slice(1);
 
 export function DashboardPage() {
@@ -18,28 +18,34 @@ export function DashboardPage() {
 
   return (
     <>
-      <PageHeader
-        title="Panoramica"
-        subtitle={today}
-        actions={
-          <>
-            <Link to="/inbox" className="btn-ghost">
+      <section className="sea relative -mx-4 -mt-6 mb-8 overflow-hidden px-4 pb-8 pt-7 text-white md:-mx-8 md:-mt-10 md:rounded-b-[28px] md:px-8 md:pt-10">
+        <svg className="pointer-events-none absolute inset-x-0 bottom-0 h-16 w-full opacity-25" viewBox="0 0 1200 80" preserveAspectRatio="none" aria-hidden>
+          <path d="M0 50 C150 20 300 80 450 50 S750 20 900 50 S1100 70 1200 45 V80 H0Z" fill="#7CC8EF" />
+          <path d="M0 62 C200 40 350 85 520 60 S820 38 1000 62 S1150 70 1200 60 V80 H0Z" fill="#fff" opacity="0.35" />
+        </svg>
+        <div className="relative flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+          <div>
+            <p className="text-[14px] font-medium text-sky">{today}</p>
+            <h1 className="mt-1 text-[30px] font-extrabold leading-tight tracking-tight md:text-[38px]">Panoramica operativa</h1>
+            <p className="mt-1 max-w-[60ch] text-[15px] text-sky-100/80">Pratiche, scadenze e margini di tutte le spedizioni aperte.</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Link to="/inbox" className="btn border border-white/25 bg-white/10 text-white backdrop-blur hover:bg-white/20">
               <Inbox size={16} aria-hidden /> Inbox
-              {d?.kpi.emailDaGestire ? <span className="num rounded-full bg-pine px-1.5 text-[12px] text-paper">{d.kpi.emailDaGestire}</span> : null}
+              {d?.kpi.emailDaGestire ? <span className="num rounded-full bg-ember px-1.5 text-[12px] text-white">{d.kpi.emailDaGestire}</span> : null}
             </Link>
-            <Link to="/nuova" className="btn-primary">
+            <Link to="/nuova" className="btn bg-white text-ink shadow-lg shadow-ink/20 hover:bg-sky-50">
               <FilePlus2 size={16} aria-hidden /> Nuova richiesta
             </Link>
-          </>
-        }
-      />
+          </div>
+        </div>
+        {d && <Kpis d={d} />}
+      </section>
       <ErrorNote error={dash.error} onRetry={dash.reload} />
       {!d ? (
         <Spinner label="Carico la panoramica" />
       ) : (
         <>
-          <Kpis d={d} />
-
           <section className="mb-8" aria-labelledby="pipeline">
             <h2 id="pipeline" className="mb-3 text-[17px] font-bold">
               Pratiche aperte per fase
@@ -47,7 +53,7 @@ export function DashboardPage() {
             <Pipeline levels={d.livelli} selected={level} onSelect={setLevel} />
           </section>
 
-          <div className="mb-10 grid gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+          <div className="mb-10 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
             <Attention items={d.attenzione} />
             <Agenda items={d.agenda} />
           </div>
@@ -74,26 +80,26 @@ function Kpis({ d }: { d: Dashboard }) {
   const t = d.kpi.tempoRispostaRfqOre;
   const items = [
     { label: 'Pratiche aperte', value: String(d.kpi.attive), note: `${d.stati.chiusa ?? 0} chiuse` },
-    { label: 'Offerte in preparazione', value: String(lv(1)), note: t === null ? 'Tempo di risposta non ancora misurato' : `Risposta media in ${t < 1 ? 'meno di 1 h' : `${t} h`}` },
+    { label: 'Offerte in preparazione', value: String(lv(1)), note: t === null ? 'Tempo di risposta da misurare' : `Risposta media ${t < 1 ? '< 1 h' : `${t} h`}` },
     { label: 'Merce in viaggio', value: String(lv(4)), note: `${d.agenda.filter((a) => a.tipo === 'arrivo').length} arrivi in calendario` },
-    { label: 'Margine preventivato', value: money(d.kpi.marginePreventivato), note: d.kpi.winRate === null ? '' : `Offerte accettate: ${d.kpi.winRate}%`, accent: true },
+    { label: 'Margine preventivato', value: money(d.kpi.marginePreventivato), note: d.kpi.winRate === null ? 'Nessuna offerta chiusa' : `Offerte accettate ${d.kpi.winRate}%` },
   ];
   return (
-    <section className="panel mb-8 grid grid-cols-2 lg:grid-cols-4" aria-label="Indicatori">
-      {items.map((k, i) => (
-        <div key={k.label} className={`px-5 py-4 ${i % 2 ? 'border-l border-rule' : ''} ${i > 1 ? 'border-t border-rule lg:border-t-0 lg:border-l' : ''}`}>
-          <div className="text-[13px] font-semibold text-muted">{k.label}</div>
-          <div className={`num mt-1 text-[26px] font-semibold leading-tight ${k.accent ? 'text-pine' : 'text-ink'}`}>{k.value}</div>
-          <div className="mt-0.5 text-[12px] text-muted">{k.note}</div>
+    <dl className="relative mt-7 grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Indicatori">
+      {items.map((k) => (
+        <div key={k.label} className="rounded-2xl bg-white/10 px-4 py-3.5 ring-1 ring-white/15 backdrop-blur-sm md:px-5 md:py-4">
+          <dt className="text-[13px] font-medium text-sky-100/80">{k.label}</dt>
+          <dd className="num mt-1 text-[24px] font-bold leading-tight md:text-[28px]">{k.value}</dd>
+          <dd className="mt-0.5 text-[12px] text-sky-100/70">{k.note}</dd>
         </div>
       ))}
-    </section>
+    </dl>
   );
 }
 
 function Attention({ items }: { items: Dashboard['attenzione'] }) {
   return (
-    <section className="panel" aria-labelledby="todo">
+    <section className="panel min-w-0" aria-labelledby="todo">
       <header className="flex flex-wrap items-baseline justify-between gap-x-3 border-b border-rule px-5 py-3">
         <h2 id="todo" className="text-[17px] font-bold">
           Da gestire
@@ -108,12 +114,12 @@ function Attention({ items }: { items: Dashboard['attenzione'] }) {
         <ul className="divide-y divide-rule">
           {items.map((a) => (
             <li key={a.praticaId}>
-              <Link to={`/pratiche/${a.praticaId}`} className="flex items-start gap-3 px-5 py-3 hover:bg-stone-50">
-                <span className={`mt-2 h-2 w-2 shrink-0 rounded-full ${a.bloccata ? 'bg-ember' : 'bg-pine'}`} aria-label={a.bloccata ? 'In attesa' : 'Pronta'} />
+              <Link to={`/pratiche/${a.praticaId}`} className="flex items-start gap-3 px-5 py-3 hover:bg-mint/40">
+                <span className={`mt-2 h-2 w-2 shrink-0 rounded-full ${a.bloccata ? 'bg-ember' : 'bg-teal'}`} aria-label={a.bloccata ? 'In attesa' : 'Pronta'} />
                 <span className="min-w-0 flex-1">
                   <span className="flex flex-wrap items-baseline gap-x-2">
                     <span className="font-semibold">{a.cliente ?? 'Cliente da definire'}</span>
-                    <span className="num text-[12px] text-muted">{a.numeroFile ?? 'senza n° file'}</span>
+                    <span className="code text-[12px] text-muted">{a.numeroFile ?? 'nuova'}</span>
                     {a.adr && (
                       <span className="inline-flex items-center gap-1 text-[11px] font-bold text-red-700">
                         <AlertTriangle size={11} aria-hidden /> ADR
@@ -140,7 +146,7 @@ function Attention({ items }: { items: Dashboard['attenzione'] }) {
 
 function Agenda({ items }: { items: Dashboard['agenda'] }) {
   return (
-    <section className="panel" aria-labelledby="agenda">
+    <section className="panel min-w-0" aria-labelledby="agenda">
       <header className="border-b border-rule px-5 py-3">
         <h2 id="agenda" className="text-[17px] font-bold">
           Partenze e arrivi
@@ -152,8 +158,8 @@ function Agenda({ items }: { items: Dashboard['agenda'] }) {
         <ul className="divide-y divide-rule">
           {items.map((a) => (
             <li key={a.praticaId + a.tipo}>
-              <Link to={`/pratiche/${a.praticaId}`} className="flex items-center gap-3 px-5 py-3 hover:bg-stone-50">
-                <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-md ${a.tipo === 'partenza' ? 'bg-mint text-pine' : 'bg-sky-50 text-harbor'}`}>
+              <Link to={`/pratiche/${a.praticaId}`} className="flex items-center gap-3 px-5 py-3 hover:bg-mint/40">
+                <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-md ${a.tipo === 'partenza' ? 'bg-mint text-pine' : 'bg-orange-50 text-ember'}`}>
                   {a.tipo === 'partenza' ? <ArrowUpRight size={18} aria-label="Partenza" /> : <ArrowDownLeft size={18} aria-label="Arrivo" />}
                 </span>
                 <span className="min-w-0 flex-1">
@@ -162,7 +168,7 @@ function Agenda({ items }: { items: Dashboard['agenda'] }) {
                     {a.tipo === 'partenza' ? 'Partenza' : 'Arrivo'} · {a.vettore ?? 'vettore da definire'}
                   </span>
                 </span>
-                <span className="text-right">
+                <span className="shrink-0 text-right">
                   <span className="num block text-[14px] font-semibold">{fmtDate(a.data)}</span>
                   <Lane from={a.origine} to={a.destinazione} />
                 </span>

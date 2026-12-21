@@ -88,7 +88,7 @@ app.post('/llm/test', async (c) => {
   const body = z.object({ provider: z.enum(['anthropic', 'openai', 'gemini', 'demo']), model: z.string() }).parse(await c.req.json());
   const r = await resolveTask(c.env, db(c), 'drafting', body);
   if (r.fallback) return c.json({ ok: false, error: `Chiave API per ${body.provider} non configurata (wrangler secret put)` }, 400);
-  const out = await complete(r.cfg, { system: 'Rispondi in una riga.', user: [{ type: 'text', text: 'Conferma in italiano che sei operativo e indica il tuo nome di modello.' }], maxTokens: 60 });
+  const out = await complete(r.cfg, { system: 'Rispondi in una riga.', user: [{ type: 'text', text: 'Conferma in italiano che sei operativo e indica il tuo nome di modello.' }], maxTokens: 300 });
   await logRun(db(c), { task: 'test', provider: out.provider, model: out.model, inputTokens: out.usage.inputTokens, outputTokens: out.usage.outputTokens, latencyMs: out.latencyMs, ok: true });
   return c.json({ ok: true, text: out.text, latencyMs: out.latencyMs });
 });
