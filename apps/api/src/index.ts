@@ -9,6 +9,9 @@ import {
   extractCarrierQuote,
   extractDocument,
   extractRfq,
+  macroOf,
+  modesOf,
+  MACROS,
   priceQuote,
   complete,
   listModels,
@@ -21,15 +24,17 @@ import {
   type RfqExtraction,
   type TaskId,
 } from '@cargonova/core';
-import { and, desc, eq, gte, like, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, like, or, sql } from 'drizzle-orm';
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { getDb, type DB } from './db/client';
-import { checklistStep, documenti, emailInbox, impostazioni, llmRuns, pratiche, tariffari, utenti, vociEconomiche } from './db/schema';
+import { checklistStep, documenti, emailInbox, impostazioni, llmRuns, offerte, pratiche, tariffari, utenti, vociEconomiche } from './db/schema';
 import { EmailSchema, PasswordSchema, checkLogin, countUtenti, currentUser, endSession, hashPassword, pubblico, purgeExpired, revokeSessions, startSession, verifyPassword, type Utente } from './auth';
 import type { Env } from './env';
-import { classify, fetchUnread, gmailConfigured, markProcessed } from './gmail';
+import { cambi } from './fx';
+import { caselle, classify, creaBozzaGmail, fetchUnread, gmailConfigured, markProcessed } from './gmail';
 import { getRouting, keyFor, logRun, providerStatus, resolveTask } from './llm';
+import { PAGINA_HEADERS, accettaOfferta, emettiOfferta, getAzienda, paginaMessaggio, paginaOfferta } from './offerte';
 import { completeStep, convert, createPratica, loadPratica, nextNumeroFile, praticaFromRfq, reopenStep } from './services';
 
 type App = { Bindings: Env; Variables: { db: DB; utente: Utente } };
@@ -42,7 +47,7 @@ const PUBLIC = new Set(['/api/health', '/api/auth/status', '/api/auth/login', '/
 app.use('*', async (c, next) => {
   const db = getDb(c.env.DB);
   c.set('db', db);
-  if (PUBLIC.has(c.req.path)) return next();
+  if (PUBLIC.has(c.req.path) || c.req.path.startsWith('/api/public/')) return next();
   const utente = await currentUser(c, db);
   if (!utente) return c.json({ error: 'Accesso richiesto' }, 401);
   // Con password provvisoria si può solo cambiarla
@@ -141,7 +146,10 @@ app.onError((err, c) => {
 const DEFAULT_PRICING = {
   quoteCurrency: 'CHF',
   fx: { USD: 0.86, EUR: 0.94 } as Record<string, number>,
+  /** Maggiorazione prudenziale sui cambi, in % */
+  fxMarkupPct: 2,
   marginPct: 10,
+  marginFixed: 0,
   zrh: DEFAULT_ZRH,
 };
 
@@ -154,7 +162,7 @@ app.get('/settings', async (c) => {
   return c.json({
     llm_routing: await getRouting(db(c)),
     pricing: await getSetting(db(c), 'pricing', DEFAULT_PRICING),
-    gmail: { configured: gmailConfigured(c.env) },
+    gmail: { configured: gmailConfigured(c.env), caselle: caselle(c.env).map((x) => x.id) },
   });
 });
 
@@ -167,6 +175,44 @@ app.put('/settings/:key', soloAdmin, async (c) => {
     .values({ chiave: key, valore })
     .onConflictDoUpdate({ target: impostazioni.chiave, set: { valore, updatedAt: new Date().toISOString() } });
   return c.json({ ok: true });
+});
+
+/** Dati e carta intestata dell'azienda, usati nelle offerte in PDF. */
+app.get('/azienda', async (c) => c.json(await getAzienda(db(c))));
+
+const immagineUrl = (tipi: string, max: number, cosa: string) => z.string().max(max, `${cosa}: file troppo grande`).regex(new RegExp(`^data:(${tipi});base64,[A-Za-z0-9+/=]+$`), `${cosa}: formato non valido`).nullable();
+const AziendaInput = z.object({
+  nome: z.string().trim().max(120),
+  indirizzo: z.string().trim().max(160),
+  localita: z.string().trim().max(120),
+  paese: z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/, 'Il paese va scritto con due lettere, es. CH o IT'),
+  piva: z.string().trim().max(40),
+  telefono: z.string().trim().max(40),
+  email: z.string().trim().max(120),
+  web: z.string().trim().max(120),
+  condizioni: z.string().max(4000),
+  piede: z.string().max(400),
+  validitaGiorni: z.number().int().min(1).max(365),
+  transitAereo: z.string().trim().max(80),
+  logo: immagineUrl('image/png|image/jpeg', 420_000, 'Logo'),
+  sfondo: immagineUrl('application/pdf|image/png|image/jpeg', 1_400_000, 'Carta intestata'),
+  margineAltoMm: z.number().min(10).max(120),
+  margineBassoMm: z.number().min(10).max(100),
+});
+
+app.put('/azienda', soloAdmin, async (c) => {
+  const valore = AziendaInput.parse(await c.req.json());
+  await db(c)
+    .insert(impostazioni)
+    .values({ chiave: 'azienda', valore })
+    .onConflictDoUpdate({ target: impostazioni.chiave, set: { valore, updatedAt: new Date().toISOString() } });
+  return c.json(valore);
+});
+
+app.get('/fx', async (c) => {
+  const base = (c.req.query('base') ?? '').toUpperCase();
+  if (!/^[A-Z]{3}$/.test(base)) return c.json({ error: 'Valuta non valida' }, 400);
+  return c.json(await cambi(c.env, db(c), base, await getSetting(db(c), 'pricing', DEFAULT_PRICING), c.req.query('aggiorna') === '1'));
 });
 
 /* ------------------------------------ LLM ----------------------------------- */
@@ -271,28 +317,36 @@ app.post('/quote/carrier-parse', async (c) => {
 
 /* ---------------------------------- Pratiche --------------------------------- */
 
+/** Somma dei costi della pratica nella sua valuta; null se non ci sono voci. */
+const sommaCosti = (fase: 'preventivo' | 'consuntivo') =>
+  sql<number | null>`(select round(sum(v.importo_pratica), 2) from ${vociEconomiche} v where v.pratica_id = "pratiche"."id" and v.tipo = 'costo' and v.fase = ${fase})`;
+
 app.get('/pratiche', async (c) => {
-  const { livello, stato, q } = c.req.query();
+  const { livello, stato, q, macro, direzione } = c.req.query();
   const conds = [];
   if (livello) conds.push(eq(pratiche.livello, Number(livello)));
   if (stato) conds.push(eq(pratiche.stato, stato as 'bozza'));
+  if (macro) conds.push(inArray(pratiche.modalita, modesOf(macro)));
+  if (direzione) conds.push(eq(pratiche.direzione, direzione as 'import'));
   if (q) conds.push(or(like(pratiche.clienteAzienda, `%${q}%`), like(pratiche.clienteNome, `%${q}%`), like(pratiche.numeroFile, `%${q}%`)));
   const rows = await db(c)
     .select({
       p: pratiche,
       done: sql<number>`(select count(*) from ${checklistStep} cs where cs.pratica_id = "pratiche"."id" and cs.stato = 'completato')`,
+      costoPreventivo: sommaCosti('preventivo'),
+      costoConsuntivo: sommaCosti('consuntivo'),
     })
     .from(pratiche)
     .where(conds.length ? and(...conds) : undefined)
     .orderBy(desc(pratiche.updatedAt))
     .limit(200)
     .all();
-  return c.json(rows.map((r) => ({ ...r.p, stepCompletati: r.done })));
+  return c.json(rows.map(({ p, done, ...costi }) => ({ ...p, stepCompletati: done, ...costi })));
 });
 
 app.post('/pratiche', async (c) => {
   const body = (await c.req.json()) as { rfq?: RfqExtraction; rfqText?: string; origine?: 'email' | 'manuale' } & Record<string, unknown>;
-  const base = body.rfq ? praticaFromRfq(body.rfq) : {};
+  const base = body.rfq ? praticaFromRfq(body.rfq, undefined, (await getAzienda(db(c))).paese) : {};
   const id = await createPratica(db(c), { ...base, origineRichiesta: body.origine ?? 'manuale' });
   if (body.rfqText) {
     // L'email originale diventa il primo documento (requisito dello step 1)
@@ -306,7 +360,7 @@ app.get('/pratiche/:id', async (c) => {
   return data ? c.json(data) : c.json({ error: 'Pratica non trovata' }, 404);
 });
 
-const PATCHABLE = ['clienteNome', 'clienteAzienda', 'clienteEmail', 'modalita', 'incoterm', 'origine', 'destinazione', 'pesoKg', 'cbm', 'adr', 'vettore', 'bookingRef', 'etd', 'atd', 'eta', 'ata', 'valuta', 'note', 'stato'] as const;
+const PATCHABLE = ['clienteNome', 'clienteAzienda', 'clienteEmail', 'modalita', 'direzione', 'incoterm', 'origine', 'destinazione', 'pesoKg', 'cbm', 'adr', 'vettore', 'bookingRef', 'volo', 'awb', 'etd', 'atd', 'eta', 'ata', 'valuta', 'note', 'stato'] as const;
 
 app.patch('/pratiche/:id', async (c) => {
   const body = (await c.req.json()) as Record<string, unknown>;
@@ -385,6 +439,7 @@ app.post('/pratiche/:id/documenti', async (c) => {
     .insert(documenti)
     .values({ praticaId, tipo, nomeFile: file.name, mime: file.type, dimensione: file.size, storageKey: c.env.FILES ? key : null, estratto, estrattoDa })
     .returning();
+  if (tipo === 'fattura_passiva') await annullaVerificaFatture(db(c), praticaId);
   return c.json({ documento: row, note: llmNote }, 201);
 });
 
@@ -405,6 +460,9 @@ app.delete('/documenti/:id', async (c) => {
 
 /* ------------------------------ Voci economiche ------------------------------ */
 
+/** Una nuova fattura passiva (o una tolta) rende superato il controllo già fatto. */
+const annullaVerificaFatture = (d: DB, praticaId: string) => d.update(pratiche).set({ fattureVerificateAt: null, fattureVerificateDa: null }).where(eq(pratiche.id, praticaId));
+
 const VoceInput = z.object({
   tipo: z.enum(['costo', 'ricavo']),
   fase: z.enum(['preventivo', 'consuntivo']),
@@ -415,6 +473,7 @@ const VoceInput = z.object({
   fornitore: z.string().nullish(),
   extra: z.boolean().default(false),
   codice: z.string().nullish(),
+  numeroDocumento: z.string().trim().max(60).nullish(),
 });
 
 app.post('/pratiche/:id/voci', async (c) => {
@@ -422,14 +481,29 @@ app.post('/pratiche/:id/voci', async (c) => {
   const v = VoceInput.parse(await c.req.json());
   const p = await db(c).select().from(pratiche).where(eq(pratiche.id, praticaId)).get();
   if (!p) return c.json({ error: 'Pratica non trovata' }, 404);
-  const pricing = await getSetting(db(c), 'pricing', DEFAULT_PRICING);
-  await db(c).insert(vociEconomiche).values({ ...v, praticaId, importoPratica: convert(v.importo, v.valuta, p.valuta, pricing.fx) });
+  // I consuntivi si convertono al cambio del giorno, senza la maggiorazione usata nei preventivi
+  const { rates }: { rates: Record<string, number> } = v.valuta === p.valuta ? { rates: {} } : await cambi(c.env, db(c), p.valuta, await getSetting(db(c), 'pricing', DEFAULT_PRICING));
+  if (v.valuta !== p.valuta && !rates[v.valuta]) return c.json({ error: `Cambio ${v.valuta}→${p.valuta} non disponibile: aggiungilo in Impostazioni` }, 400);
+  await db(c).insert(vociEconomiche).values({ ...v, praticaId, importoPratica: convert(v.importo, v.valuta, p.valuta, rates) });
+  if (v.tipo === 'costo' && v.fase === 'consuntivo') await annullaVerificaFatture(db(c), praticaId);
   return c.json(await loadPratica(db(c), praticaId), 201);
 });
 
 app.delete('/voci/:id', async (c) => {
-  await db(c).delete(vociEconomiche).where(eq(vociEconomiche.id, c.req.param('id')));
+  const [v] = await db(c).delete(vociEconomiche).where(eq(vociEconomiche.id, c.req.param('id'))).returning();
+  if (v?.tipo === 'costo' && v.fase === 'consuntivo') await annullaVerificaFatture(db(c), v.praticaId);
   return c.json({ ok: true });
+});
+
+/** Step 13: l'operatore conferma di aver controllato le fatture passive. Le anomalie bloccanti vanno prima risolte. */
+app.post('/pratiche/:id/verifica-fatture', async (c) => {
+  const id = c.req.param('id');
+  const data = await loadPratica(db(c), id);
+  if (!data) return c.json({ error: 'Pratica non trovata' }, 404);
+  const blocco = data.checkFatture.find((x) => x.severity === 'bloccante');
+  if (blocco) return c.json({ error: blocco.message }, 409);
+  await db(c).update(pratiche).set({ fattureVerificateAt: new Date().toISOString(), fattureVerificateDa: c.get('utente').nome }).where(eq(pratiche.id, id));
+  return c.json(await loadPratica(db(c), id));
 });
 
 /** Step 3: salva il preventivo calcolato come voci economiche e fissa il totale offerta. */
@@ -437,6 +511,8 @@ app.post('/pratiche/:id/preventivo', async (c) => {
   const praticaId = c.req.param('id');
   const input = (await c.req.json()) as QuoteInput;
   const r = priceQuote(input);
+  // Una voce senza cambio verrebbe esclusa dal totale: meglio non salvare un prezzo troppo basso
+  if (r.lines.length !== input.lines.length) return c.json({ error: r.warnings[0] ?? 'Preventivo incompleto' }, 400);
   const d = db(c);
   await d.delete(vociEconomiche).where(and(eq(vociEconomiche.praticaId, praticaId), eq(vociEconomiche.fase, 'preventivo')));
   const rows = [
@@ -446,8 +522,75 @@ app.post('/pratiche/:id/preventivo', async (c) => {
   // D1 accetta al massimo 100 parametri per query: una insert per riga, in un'unica transazione batch.
   const [first, ...rest] = rows.map((row) => d.insert(vociEconomiche).values(row));
   await d.batch([first, ...rest]);
-  await d.update(pratiche).set({ totaleOfferta: r.sellTotal, valuta: r.currency }).where(eq(pratiche.id, praticaId));
+  await d.update(pratiche).set({ totaleOfferta: r.sellTotal, valuta: r.currency, preventivo: input }).where(eq(pratiche.id, praticaId));
   return c.json({ quote: r, pratica: await loadPratica(d, praticaId) });
+});
+
+/* ---------------------------------- Offerte ---------------------------------- */
+
+const DataIso = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data non valida');
+
+app.post('/pratiche/:id/offerte', async (c) => {
+  const b = z.object({ validaFino: DataIso.optional(), transitTime: z.string().max(80).nullish(), note: z.string().max(4000).optional() }).parse(await c.req.json());
+  const r = await emettiOfferta(db(c), c.req.param('id'), b, new URL(c.req.url).origin, c.get('utente').nome);
+  if (!r.ok) return c.json({ error: r.error }, r.status);
+  return c.json({ offertaId: r.offerta.id, pratica: await loadPratica(db(c), c.req.param('id')) }, 201);
+});
+
+const offertaPerId = (c: Context<App>) => db(c).select().from(offerte).where(eq(offerte.id, c.req.param('id')!)).get();
+
+/** Il cliente ha confermato per telefono o per mail: l'operatore registra l'accettazione. */
+app.post('/offerte/:id/accetta', async (c) => {
+  const o = await offertaPerId(c);
+  if (!o) return c.json({ error: 'Offerta non trovata' }, 404);
+  const r = await accettaOfferta(db(c), o, { da: o.dati.cliente.nome ?? o.dati.cliente.azienda ?? 'cliente', via: 'operatore' });
+  if (!r.ok) return c.json({ error: r.error }, r.status);
+  return c.json(await loadPratica(db(c), o.praticaId));
+});
+
+/** Bozza in Gmail con il PDF (impaginato dal browser) già allegato. */
+app.post('/offerte/:id/bozza-gmail', async (c) => {
+  const b = z.object({ to: EmailSchema, subject: z.string().min(1).max(300), body: z.string().max(20000), pdf: z.string().min(100).max(8_000_000).regex(/^[A-Za-z0-9+/=]+$/), nomeFile: z.string().max(120) }).parse(await c.req.json());
+  if (!gmailConfigured(c.env)) return c.json({ error: 'Gmail non è collegato: scarica la mail con allegato' }, 400);
+  const o = await offertaPerId(c);
+  if (!o) return c.json({ error: 'Offerta non trovata' }, 404);
+  const casella = await creaBozzaGmail(c.env, o.dati.direzione, { to: b.to, subject: b.subject, body: b.body, allegato: { nome: b.nomeFile, base64: b.pdf } });
+  return c.json({ ok: true, casella });
+});
+
+/** Pop-up «Offerta accettata»: conferme arrivate dal link e non ancora prese in carico. */
+app.get('/notifiche', async (c) => {
+  const rows = await db(c)
+    .select({ id: offerte.id, praticaId: offerte.praticaId, dati: offerte.dati, accettataDa: offerte.accettataDa, accettataAt: offerte.accettataAt })
+    .from(offerte)
+    .where(and(eq(offerte.stato, 'accettata'), eq(offerte.notificaVista, false)))
+    .orderBy(offerte.accettataAt)
+    .limit(20)
+    .all();
+  return c.json(rows);
+});
+app.post('/notifiche/:id/vista', async (c) => {
+  await db(c).update(offerte).set({ notificaVista: true }).where(eq(offerte.id, c.req.param('id')));
+  return c.json({ ok: true });
+});
+
+/** Pagina pubblica aperta dal comando «Accetta offerta» del PDF. Il GET non conferma nulla: gli antivirus aprono i link. */
+const offertaPerToken = (c: Context<App>) => db(c).select().from(offerte).where(eq(offerte.token, c.req.param('token')!)).get();
+
+app.get('/public/offerta/:token', async (c) => {
+  const o = await offertaPerToken(c);
+  return o ? c.body(paginaOfferta(o), 200, PAGINA_HEADERS) : c.body(paginaMessaggio('Offerta non trovata', 'Il link non è valido o non è completo.'), 404, PAGINA_HEADERS);
+});
+
+app.post('/public/offerta/:token', async (c) => {
+  const o = await offertaPerToken(c);
+  if (!o) return c.body(paginaMessaggio('Offerta non trovata', 'Il link non è valido o non è completo.'), 404, PAGINA_HEADERS);
+  const testo = (max: number) => z.string().trim().max(max).optional().transform((s) => s || undefined);
+  const b = z.object({ da: z.string().trim().min(2).max(120), ritiro: testo(1000), consegna: testo(1000), referente: testo(300), note: testo(1000) }).safeParse(await c.req.parseBody());
+  if (!b.success) return c.body(paginaOfferta(o, 'Indicate il nome di chi conferma.'), 400, PAGINA_HEADERS);
+  const r = await accettaOfferta(db(c), o, { ...b.data, via: 'link' });
+  const agg = (await offertaPerToken(c))!;
+  return c.body(paginaOfferta(agg, r.ok ? undefined : r.error), r.ok ? 200 : r.status, PAGINA_HEADERS);
 });
 
 /* --------------------------- Bozze e controlli AI --------------------------- */
@@ -457,6 +600,7 @@ app.post('/pratiche/:id/bozza', async (c) => {
   const data = await loadPratica(db(c), c.req.param('id'));
   if (!data) return c.json({ error: 'Pratica non trovata' }, 404);
   const p = data.pratica;
+  const ultima = data.offerte[0];
   const context = {
     numeroFile: p.numeroFile,
     cliente: { nome: p.clienteNome, azienda: p.clienteAzienda, email: p.clienteEmail },
@@ -469,6 +613,7 @@ app.post('/pratiche/:id/bozza', async (c) => {
     cbm: p.cbm,
     booking: { vettore: p.vettore, ref: p.bookingRef, etd: p.etd, eta: p.eta },
     totaleOfferta: p.totaleOfferta ? `${p.totaleOfferta} ${p.valuta}` : null,
+    offerta: ultima ? { numero: ultima.dati.numero, transitTime: ultima.dati.transitTime, validaFino: ultima.validaFino, voci: ultima.dati.voci.map((v) => `${v.label}: ${v.importo} ${ultima.valuta}`), linkAccettazione: ultima.dati.linkAccettazione, allegato: 'offerta in PDF' } : null,
     datiMancanti: p.rfq?.missingFields ?? [],
     documenti: data.documenti.map((d) => d.tipo),
   };
@@ -506,11 +651,12 @@ app.delete('/tariffari/:id', async (c) => {
 
 app.get('/dashboard', async (c) => {
   const d = db(c);
+  const macro = c.req.query('macro');
   const perLevel = await d
-    .select({ livello: pratiche.livello, n: sql<number>`count(*)` })
+    .select({ livello: pratiche.livello, modalita: pratiche.modalita, n: sql<number>`count(*)` })
     .from(pratiche)
     .where(or(eq(pratiche.stato, 'attiva'), eq(pratiche.stato, 'bozza')))
-    .groupBy(pratiche.livello)
+    .groupBy(pratiche.livello, pratiche.modalita)
     .all();
   const stati = await d.select({ stato: pratiche.stato, n: sql<number>`count(*)` }).from(pratiche).groupBy(pratiche.stato).all();
   const rfqTime = await d
@@ -537,7 +683,8 @@ app.get('/dashboard', async (c) => {
   // Cose da gestire e agenda: calcolate sulle pratiche aperte (PoC: fino a 100)
   const aperte = await d.select().from(pratiche).where(or(eq(pratiche.stato, 'attiva'), eq(pratiche.stato, 'bozza'))).orderBy(pratiche.createdAt).limit(100).all();
   const attenzione = [];
-  for (const p of aperte) {
+  const visibili = macro ? aperte.filter((p) => macroOf(p.modalita) === macro) : aperte;
+  for (const p of visibili) {
     const full = await loadPratica(d, p.id);
     if (!full) continue;
     const done = full.steps.filter((s) => s.stato === 'completato').map((s) => s.step);
@@ -546,7 +693,7 @@ app.get('/dashboard', async (c) => {
     const bl = full.blockers[next.n] ?? [];
     attenzione.push({ praticaId: p.id, numeroFile: p.numeroFile, cliente: p.clienteAzienda ?? p.clienteNome, origine: p.origine, destinazione: p.destinazione, modalita: p.modalita, adr: p.adr, step: { n: next.n, title: next.title }, motivo: bl[0]?.message ?? null, bloccata: bl.length > 0, createdAt: p.createdAt });
   }
-  const agenda = aperte
+  const agenda = visibili
     .flatMap((p) => [
       p.etd && !p.atd ? { praticaId: p.id, numeroFile: p.numeroFile, cliente: p.clienteAzienda, tipo: 'partenza', data: p.etd, origine: p.origine, destinazione: p.destinazione, modalita: p.modalita, vettore: p.vettore } : null,
       p.eta && !p.ata ? { praticaId: p.id, numeroFile: p.numeroFile, cliente: p.clienteAzienda, tipo: 'arrivo', data: p.eta, origine: p.origine, destinazione: p.destinazione, modalita: p.modalita, vettore: p.vettore } : null,
@@ -556,13 +703,18 @@ app.get('/dashboard', async (c) => {
     .slice(0, 8);
   const n = Object.fromEntries(stati.map((s) => [s.stato, s.n]));
   const won = (n.attiva ?? 0) + (n.chiusa ?? 0);
+  const conta = (f: (x: (typeof perLevel)[number]) => boolean) => perLevel.filter(f).reduce((a, x) => a + x.n, 0);
   return c.json({
-    livelli: LEVELS.map((l) => ({ ...l, pratiche: perLevel.find((p) => p.livello === l.n)?.n ?? 0, steps: STEPS.filter((s) => s.level === l.n).map((s) => s.n) })),
+    macro: Object.fromEntries(MACROS.map((m) => [m.id, conta((x) => macroOf(x.modalita) === m.id)])),
+    livelli: LEVELS.map((l) => ({ ...l, pratiche: conta((x) => x.livello === l.n && (!macro || macroOf(x.modalita) === macro)), steps: STEPS.filter((s) => s.level === l.n).map((s) => s.n) })),
     stati: n,
     attenzione: attenzione.sort((a, b) => Number(b.bloccata) - Number(a.bloccata) || a.createdAt.localeCompare(b.createdAt)).slice(0, 8),
     agenda,
     kpi: {
-      attive: aperte.length,
+      attive: conta(() => true),
+      inQuotazione: conta((x) => x.livello === 1),
+      inViaggio: conta((x) => x.livello === 4),
+      arrivi: aperte.filter((p) => p.eta && !p.ata).length,
       tempoRispostaRfqOre: rfqTime?.h ? Math.round(rfqTime.h * 10) / 10 : null,
       winRate: won + (n.persa ?? 0) ? Math.round((won / (won + (n.persa ?? 0))) * 100) : null,
       marginePreventivato: margin ? Math.round((margin.ricavi - margin.costi) * 100) / 100 : 0,
@@ -579,7 +731,7 @@ app.get('/inbox', async (c) => c.json(await db(c).select().from(emailInbox).orde
 
 /** Inserisce manualmente un'email (utile senza Gmail configurato, e per i test). */
 app.post('/inbox', async (c) => {
-  const b = z.object({ mittente: z.string().optional(), oggetto: z.string().optional(), corpo: z.string().min(5) }).parse(await c.req.json());
+  const b = z.object({ mittente: z.string().optional(), oggetto: z.string().optional(), corpo: z.string().min(5), direzione: z.enum(['import', 'export']).nullish() }).parse(await c.req.json());
   const [row] = await db(c)
     .insert(emailInbox)
     .values({ ...b, messageId: `manuale-${crypto.randomUUID()}`, ricevutaAt: new Date().toISOString(), classificazione: classify(b.corpo) })
@@ -588,7 +740,7 @@ app.post('/inbox', async (c) => {
 });
 
 app.post('/inbox/poll', async (c) => {
-  if (!gmailConfigured(c.env)) return c.json({ error: 'Gmail non configurato: imposta i secret GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET e GMAIL_REFRESH_TOKEN' }, 400);
+  if (!gmailConfigured(c.env)) return c.json({ error: 'Gmail non configurato: imposta i secret GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET e almeno un GMAIL_REFRESH_TOKEN (anche _IMPORT o _EXPORT)' }, 400);
   return c.json(await pollInbox(c.env));
 });
 
@@ -599,7 +751,8 @@ app.post('/inbox/:id/convert', async (c) => {
   if (!mail?.corpo) return c.json({ error: 'Email non trovata' }, 404);
   const res = await runTask(c, 'rfq_extraction', (cfg) => extractRfq(cfg, mail.corpo!));
   if (res.clientSide) return c.json(res);
-  const id = await createPratica(d, { ...praticaFromRfq(res.data, mail.mittente ?? undefined), origineRichiesta: 'email' });
+  const base = praticaFromRfq(res.data, mail.mittente ?? undefined, (await getAzienda(d)).paese);
+  const id = await createPratica(d, { ...base, direzione: mail.direzione ?? base.direzione, origineRichiesta: 'email' });
   await d.insert(documenti).values({ praticaId: id, tipo: 'rfq_email', nomeFile: `${mail.oggetto ?? 'email'}.txt`, mime: 'text/plain', dimensione: mail.corpo.length, estratto: { testo: mail.corpo, mittente: mail.mittente } });
   await d.update(emailInbox).set({ stato: 'elaborata', praticaId: id }).where(eq(emailInbox.id, mail.id));
   return c.json({ id, extraction: res.data, provider: res.provider, fallback: res.fallback }, 201);
@@ -607,12 +760,33 @@ app.post('/inbox/:id/convert', async (c) => {
 
 async function pollInbox(env: Env) {
   const d = getDb(env.DB);
-  const { token, emails } = await fetchUnread(env);
+  let nuove = 0;
+  let lette = 0;
+  const errori: string[] = [];
+  for (const casella of caselle(env)) {
+    // Una casella con l'accesso scaduto non deve fermare le altre
+    try {
+      const r = await pollCasella(env, d, casella);
+      nuove += r.nuove;
+      lette += r.lette;
+    } catch (e) {
+      console.error(`Casella ${casella.id}`, e);
+      errori.push(`casella ${casella.id}: ${(e as Error).message.slice(0, 200)}`);
+    }
+  }
+  if (errori.length && errori.length === caselle(env).length) throw new Error(errori.join(' · '));
+  return { lette, nuove, errori };
+}
+
+async function pollCasella(env: Env, d: DB, casella: ReturnType<typeof caselle>[number]) {
+  const { token, emails } = await fetchUnread(env, casella);
   let nuove = 0;
   for (const m of emails) {
-    const exists = await d.select({ id: emailInbox.id }).from(emailInbox).where(eq(emailInbox.messageId, m.messageId)).get();
+    // Gli id Gmail valgono dentro una casella: il prefisso evita scambi tra caselle diverse
+    const messageId = casella.id === 'generale' ? m.messageId : `${casella.id}:${m.messageId}`;
+    const exists = await d.select({ id: emailInbox.id }).from(emailInbox).where(eq(emailInbox.messageId, messageId)).get();
     if (exists) continue;
-    await d.insert(emailInbox).values({ messageId: m.messageId, mittente: m.from, oggetto: m.subject, corpo: m.body, ricevutaAt: m.date, classificazione: classify(`${m.subject}\n${m.body}`) });
+    await d.insert(emailInbox).values({ messageId, direzione: m.direzione, mittente: m.from, oggetto: m.subject, corpo: m.body, ricevutaAt: m.date, classificazione: classify(`${m.subject}\n${m.body}`) });
     await markProcessed(token, m.messageId);
     nuove++;
   }

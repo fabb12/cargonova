@@ -20,6 +20,15 @@ Web app (PWA) che porta una pratica di spedizione internazionale dalla richiesta
 
 Ogni step ha **blocchi operativi**: non si chiude se mancano lo step precedente, i documenti o i dati richiesti.
 
+Funzioni trasversali:
+
+- **Mare, aereo, terra**: Panoramica, Pratiche e Preventivo si dividono per macro area; le pratiche e le mail sono distinte in import ed export.
+- **Riquota**: margine in % più importo addizionale, sempre in evidenza e mai visibile al cliente. I costi in valuta estera usano il cambio del giorno più una maggiorazione (2% di partenza).
+- **Via aerea**: offerta in tre voci, A nolo, B sbarco, C consegna, con transit time precompilato «7/10 giorni door to door».
+- **Offerta in PDF su carta intestata**, numerata e con revisioni, pronta come allegato di una bozza Gmail o di un file `.eml`. Il comando «Accetta offerta» nel PDF apre una pagina di conferma: l'app mostra un pop-up, archivia la conferma e scrive nelle note documenti e contatti necessari.
+- **Tracking aereo** da numero di volo e AWB (con controllo della cifra finale), con collegamenti a Flightradar24, FlightAware e Track-Trace.
+- **Controllo fatture passive**: doppioni, costi non previsti e scostamenti dal preventivo; lo step 13 si chiude solo dopo la verifica.
+
 ## Architettura
 
 ```

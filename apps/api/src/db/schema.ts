@@ -6,7 +6,7 @@
  */
 import { sql } from 'drizzle-orm';
 import { index, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
-import type { RfqExtraction, TradeDocument } from '@cargonova/core';
+import type { OffertaDati, QuoteInput, RfqExtraction, TradeDocument } from '@cargonova/core';
 
 const id = () => text('id').primaryKey().$defaultFn(() => crypto.randomUUID());
 const createdAt = () => text('created_at').notNull().default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ','now'))`);
@@ -30,6 +30,7 @@ export const pratiche = sqliteTable(
     clienteAzienda: text('cliente_azienda'),
     clienteEmail: text('cliente_email'),
     modalita: text('modalita'),
+    direzione: text('direzione', { enum: ['import', 'export'] }),
     incoterm: text('incoterm'),
     origine: text('origine', { mode: 'json' }).$type<Place>(),
     destinazione: text('destinazione', { mode: 'json' }).$type<Place>(),
@@ -39,12 +40,18 @@ export const pratiche = sqliteTable(
     adr: integer('adr', { mode: 'boolean' }).notNull().default(false),
     vettore: text('vettore'),
     bookingRef: text('booking_ref'),
+    volo: text('volo'),
+    awb: text('awb'),
     etd: text('etd'),
     atd: text('atd'),
     eta: text('eta'),
     ata: text('ata'),
     valuta: text('valuta').notNull().default('CHF'),
     totaleOfferta: real('totale_offerta'),
+    /** Ultimo preventivo calcolato: base per l'offerta e per riquotare */
+    preventivo: text('preventivo', { mode: 'json' }).$type<QuoteInput>(),
+    fattureVerificateAt: text('fatture_verificate_at'),
+    fattureVerificateDa: text('fatture_verificate_da'),
     rfq: text('rfq', { mode: 'json' }).$type<RfqExtraction>(),
     origineRichiesta: text('origine_richiesta', { enum: ['email', 'manuale', 'api'] }).notNull().default('manuale'),
     note: text('note'),
@@ -120,11 +127,42 @@ export const vociEconomiche = sqliteTable(
     /** Importo convertito nella valuta della pratica */
     importoPratica: real('importo_pratica').notNull(),
     fornitore: text('fornitore'),
+    /** Numero della fattura passiva o attiva */
+    numeroDocumento: text('numero_documento'),
     fonte: text('fonte').notNull().default('manuale'),
     extra: integer('extra', { mode: 'boolean' }).notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [index('voci_pratica_idx').on(t.praticaId)],
+);
+
+/** Offerte emesse: contenuto congelato per il cliente + dati interni (preventivo, costo, margine). */
+export const offerte = sqliteTable(
+  'offerte',
+  {
+    id: id(),
+    praticaId: text('pratica_id').notNull().references(() => pratiche.id, { onDelete: 'cascade' }),
+    numero: text('numero').notNull(),
+    revisione: integer('revisione').notNull().default(1),
+    stato: text('stato', { enum: ['generata', 'accettata', 'superata'] }).notNull().default('generata'),
+    /** Segreto del link pubblico «Accetta offerta» */
+    token: text('token').notNull().unique(),
+    dati: text('dati', { mode: 'json' }).$type<OffertaDati>().notNull(),
+    preventivo: text('preventivo', { mode: 'json' }).$type<QuoteInput>().notNull(),
+    costo: real('costo').notNull(),
+    margine: real('margine').notNull(),
+    totale: real('totale').notNull(),
+    valuta: text('valuta').notNull(),
+    validaFino: text('valida_fino').notNull(),
+    accettataAt: text('accettata_at'),
+    accettataDa: text('accettata_da'),
+    accettataVia: text('accettata_via', { enum: ['link', 'operatore'] }),
+    /** Il pop-up «Offerta accettata» è stato preso in carico */
+    notificaVista: integer('notifica_vista', { mode: 'boolean' }).notNull().default(false),
+    creataDa: text('creata_da'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('offerte_pratica_idx').on(t.praticaId), uniqueIndex('offerte_numero_rev').on(t.numero, t.revisione)],
 );
 
 export const impostazioni = sqliteTable('impostazioni', {
@@ -142,6 +180,7 @@ export const emailInbox = sqliteTable('email_inbox', {
   ricevutaAt: text('ricevuta_at'),
   stato: text('stato', { enum: ['nuova', 'elaborata', 'ignorata', 'errore'] }).notNull().default('nuova'),
   classificazione: text('classificazione'),
+  direzione: text('direzione', { enum: ['import', 'export'] }),
   praticaId: text('pratica_id'),
   errore: text('errore'),
   createdAt: createdAt(),

@@ -1,7 +1,7 @@
-import { STEPS, currentLevel, fxRate, stepBlockers, type DocType, type PraticaField, type RfqExtraction } from '@cargonova/core';
+import { STEPS, checkFatturePassive, currentLevel, direzioneDi, fxRate, stepBlockers, type DocType, type PraticaField, type RfqExtraction } from '@cargonova/core';
 import { and, desc, eq, like, sql } from 'drizzle-orm';
 import type { DB } from './db/client';
-import { checklistStep, documenti, pratiche, vociEconomiche } from './db/schema';
+import { checklistStep, documenti, offerte, pratiche, vociEconomiche } from './db/schema';
 
 export type Pratica = typeof pratiche.$inferSelect;
 
@@ -26,13 +26,14 @@ export async function createPratica(db: DB, data: Partial<typeof pratiche.$infer
   return id;
 }
 
-export function praticaFromRfq(rfq: RfqExtraction, sourceEmail?: string): Partial<typeof pratiche.$inferInsert> {
+export function praticaFromRfq(rfq: RfqExtraction, sourceEmail?: string, paese?: string): Partial<typeof pratiche.$inferInsert> {
   return {
     stato: 'bozza',
     clienteNome: rfq.customer.name,
     clienteAzienda: rfq.customer.company,
     clienteEmail: rfq.customer.email ?? sourceEmail ?? null,
     modalita: rfq.mode === 'unknown' ? null : rfq.mode,
+    direzione: direzioneDi(rfq.origin.country, rfq.destination.country, paese),
     incoterm: rfq.incoterm,
     origine: rfq.origin,
     destinazione: rfq.destination,
@@ -47,15 +48,16 @@ export function praticaFromRfq(rfq: RfqExtraction, sourceEmail?: string): Partia
 export async function loadPratica(db: DB, id: string) {
   const p = await db.select().from(pratiche).where(eq(pratiche.id, id)).get();
   if (!p) return null;
-  const [steps, docs, voci] = await Promise.all([
+  const [steps, docs, voci, off] = await Promise.all([
     db.select().from(checklistStep).where(eq(checklistStep.praticaId, id)).orderBy(checklistStep.step).all(),
     db.select().from(documenti).where(eq(documenti.praticaId, id)).orderBy(desc(documenti.createdAt)).all(),
     db.select().from(vociEconomiche).where(eq(vociEconomiche.praticaId, id)).orderBy(vociEconomiche.createdAt).all(),
+    db.select().from(offerte).where(eq(offerte.praticaId, id)).orderBy(desc(offerte.revisione)).all(),
   ]);
   const completed = steps.filter((s) => s.stato === 'completato').map((s) => s.step);
   const ctx = gateContext(p, completed, docs);
   const blockers = Object.fromEntries(STEPS.map((s) => [s.n, completed.includes(s.n) ? [] : stepBlockers(s.n, ctx)]));
-  return { pratica: p, steps, documenti: docs, voci, blockers, pl: profitAndLoss(voci) };
+  return { pratica: p, steps, documenti: docs, voci, blockers, pl: profitAndLoss(voci), offerte: off, checkFatture: checkFatturePassive(voci, docs, { valuta: p.valuta }) };
 }
 
 export function gateContext(p: Pratica, completedSteps: number[], docs: { tipo: string }[]) {
@@ -71,6 +73,7 @@ export function gateContext(p: Pratica, completedSteps: number[], docs: { tipo: 
     etd: p.etd,
     atd: p.atd,
     ata: p.ata,
+    fatture_verificate: p.fattureVerificateAt,
   };
   return { completedSteps, documents: docs.map((d) => ({ tipo: d.tipo as DocType })), fields };
 }

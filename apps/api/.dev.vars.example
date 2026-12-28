@@ -5,4 +5,10 @@ GEMINI_API_KEY=
 GMAIL_CLIENT_ID=
 GMAIL_CLIENT_SECRET=
 GMAIL_REFRESH_TOKEN=
+# Facoltativi: caselle dedicate import ed export
+GMAIL_REFRESH_TOKEN_IMPORT=
+GMAIL_REFRESH_TOKEN_EXPORT=
+# Facoltativi: cambi XE (senza chiavi si usano i cambi BCE)
+XE_ACCOUNT_ID=
+XE_API_KEY=
 # APP_TOKEN=una-stringa-lunga-casuale

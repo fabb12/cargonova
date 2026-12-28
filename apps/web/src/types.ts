@@ -1,8 +1,11 @@
 export type {
+  Azienda,
   Blocker,
   CarrierQuote,
   CostLine,
   Draft,
+  EsitoFatture,
+  OffertaDati,
   ProviderInfo,
   QuoteInput,
   QuoteResult,

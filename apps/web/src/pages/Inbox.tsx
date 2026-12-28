@@ -2,7 +2,7 @@ import { ArrowRight, Calculator, FilePlus2, MailPlus, RefreshCw } from 'lucide-r
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { api, type InboxMail } from '../api';
-import { ErrorNote, PageHeader, Spinner, fmtDate, useAsync, useToast } from '../components/ui';
+import { DirezioneTag, ErrorNote, PageHeader, Spinner, fmtDate, useAsync, useToast } from '../components/ui';
 
 const CLASS: Record<string, { label: string; cls: string }> = {
   rfq_cliente: { label: 'Richiesta cliente', cls: 'bg-mint text-pine' },
@@ -18,12 +18,16 @@ export function InboxPage() {
   const [busy, setBusy] = useState<string>();
   const [sel, setSel] = useState<InboxMail>();
   const [adding, setAdding] = useState(false);
+  const [dir, setDir] = useState<'' | 'import' | 'export'>('');
+  const mails = list.data?.filter((m) => !dir || m.direzione === dir);
+  const caselle = settings.data?.gmail.caselle ?? [];
 
   async function poll() {
     setBusy('poll');
     try {
       const r = await api.pollInbox();
       toast(`${r.nuove} nuove email su ${r.lette} lette`);
+      if (r.errori?.length) toast(r.errori.join(' · '), 'error');
       list.reload();
     } catch (e) {
       toast((e as Error).message, 'error');
@@ -48,7 +52,7 @@ export function InboxPage() {
     <>
       <PageHeader
         title="Inbox"
-        subtitle={settings.data?.gmail.configured ? 'Gmail viene controllato ogni 5 minuti. Le email riconosciute diventano pratiche in un clic.' : 'Gmail non è ancora collegato: puoi incollare un’email a mano per provare il flusso.'}
+        subtitle={settings.data?.gmail.configured ? `Controllo ogni 5 minuti: ${caselle.map((c) => (c === 'generale' ? 'casella generale' : `casella ${c}`)).join(', ')}. Le email riconosciute diventano pratiche in un clic.` : 'Gmail non è ancora collegato: puoi incollare un’email a mano per provare il flusso.'}
         actions={
           <>
             <button className="btn-ghost" onClick={() => setAdding((x) => !x)}>
@@ -69,7 +73,7 @@ export function InboxPage() {
           onSubmit={async (e) => {
             e.preventDefault();
             const fd = new FormData(e.currentTarget);
-            await api.addInbox({ mittente: String(fd.get('m') || ''), oggetto: String(fd.get('o') || ''), corpo: String(fd.get('c')) });
+            await api.addInbox({ mittente: String(fd.get('m') || ''), oggetto: String(fd.get('o') || ''), corpo: String(fd.get('c')), direzione: (String(fd.get('d') || '') || null) as 'import' | null });
             setAdding(false);
             list.reload();
           }}
@@ -77,24 +81,46 @@ export function InboxPage() {
           <input name="m" className="field" placeholder="Mittente" />
           <input name="o" className="field" placeholder="Oggetto" />
           <textarea name="c" className="field code min-h-40 text-[13px] md:col-span-2" placeholder="Testo dell'email" required />
-          <button className="btn-primary md:col-span-2">Aggiungi all'inbox</button>
+          <select name="d" className="field" aria-label="Direzione" defaultValue={dir}>
+            <option value="">Import o export: ricava dalla tratta</option>
+            <option value="import">Import</option>
+            <option value="export">Export</option>
+          </select>
+          <button className="btn-primary">Aggiungi all'inbox</button>
         </form>
       )}
+
+      <div role="group" aria-label="Direzione" className="mb-4 inline-grid grid-cols-3 gap-1 rounded-xl bg-mint p-1">
+        {(
+          [
+            ['', 'Tutte'],
+            ['import', 'Import'],
+            ['export', 'Export'],
+          ] as const
+        ).map(([k, l]) => (
+          <button key={k} type="button" aria-pressed={dir === k} onClick={() => setDir(k)} className={`rounded-lg px-4 py-2 text-[14px] font-semibold ${dir === k ? 'bg-white shadow-sm' : 'text-muted hover:text-ink'}`}>
+            {l} <span className="num text-[12px] text-muted">{list.data?.filter((m) => m.stato === 'nuova' && (!k || m.direzione === k)).length ?? 0}</span>
+          </button>
+        ))}
+      </div>
 
       {list.loading && !list.data ? (
         <Spinner label="Carico" />
       ) : (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
           <ul className="panel divide-y divide-rule self-start">
-            {list.data?.length === 0 && <li className="px-4 py-8 text-center text-muted">Nessuna email.</li>}
-            {list.data?.map((m) => {
+            {mails?.length === 0 && <li className="px-4 py-8 text-center text-muted">Nessuna email.</li>}
+            {mails?.map((m) => {
               const c = CLASS[m.classificazione ?? 'altro'];
               return (
                 <li key={m.id}>
                   <button onClick={() => setSel(m)} className={`block w-full px-4 py-3 text-left hover:bg-mint/40 ${sel?.id === m.id ? 'bg-mint/50 shadow-[inset_3px_0_0_#0F5247]' : ''}`}>
                     <div className="flex items-center justify-between gap-2">
                       <span className={`truncate font-semibold ${m.stato === 'nuova' ? '' : 'text-muted'}`}>{m.oggetto || '(senza oggetto)'}</span>
-                      <span className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] font-semibold ${c.cls}`}>{c.label}</span>
+                      <span className="flex shrink-0 gap-1">
+                        <DirezioneTag direzione={m.direzione} />
+                        <span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${c.cls}`}>{c.label}</span>
+                      </span>
                     </div>
                     <div className="truncate text-[13px] text-muted">
                       {m.mittente} · {fmtDate(m.ricevutaAt)} {m.stato === 'elaborata' ? '· pratica aperta' : ''}

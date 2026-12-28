@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import { LOCAL_DEFAULT_URL, listLocalModels, localBaseUrl } from '../local-llm';
+import { CartaIntestata } from '../components/CartaIntestata';
 import { ErrorNote, PageHeader, Spinner, useAsync, useToast } from '../components/ui';
 
 export function ImpostazioniPage() {
@@ -71,6 +72,8 @@ export function ImpostazioniPage() {
   return (
     <>
       <PageHeader title="Impostazioni" subtitle={isAdmin ? "Scegli quale modello esegue ogni compito, collega un modello locale e fissa i parametri di prezzo." : "Puoi consultare le impostazioni; per modificarle serve un account amministratore."} />
+
+      <CartaIntestata isAdmin={isAdmin} />
 
       <section className="mb-10">
         <h2 className="mb-3 text-[19px] font-bold">Provider LLM</h2>
@@ -192,7 +195,7 @@ export function ImpostazioniPage() {
         <div className="mb-3 flex items-end justify-between">
           <div>
             <h2 className="text-[19px] font-bold">Parametri di prezzo</h2>
-            <p className="text-[14px] text-muted">Valori predefiniti del preventivo. Le spese ZRH sono quelle della prima versione di Cargonova.</p>
+            <p className="text-[14px] text-muted">Valori predefiniti del preventivo. I cambi scritti qui servono solo quando quelli aggiornati non sono raggiungibili. Le spese ZRH sono quelle della prima versione di Cargonova.</p>
           </div>
           <button
             className="btn-primary"
@@ -207,6 +210,8 @@ export function ImpostazioniPage() {
         </div>
         <div className="panel grid grid-cols-2 gap-3 p-4 md:grid-cols-4">
           <Num label="Margine %" v={pricing.marginPct} set={(v) => setPricing({ ...pricing, marginPct: v })} />
+          <Num label={`Addizionale ${pricing.quoteCurrency}`} v={pricing.marginFixed} set={(v) => setPricing({ ...pricing, marginFixed: v })} />
+          <Num label="Maggiorazione cambio %" v={pricing.fxMarkupPct} set={(v) => setPricing({ ...pricing, fxMarkupPct: v })} />
           <div>
             <label className="label">Valuta offerta</label>
             <input className="field num uppercase" maxLength={3} value={pricing.quoteCurrency} onChange={(e) => setPricing({ ...pricing, quoteCurrency: e.target.value.toUpperCase() })} />

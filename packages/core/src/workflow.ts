@@ -57,7 +57,8 @@ export type PraticaField =
   | 'booking_ref'
   | 'etd'
   | 'atd'
-  | 'ata';
+  | 'ata'
+  | 'fatture_verificate';
 
 export interface Level {
   n: 1 | 2 | 3 | 4 | 5;
@@ -90,7 +91,7 @@ export const LEVELS: Level[] = [
 export const STEPS: Step[] = [
   { n: 1, level: 1, title: 'Analisi RFQ', description: 'Validazione merce ADR, pesi, tratte e Incoterms estratti dalla richiesta.', actors: ['llm', 'db'], requiredDocs: [['rfq_email']], requiredFields: ['cliente', 'modalita', 'origine', 'destinazione', 'peso_kg'] },
   { n: 2, level: 1, title: 'Richiesta noli', description: 'Interrogazione API vettori e listini agenti.', actors: ['api', 'db'] },
-  { n: 3, level: 1, title: 'Offerta formale', description: 'Calcolo dazi, assicurazione e margine; invio offerta.', actors: ['db', 'llm'], requiredDocs: [['offerta']], requiredFields: ['incoterm'] },
+  { n: 3, level: 1, title: 'Offerta formale', description: 'Calcolo dazi, assicurazione e margine; offerta in PDF su carta intestata da allegare alla mail.', actors: ['db', 'llm'], requiredDocs: [['offerta']], requiredFields: ['incoterm'] },
 
   { n: 4, level: 2, title: 'Apertura pratica', description: "Il database genera il numero file dalla conferma d'ordine.", actors: ['db'], requiredDocs: [['conferma_ordine']], requiredFields: ['numero_file'] },
   { n: 5, level: 2, title: 'Booking vettore', description: 'Prenotazione spazio nave/aereo e lettura PDF del booking.', actors: ['llm', 'human'], requiredDocs: [['booking_confirmation']], requiredFields: ['booking_ref', 'etd'] },
@@ -104,7 +105,7 @@ export const STEPS: Step[] = [
   { n: 11, level: 4, title: 'Tracking ATD', description: 'Registrazione partenza reale, trasbordi e ritardi.', actors: ['db', 'api'], requiredFields: ['atd'] },
   { n: 12, level: 4, title: 'Consegna e POD', description: 'Sdoganamento import e verifica firma POD con AI Vision.', actors: ['vision'], requiredDocs: [['pod']], requiredFields: ['ata'] },
 
-  { n: 13, level: 5, title: 'Fatture passive', description: 'Estrazione voci da fatture vettori e dogana, confronto con il preventivo.', actors: ['llm', 'db'], requiredDocs: [['fattura_passiva']] },
+  { n: 13, level: 5, title: 'Fatture passive', description: 'Estrazione voci da fatture vettori e dogana, confronto con il preventivo e controllo aggiuntivo prima della chiusura.', actors: ['llm', 'db', 'human'], requiredDocs: [['fattura_passiva']], requiredFields: ['fatture_verificate'] },
   { n: 14, level: 5, title: 'Fattura attiva', description: 'Addebito extra (soste, demurrage/detention) e giustificativi per il cliente.', actors: ['db', 'llm'], requiredDocs: [['fattura_attiva']] },
   { n: 15, level: 5, title: 'Profit & Loss', description: 'Calcolo margine netto, indicizzazione fascicolo e chiusura pratica.', actors: ['db'] },
 ];
@@ -151,6 +152,7 @@ const FIELD_LABELS: Record<PraticaField, string> = {
   etd: 'ETD',
   atd: 'ATD',
   ata: 'ATA',
+  fatture_verificate: 'Controllo fatture passive',
 };
 
 function isFilled(v: unknown): boolean {
@@ -174,7 +176,7 @@ export function stepBlockers(stepN: number, ctx: GateContext): Blocker[] {
     }
   }
   for (const f of step.requiredFields ?? []) {
-    if (!isFilled(ctx.fields[f])) blockers.push({ kind: 'field', message: `Compila ${FIELD_LABELS[f]}`, ref: f });
+    if (!isFilled(ctx.fields[f])) blockers.push({ kind: 'field', message: f === 'fatture_verificate' ? 'Esegui il controllo delle fatture passive' : `Compila ${FIELD_LABELS[f]}`, ref: f });
   }
   return blockers;
 }

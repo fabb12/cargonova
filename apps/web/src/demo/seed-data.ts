@@ -1,7 +1,7 @@
 import type { CostLine } from '@cargonova/core';
 
 /** Richieste di esempio (aziende inventate) in fasi diverse del workflow. */
-export const DEMO_RFQS: { text: string; upTo: number; carrier?: string; mode?: 'sea'; ageH?: number }[] = [
+export const DEMO_RFQS: { text: string; upTo: number; carrier?: string; mode?: 'sea'; ageH?: number; volo?: string; awb?: string }[] = [
   {
     upTo: 0,
     ageH: 1,
@@ -40,6 +40,8 @@ logistica@vinimonferrato.it`,
     upTo: 6,
     ageH: 50,
     carrier: 'Thai Airways Cargo',
+    volo: 'TG970',
+    awb: '217-12345675',
     text: `Hello, please quote air freight from Shenzhen to Zurich, EXW.
 Goods: lithium battery packs, 1 pallet 120x100x150 cm, total gross weight 310 kg. UN3481 class 9.
 Ready date 08/01/2027.
@@ -64,6 +66,8 @@ paolo@tessituraconti.it`,
     upTo: 12,
     ageH: 120,
     carrier: 'Lufthansa Cargo',
+    volo: 'LH400',
+    awb: '020-76543213',
     text: `Buongiorno, quotazione per spedizione aerea da Bologna a New York, resa DDP.
 Merce: piastrelle decorative, 3 colli 60x40x50 cm, peso lordo totale 85 kg, valore 12500 EUR.
 Merce pronta il 22/12/2026.

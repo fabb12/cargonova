@@ -4,15 +4,16 @@ import { Link } from 'react-router';
 import { api, type Dashboard } from '../api';
 import { Manifest } from '../components/Manifest';
 import { Pipeline } from '../components/Phases';
-import { ErrorNote, Lane, ModeIcon, Spinner, fmtDate, money, useAsync } from '../components/ui';
+import { ErrorNote, Lane, MacroTabs, ModeIcon, Spinner, fmtDate, money, useAsync } from '../components/ui';
 
 const raw = new Date().toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 const today = raw.charAt(0).toUpperCase() + raw.slice(1);
 
 export function DashboardPage() {
   const [level, setLevel] = useState<number | undefined>();
-  const dash = useAsync(() => api.dashboard());
-  const list = useAsync(() => api.pratiche(level ? { livello: String(level) } : {}), [level]);
+  const [macro, setMacro] = useState('');
+  const dash = useAsync(() => api.dashboard(macro), [macro]);
+  const list = useAsync(() => api.pratiche({ ...(level ? { livello: String(level) } : {}), ...(macro ? { macro } : {}) }), [level, macro]);
   const d = dash.data;
   const phase = d?.livelli.find((l) => l.n === level);
 
@@ -47,9 +48,12 @@ export function DashboardPage() {
       ) : (
         <>
           <section className="mb-8" aria-labelledby="pipeline">
-            <h2 id="pipeline" className="mb-3 text-[17px] font-bold">
-              Pratiche aperte per fase
-            </h2>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+              <h2 id="pipeline" className="text-[17px] font-bold">
+                Pratiche aperte per fase
+              </h2>
+              <MacroTabs value={macro} onChange={setMacro} counts={d.macro} />
+            </div>
             <Pipeline levels={d.livelli} selected={level} onSelect={setLevel} />
           </section>
 
@@ -76,12 +80,11 @@ export function DashboardPage() {
 }
 
 function Kpis({ d }: { d: Dashboard }) {
-  const lv = (n: number) => d.livelli.find((l) => l.n === n)?.pratiche ?? 0;
   const t = d.kpi.tempoRispostaRfqOre;
   const items = [
     { label: 'Pratiche aperte', value: String(d.kpi.attive), note: `${d.stati.chiusa ?? 0} chiuse` },
-    { label: 'Offerte in preparazione', value: String(lv(1)), note: t === null ? 'Tempo di risposta da misurare' : `Risposta media ${t < 1 ? '< 1 h' : `${t} h`}` },
-    { label: 'Merce in viaggio', value: String(lv(4)), note: `${d.agenda.filter((a) => a.tipo === 'arrivo').length} arrivi in calendario` },
+    { label: 'Offerte in preparazione', value: String(d.kpi.inQuotazione), note: t === null ? 'Tempo di risposta da misurare' : `Risposta media ${t < 1 ? '< 1 h' : `${t} h`}` },
+    { label: 'Merce in viaggio', value: String(d.kpi.inViaggio), note: `${d.kpi.arrivi} arrivi in calendario` },
     { label: 'Margine preventivato', value: money(d.kpi.marginePreventivato), note: d.kpi.winRate === null ? 'Nessuna offerta chiusa' : `Offerte accettate ${d.kpi.winRate}%` },
   ];
   return (

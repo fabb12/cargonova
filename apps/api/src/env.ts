@@ -9,5 +9,11 @@ export interface Env {
   GMAIL_CLIENT_ID?: string;
   GMAIL_CLIENT_SECRET?: string;
   GMAIL_REFRESH_TOKEN?: string;
+  /** Caselle dedicate: le mail lette da qui sono già classificate import o export */
+  GMAIL_REFRESH_TOKEN_IMPORT?: string;
+  GMAIL_REFRESH_TOKEN_EXPORT?: string;
   GMAIL_QUERY?: string;
+  /** Cambi XE (facoltativo): senza queste chiavi si usano i cambi BCE */
+  XE_ACCOUNT_ID?: string;
+  XE_API_KEY?: string;
 }

@@ -1,14 +1,20 @@
-import { MODE_LABELS, chargeableWeight, priceQuote, type CostLine, type TransportMode } from '@cargonova/core';
-import { Bot, Plus, Save, Trash2 } from 'lucide-react';
+import { CATEGORY_LABELS as CATS, GRUPPI_AEREO, MODE_LABELS, chargeableWeight, gruppoDi, macroOf, modesOf, priceQuote, quoteInputDaVoci, rebaseFx, round, vociOfferta, type CostLine, type GruppoAereo, type TransportMode } from '@cargonova/core';
+import { Bot, ListPlus, Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
-import { api } from '../api';
+import { api, type Cambi } from '../api';
 import { runLocal } from '../local-llm';
-import { EngineNote, PageHeader, fmtNum, money, useAsync, useToast } from '../components/ui';
+import { EngineNote, MacroTabs, PageHeader, fmtDate, fmtNum, money, useAsync, useToast } from '../components/ui';
 
-const CATS: Record<string, string> = { freight: 'Nolo', origin: 'Origine', destination: 'Destino', customs: 'Dogana', insurance: 'Assicurazione', transport: 'Trasporto', other: 'Altro' };
 const BASES: Record<string, string> = { per_kg: '/kg tassabile', per_cbm: '/m³', per_unit: '× unità', flat: 'forfait', percent_of_value: '% valore merce', percent_of_freight: '% del nolo' };
-const CAT_COLOR: Record<string, string> = { freight: 'bg-pine', origin: 'bg-teal', destination: 'bg-harbor', customs: 'bg-amber', insurance: 'bg-ember', transport: 'bg-mint/500', other: 'bg-stone-300' };
+const CAT_COLOR: Record<string, string> = { freight: 'bg-pine', origin: 'bg-teal', destination: 'bg-harbor', customs: 'bg-amber', insurance: 'bg-ember', transport: 'bg-mint', other: 'bg-stone-300' };
+
+/** Le tre voci del nolo aereo: A nolo, B sbarco, C consegna. */
+const treVoci = (ccy: string): CostLine[] => [
+  { code: 'A', label: 'Nolo aereo', category: 'freight', gruppo: 'nolo', basis: 'per_kg', rate: 0, currency: 'USD', source: 'manuale' },
+  { code: 'B', label: 'Sbarco', category: 'destination', gruppo: 'sbarco', basis: 'flat', rate: 0, currency: ccy, source: 'manuale' },
+  { code: 'C', label: 'Consegna', category: 'transport', gruppo: 'consegna', basis: 'flat', rate: 0, currency: ccy, source: 'manuale' },
+];
 
 export function PreventivoPage() {
   const toast = useToast();
@@ -26,22 +32,48 @@ export function PreventivoPage() {
   const [goodsCurrency, setGoodsCurrency] = useState('EUR');
   const [quoteCurrency, setQuoteCurrency] = useState('CHF');
   const [marginPct, setMarginPct] = useState(10);
-  const [fx, setFx] = useState<Record<string, number>>({ USD: 0.86, EUR: 0.94 });
+  const [marginFixed, setMarginFixed] = useState(0);
+  const [fxMarkupPct, setFxMarkupPct] = useState(2);
+  const [cambi, setCambi] = useState<Cambi>({ base: 'CHF', rates: {}, fonte: 'manuale', data: null, lettiAt: null });
   const [lines, setLines] = useState<CostLine[]>([]);
   const [agentText, setAgentText] = useState<string>((loc.state as { text?: string } | null)?.text ?? '');
   const [engine, setEngine] = useState<{ provider: string; model: string; fallback: boolean }>();
   const [busy, setBusy] = useState<string>();
 
+  // Se la valuta dell'offerta cambia prima che arrivino i nuovi cambi, quelli in memoria si riesprimono
+  const fx = useMemo(() => rebaseFx(cambi.rates, cambi.base, quoteCurrency), [cambi, quoteCurrency]);
+  const setTasso = (c: string, v: number) => setCambi({ base: quoteCurrency, rates: { ...fx, [c]: v }, fonte: 'manuale', data: null, lettiAt: null });
+
+  async function leggiCambi(aggiorna = false) {
+    setBusy('fx');
+    try {
+      const r = await api.fx(quoteCurrency, aggiorna);
+      setCambi(r);
+      if (aggiorna) toast(r.fonte === 'manuale' ? 'Cambi online non raggiungibili: uso quelli delle Impostazioni' : `Cambi ${r.fonte} aggiornati`, r.fonte === 'manuale' ? 'error' : 'ok');
+    } catch (e) {
+      toast((e as Error).message, 'error');
+    } finally {
+      setBusy((b) => (b === 'fx' ? undefined : b));
+    }
+  }
+  const pronto = !!settings.data;
   useEffect(() => {
-    const s = settings.data?.pricing;
-    if (!s) return;
-    setQuoteCurrency(s.quoteCurrency);
-    setMarginPct(s.marginPct);
-    setFx(s.fx);
-  }, [settings.data]);
+    if (!pronto || !/^[A-Z]{3}$/.test(quoteCurrency)) return;
+    leggiCambi();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pronto, quoteCurrency]);
 
   useEffect(() => {
+    const s = settings.data?.pricing;
+    if (!s || pratica.loading) return;
     const p = pratica.data?.pratica;
+    // Riquotazione: si riparte dal preventivo salvato, con i cambi aggiornati
+    const prec = p && (p.preventivo ?? quoteInputDaVoci(pratica.data!.voci, p));
+    setQuoteCurrency(prec?.quoteCurrency ?? s.quoteCurrency);
+    setMarginPct(prec?.marginPct ?? s.marginPct);
+    setMarginFixed(prec ? (prec.marginFixed ?? 0) : (s.marginFixed ?? 0));
+    setFxMarkupPct(prec?.fxMarkupPct ?? s.fxMarkupPct ?? 2);
+    if (prec) setLines(prec.lines);
     if (!p) return;
     if (p.modalita) setMode(p.modalita as TransportMode);
     if (p.pesoKg) setGrossKg(p.pesoKg);
@@ -50,15 +82,15 @@ export function PreventivoPage() {
       setGoodsValue(p.merce.goodsValue);
       if (p.merce.goodsCurrency) setGoodsCurrency(p.merce.goodsCurrency);
     }
-  }, [pratica.data]);
+  }, [settings.data, pratica.data, pratica.loading]);
 
   const result = useMemo(() => {
     try {
-      return priceQuote({ mode, grossKg, cbm, goodsValue, goodsCurrency, quoteCurrency, fx, marginPct, lines });
+      return priceQuote({ mode, grossKg, cbm, goodsValue, goodsCurrency, quoteCurrency, fx, marginPct, marginFixed, fxMarkupPct, lines });
     } catch (e) {
       return undefined;
     }
-  }, [mode, grossKg, cbm, goodsValue, goodsCurrency, quoteCurrency, fx, marginPct, lines]);
+  }, [mode, grossKg, cbm, goodsValue, goodsCurrency, quoteCurrency, fx, marginPct, marginFixed, fxMarkupPct, lines]);
 
   async function parseAgent() {
     setBusy('parse');
@@ -88,9 +120,9 @@ export function PreventivoPage() {
     if (!praticaId) return;
     setBusy('save');
     try {
-      await api.savePreventivo(praticaId, { mode, grossKg, cbm, goodsValue, goodsCurrency, quoteCurrency, fx, marginPct, lines });
-      toast('Preventivo salvato nella pratica');
-      nav(`/pratiche/${praticaId}`);
+      await api.savePreventivo(praticaId, { mode, grossKg, cbm, goodsValue, goodsCurrency, quoteCurrency, fx, marginPct, marginFixed, fxMarkupPct, lines });
+      toast('Preventivo salvato: ora puoi generare l’offerta in PDF');
+      nav(`/pratiche/${praticaId}?tab=offerta`);
     } catch (e) {
       toast((e as Error).message, 'error');
       setBusy(undefined);
@@ -100,16 +132,24 @@ export function PreventivoPage() {
   const updLine = (i: number, patch: Partial<CostLine>) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
   const kg = chargeableWeight(mode, grossKg, cbm);
   const p = pratica.data?.pratica;
+  const riquota = p?.totaleOfferta != null;
+  // Si mostrano i cambi delle valute usate, più dollaro ed euro
+  const valute = [...new Set(['USD', 'EUR', ...lines.map((l) => l.currency), ...(goodsValue ? [goodsCurrency] : [])])].filter((c) => /^[A-Z]{3}$/.test(c) && c !== quoteCurrency);
+  const voci = result && lines.length ? vociOfferta(result, mode) : [];
+  const incompleto = !!result && result.lines.length !== lines.length;
+  const vuoti = mode === 'air' && lines.length ? GRUPPI_AEREO.slice(0, 3).filter((g) => !voci.some((v) => v.codice === g.codice)) : [];
 
   return (
     <>
       <PageHeader
-        title="Preventivo"
+        title={riquota ? 'Riquota' : 'Preventivo'}
         subtitle={p ? `Per la pratica ${p.numeroFile ?? 'in bozza'} di ${p.clienteAzienda ?? 'cliente'}. Il calcolo si aggiorna mentre modifichi.` : 'Incolla la quotazione di un agente o costruisci le voci a mano. Il calcolo si aggiorna mentre modifichi.'}
       />
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="min-w-0 space-y-6">
+          <MacroTabs value={macroOf(mode) ?? ''} onChange={(m) => macroOf(mode) !== m && setMode(modesOf(m)[0])} tutte={false} />
+
           <section className="panel p-4">
             <label className="label" htmlFor="agent">
               Quotazione dell'agente o del vettore
@@ -127,9 +167,9 @@ export function PreventivoPage() {
             <div>
               <label className="label">Modalità</label>
               <select className="field" value={mode} onChange={(e) => setMode(e.target.value as TransportMode)}>
-                {Object.entries(MODE_LABELS).map(([k, l]) => (
+                {modesOf(macroOf(mode)).map((k) => (
                   <option key={k} value={k}>
-                    {l}
+                    {MODE_LABELS[k]}
                   </option>
                 ))}
               </select>
@@ -143,10 +183,31 @@ export function PreventivoPage() {
             <NumField label="Valore merce" value={goodsValue ?? 0} onChange={(v) => setGoodsValue(v || undefined)} />
             <TextField label="Valuta merce" value={goodsCurrency} onChange={setGoodsCurrency} />
             <TextField label="Valuta offerta" value={quoteCurrency} onChange={setQuoteCurrency} />
-            <NumField label="Margine %" value={marginPct} onChange={setMarginPct} />
-            {Object.entries(fx).map(([c, r]) => (
-              <NumField key={c} label={`1 ${c} = ? ${quoteCurrency}`} value={r} onChange={(v) => setFx({ ...fx, [c]: v })} />
-            ))}
+          </section>
+
+          <section className="panel p-4" aria-labelledby="cambi">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 id="cambi" className="text-[15px] font-bold">
+                  Cambio {fxMarkupPct ? `+ ${fmtNum(fxMarkupPct)}%` : ''}
+                </h2>
+                <p className="text-[12px] text-muted">
+                  {cambi.fonte === 'manuale' ? 'Cambi inseriti a mano' : cambi.fonte === 'esempio' ? 'Cambi di esempio della demo' : `Fonte ${cambi.fonte}${cambi.data ? `, ${fmtDate(cambi.data)}` : ''}`}. La maggiorazione vale per i costi in valuta estera.
+                </p>
+              </div>
+              <button className="btn-ghost" onClick={() => leggiCambi(true)} disabled={busy === 'fx'}>
+                <RefreshCw size={15} className={busy === 'fx' ? 'animate-spin' : ''} aria-hidden /> Aggiorna cambi
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+              <NumField label="Maggiorazione %" value={fxMarkupPct} onChange={setFxMarkupPct} />
+              {valute.map((c) => (
+                <div key={c}>
+                  <NumField label={`1 ${c} in ${quoteCurrency}`} value={fx[c] ?? 0} onChange={(v) => setTasso(c, v)} />
+                  <p className="num mt-1 text-[12px] text-muted">applicato {fx[c] ? fmtNum(round(fx[c] * (1 + fxMarkupPct / 100), 4), 4) : '—'}</p>
+                </div>
+              ))}
+            </div>
           </section>
 
           <section className="panel min-w-0 overflow-hidden" aria-label="Voci di costo">
@@ -171,11 +232,22 @@ export function PreventivoPage() {
                     <div className="col-span-2 sm:col-span-3 2xl:col-span-1">
                       <label className={lab}>Voce</label>
                       <input className="field py-1.5" value={l.label} onChange={(e) => updLine(i, { label: e.target.value })} aria-label="Voce" />
-                      <div className="mt-0.5 truncate text-[11px] text-muted">{priced?.explain} · fonte {l.source}</div>
+                      <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-muted">
+                        <span className="truncate">{priced?.explain} · fonte {l.source}</span>
+                        {mode === 'air' && (
+                          <select className="shrink-0 rounded border border-rule bg-white px-1 py-0.5 text-[12px] font-semibold text-ink" value={gruppoDi(l)} onChange={(e) => updLine(i, { gruppo: e.target.value as GruppoAereo })} aria-label="Voce dell'offerta">
+                            {GRUPPI_AEREO.map((g) => (
+                              <option key={g.id} value={g.id}>
+                                {g.codice} - {g.label}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                      </div>
                     </div>
                     <div>
                       <label className={lab}>Categoria</label>
-                      <select className="field py-1.5" value={l.category} onChange={(e) => updLine(i, { category: e.target.value as CostLine['category'] })} aria-label="Categoria">
+                      <select className="field py-1.5" value={l.category} onChange={(e) => updLine(i, { category: e.target.value as CostLine['category'], gruppo: undefined })} aria-label="Categoria">
                         {Object.entries(CATS).map(([k, v]) => (
                           <option key={k} value={k}>
                             {v}
@@ -220,6 +292,11 @@ export function PreventivoPage() {
                 );
               })}
             </ul>
+            {mode === 'air' && lines.length === 0 && (
+              <button className="btn-ghost m-3 mb-0" onClick={() => setLines(treVoci(quoteCurrency))}>
+                <ListPlus size={15} aria-hidden /> Inserisci le 3 voci: nolo, sbarco, consegna
+              </button>
+            )}
             <button
               className="m-3 inline-flex items-center gap-1 text-[13px] font-semibold text-pine"
               onClick={() => setLines((ls) => [...ls, { code: `M${ls.length + 1}`, label: 'Nuova voce', category: 'other', basis: 'flat', rate: 0, currency: quoteCurrency, source: 'manuale' }])}
@@ -234,8 +311,48 @@ export function PreventivoPage() {
             <div className="text-[13px] font-semibold text-stone-400">Prezzo al cliente</div>
             <div className="num text-[34px] font-semibold leading-tight">{money(result?.sellTotal, quoteCurrency)}</div>
             <div className="mt-1 text-[13px] text-stone-400">
-              costi <span className="num text-paper">{money(result?.costTotal, quoteCurrency)}</span> + margine <span className="num text-ember">{money(result?.margin, quoteCurrency)}</span>
+              costi <span className="num text-paper">{money(result?.costTotal, quoteCurrency)}</span>
             </div>
+            {p?.totaleOfferta != null && p.valuta === quoteCurrency && result && Math.abs(result.sellTotal - p.totaleOfferta) >= 0.01 && (
+              <div className="mt-1 text-[13px] text-stone-400">
+                offerta attuale <span className="num text-paper">{money(p.totaleOfferta, quoteCurrency)}</span> ({result.sellTotal > p.totaleOfferta ? '+' : ''}
+                {fmtNum(result.sellTotal - p.totaleOfferta)})
+              </div>
+            )}
+
+            <div className={`mt-4 rounded-lg p-3 ring-1 ${result && result.margin < 0 ? 'bg-red-900/40 ring-red-400/60' : 'bg-ember/15 ring-ember/60'}`}>
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-[13px] font-bold text-orange-200">Margine</span>
+                <span className="num text-[24px] font-bold leading-none text-white">{fmtNum(result?.marginOnCostPct ?? 0, 1)}%</span>
+              </div>
+              <div className="num mt-1 flex justify-between gap-2 text-[13px] text-orange-100">
+                <span>{money(result?.margin, quoteCurrency)}</span>
+                <span>{fmtNum(result?.marginOnSellPct ?? 0, 1)}% sul prezzo</span>
+              </div>
+              <div className="mt-3 grid grid-cols-2 gap-2 [&_.label]:text-orange-100">
+                <NumField label="Margine %" value={marginPct} onChange={setMarginPct} />
+                <NumField label={`Addizionale ${quoteCurrency}`} value={marginFixed} onChange={setMarginFixed} />
+              </div>
+              <p className="mt-2 text-[12px] text-orange-100/80">Uso interno: nell’offerta il margine non compare.</p>
+            </div>
+
+            {voci.length > 0 && (
+              <div className="mt-5">
+                <h2 className="mb-1.5 text-[13px] font-semibold text-stone-400">Come lo vede il cliente</h2>
+                <dl className="space-y-1.5 text-[13px]">
+                  {voci.map((v) => (
+                    <div key={v.codice} className="flex items-center justify-between gap-3">
+                      <dt>
+                        <span className="mr-2 font-bold text-sky">{v.codice}</span>
+                        {v.label}
+                      </dt>
+                      <dd className="num">{money(v.importo, quoteCurrency)}</dd>
+                    </div>
+                  ))}
+                </dl>
+                {vuoti.length > 0 && <p className="mt-2 text-[12px] text-orange-200">Senza costi, non compare: {vuoti.map((g) => g.label.toLowerCase()).join(', ')}.</p>}
+              </div>
+            )}
 
             {result && result.costTotal > 0 && (
               <>
@@ -253,7 +370,7 @@ export function PreventivoPage() {
                       <div key={k} className="flex items-center justify-between">
                         <dt className="flex items-center gap-2 text-stone-300">
                           <span className={`h-2 w-2 rounded-sm ${CAT_COLOR[k]}`} />
-                          {CATS[k]}
+                          {CATS[k as keyof typeof CATS]}
                         </dt>
                         <dd className="num">{money(v, quoteCurrency)}</dd>
                       </div>
@@ -267,7 +384,7 @@ export function PreventivoPage() {
               </p>
             ))}
             {praticaId ? (
-              <button className="btn mt-5 w-full bg-ember text-paper hover:bg-amber" onClick={save} disabled={!lines.length || busy === 'save'}>
+              <button className="btn mt-5 w-full bg-ember text-paper hover:bg-amber" onClick={save} disabled={!lines.length || incompleto || !result || busy === 'save'}>
                 <Save size={16} aria-hidden /> Salva nella pratica
               </button>
             ) : (
