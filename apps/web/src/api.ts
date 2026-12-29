@@ -275,6 +275,8 @@ export interface Settings {
     ritorno: string;
     account: { email: string; collegatoAt: string; ultimoControllo: string | null; errore: string | null } | null;
     automazione: Automazione;
+    /** L'AI valuta anche le mail dubbie di chi non è in anagrafica */
+    valutaTutti: boolean;
   };
   connettori: { noli: 'simulato' | 'off'; cargowise: 'simulato' | 'off'; vettori: { id: string; nome: string }[] };
 }

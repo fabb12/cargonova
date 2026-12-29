@@ -373,7 +373,7 @@ on('GET', '/api/auth/status', () => ({ setupRequired: false }));
 on('GET', '/api/auth/me', () => ({ utente: DEMO_USER }));
 on('POST', '/api/auth/logout', () => ({ ok: true }));
 on('GET', '/api/utenti', () => [DEMO_USER]);
-on('GET', '/api/settings', () => ({ llm_routing: db.settings.llm_routing, pricing: db.settings.pricing, gmail: { configured: false, caselle: [], credenziali: false, ritorno: 'https://cargonova.example/api/gmail/ritorno', account: null, automazione: db.settings.automazione?.livello ?? 'offerta' }, connettori: { ...db.settings.connettori, vettori: [] } }));
+on('GET', '/api/settings', () => ({ llm_routing: db.settings.llm_routing, pricing: db.settings.pricing, gmail: { configured: false, caselle: [], credenziali: false, ritorno: 'https://cargonova.example/api/gmail/ritorno', account: null, automazione: db.settings.automazione?.livello ?? 'offerta', valutaTutti: Boolean(db.settings.automazione?.tutti) }, connettori: { ...db.settings.connettori, vettori: [] } }));
 on('GET', '/api/azienda', () => db.settings.azienda);
 on('PUT', '/api/azienda', (_m, b) => (db.settings.azienda = b));
 on('GET', '/api/fx', (_m, _b, url) => {

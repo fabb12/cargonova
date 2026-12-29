@@ -4,7 +4,7 @@
  * da Google. In alternativa valgono i refresh token salvati come secret (caselle import ed export).
  * La posta non viene mai modificata: si legge e, su richiesta dell'operatore, si creano bozze.
  */
-import { creaMime, type Direzione } from '@cargonova/core';
+import { creaMime, type Direzione, type Part } from '@cargonova/core';
 import { eq, sql } from 'drizzle-orm';
 import type { DB } from './db/client';
 import { impostazioni } from './db/schema';
@@ -28,7 +28,15 @@ export interface InboundEmail {
   /** Newsletter e risposte automatiche */
   massiva: boolean;
   direzione: Direzione | null;
-  allegati: string[];
+  allegati: Allegato[];
+}
+
+interface Allegato {
+  nome: string;
+  mime: string;
+  bytes: number;
+  id?: string;
+  data?: string;
 }
 
 export interface AccountGmail {
@@ -39,6 +47,8 @@ export interface AccountGmail {
   origine: string;
   ultimoControllo?: string;
   errore?: string | null;
+  /** 1 = ci sono mail importate da elaborare */
+  coda?: number;
 }
 
 export interface Casella {
@@ -47,6 +57,7 @@ export interface Casella {
   /** Si leggono solo le mail arrivate dopo il collegamento */
   dal?: string;
   origine?: string;
+  coda?: boolean;
 }
 
 export const oauthPronto = (env: Env) => Boolean(env.GMAIL_CLIENT_ID && env.GMAIL_CLIENT_SECRET);
@@ -84,6 +95,11 @@ export async function segnaControllo(d: DB, errore: string | null) {
     .where(eq(impostazioni.chiave, CHIAVE));
 }
 
+/** Ricorda al giro successivo che ci sono mail da elaborare: vale anche se risponde un'altra istanza. */
+export async function segnaCoda(d: DB, coda: boolean) {
+  await d.update(impostazioni).set({ valore: sql`json_set(${impostazioni.valore}, '$.coda', ${coda ? 1 : 0})` }).where(eq(impostazioni.chiave, CHIAVE));
+}
+
 /** Caselle collegate: l'account scelto in Impostazioni e quelle eventuali nei secret. */
 export async function caselle(env: Env, d: DB): Promise<Casella[]> {
   if (!oauthPronto(env)) return [];
@@ -93,7 +109,7 @@ export async function caselle(env: Env, d: DB): Promise<Casella[]> {
   const a = await getAccount(d);
   if (a) {
     try {
-      out.push({ id: 'generale', refreshToken: await decifra(env, a.token), dal: a.collegatoAt, origine: a.origine });
+      out.push({ id: 'generale', refreshToken: await decifra(env, a.token), dal: a.collegatoAt, origine: a.origine, coda: Boolean(a.coda) });
     } catch {
       await segnaControllo(d, 'Le credenziali Google dell’app sono cambiate: ricollega l’account');
     }
@@ -174,8 +190,8 @@ function b64url(s: string) {
 
 type GPart = { mimeType: string; filename?: string; body?: { data?: string; attachmentId?: string; size: number }; parts?: GPart[] };
 
-function walk(part: GPart, out: { text: string[]; html: string[]; allegati: string[] }) {
-  if (part.filename) out.allegati.push(part.filename);
+function walk(part: GPart, out: { text: string[]; html: string[]; allegati: Allegato[] }) {
+  if (part.filename) out.allegati.push({ nome: part.filename, mime: part.mimeType, bytes: part.body?.size ?? 0, id: part.body?.attachmentId, data: part.body?.data });
   else if (part.mimeType === 'text/plain' && part.body?.data) out.text.push(b64url(part.body.data));
   else if (part.mimeType === 'text/html' && part.body?.data) out.html.push(b64url(part.body.data));
   part.parts?.forEach((p) => walk(p, out));
@@ -206,7 +222,7 @@ export async function leggiMail(token: string, casella: Casella, id: string): Pr
   if (!r.ok) throw new Error(`Gmail non risponde (${r.status})`);
   const m = (await r.json()) as { id: string; threadId: string; internalDate?: string; payload: GPart & { headers: { name: string; value: string }[] } };
   const h = (n: string) => m.payload.headers.find((x) => x.name.toLowerCase() === n)?.value ?? '';
-  const out = { text: [] as string[], html: [] as string[], allegati: [] as string[] };
+  const out = { text: [] as string[], html: [] as string[], allegati: [] as Allegato[] };
   walk(m.payload, out);
   const testo = out.text.join('\n').trim();
   return {
@@ -220,6 +236,37 @@ export async function leggiMail(token: string, casella: Casella, id: string): Pr
     massiva: Boolean(h('list-unsubscribe')) || /bulk|list|junk/i.test(h('precedence')) || /^auto-/i.test(h('auto-submitted')),
     allegati: out.allegati,
   };
+}
+
+/** Limiti per mail: il Worker ha poca memoria e i modelli rifiutano richieste troppo grandi. */
+const MAX_PDF = 3;
+const MAX_BYTES = 5 * 1024 * 1024;
+
+/** Scarica i PDF di una mail per farli leggere all'AI. Non vengono conservati. */
+export async function scaricaPdf(token: string, casella: Casella, id: string): Promise<{ parti: Part[]; letti: string[]; saltati: string[] }> {
+  const out = { parti: [] as Part[], letti: [] as string[], saltati: [] as string[] };
+  let bytes = 0;
+  for (const a of (await leggiMail(token, casella, id))?.allegati ?? []) {
+    if (a.mime !== 'application/pdf' && !/\.pdf$/i.test(a.nome)) continue;
+    if (out.parti.length >= MAX_PDF || bytes + a.bytes > MAX_BYTES) {
+      out.saltati.push(a.nome);
+      continue;
+    }
+    let data = a.data;
+    if (!data && a.id) {
+      const r = await fetch(`${API}/messages/${id}/attachments/${a.id}`, { headers: { authorization: `Bearer ${token}` } });
+      if (r.ok) data = ((await r.json()) as { data?: string }).data;
+    }
+    if (!data) {
+      out.saltati.push(a.nome);
+      continue;
+    }
+    bytes += a.bytes;
+    const b = data.replace(/-/g, '+').replace(/_/g, '/').replace(/=+$/, '');
+    out.parti.push({ type: 'file', mediaType: 'application/pdf', data: b.padEnd(Math.ceil(b.length / 4) * 4, '='), name: a.nome });
+    out.letti.push(a.nome);
+  }
+  return out;
 }
 
 /** Crea nella casella giusta una bozza con il PDF già allegato: l'operatore la rilegge e preme Invia. */
