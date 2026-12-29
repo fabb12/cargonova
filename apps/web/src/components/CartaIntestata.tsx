@@ -1,8 +1,9 @@
 import { DEFAULT_AZIENDA, creaOffertaDati, priceQuote, type Azienda } from '@cargonova/core';
-import { Eye, Save, Upload } from 'lucide-react';
+import { Download, Eye, Save, Upload } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
-import { pdfOfferta } from '../offerta-pdf';
+import { pdfOfferta, scarica } from '../offerta-pdf';
+import { PdfPagine } from './PdfPagine';
 import { ErrorNote, Modal, Spinner, useAsync, useToast } from './ui';
 
 const KB = 1024;
@@ -12,7 +13,7 @@ export function CartaIntestata({ isAdmin }: { isAdmin: boolean }) {
   const toast = useToast();
   const q = useAsync(() => api.azienda());
   const [a, setA] = useState<Azienda>(DEFAULT_AZIENDA);
-  const [prova, setProva] = useState<string>();
+  const [prova, setProva] = useState<{ bytes: Uint8Array<ArrayBuffer>; nome: string }>();
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (q.data) setA(q.data);
@@ -68,8 +69,7 @@ export function CartaIntestata({ isAdmin }: { isAdmin: boolean }) {
         { clienteAzienda: 'Cliente di prova Srl', clienteNome: 'Mario Rossi', clienteEmail: null, modalita: 'air', direzione: 'import', incoterm: 'EXW', origine: { city: 'Shanghai', country: 'CN' }, destinazione: { city: 'Zurigo', country: 'CH' }, merce: { description: 'Merce di esempio' }, adr: false },
         input, priceQuote(input), a, { numero: 'PROVA', revisione: 1, data: oggi, validaFino: oggi, transitTime: a.transitAereo, linkAccettazione: `${location.origin}/` },
       );
-      const { bytes } = await pdfOfferta({ dati });
-      setProva(URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' })));
+      setProva(await pdfOfferta({ dati }));
     } catch (e) {
       toast(`Anteprima non riuscita: ${(e as Error).message}`, 'error');
     }
@@ -120,15 +120,11 @@ export function CartaIntestata({ isAdmin }: { isAdmin: boolean }) {
         {a.sfondo && numero('margineBassoMm', 'Spazio in basso, mm')}
       </fieldset>
       {prova && (
-        <Modal
-          title="Anteprima carta intestata"
-          wide
-          onClose={() => {
-            URL.revokeObjectURL(prova);
-            setProva(undefined);
-          }}
-        >
-          <iframe title="Anteprima" src={prova} className="h-[72dvh] w-full rounded-lg border border-rule" />
+        <Modal title="Anteprima carta intestata" wide onClose={() => setProva(undefined)}>
+          <button className="btn-ghost mb-3" onClick={() => scarica(prova.bytes, prova.nome, 'application/pdf')}>
+            <Download size={15} aria-hidden /> Scarica PDF
+          </button>
+          <PdfPagine bytes={prova.bytes} label="Anteprima carta intestata" />
         </Modal>
       )}
     </section>
