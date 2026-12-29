@@ -37,7 +37,7 @@ import type { Env } from './env';
 import { cambi } from './fx';
 import { caselle, collega, creaBozzaGmail, getAccount, indirizzoRitorno, oauthPronto, scollega, urlConsenso } from './gmail';
 import { DEFAULT_PRICING, getSetting, putSetting } from './impostazioni';
-import { elaboraMail, elaboraProssima, elencoInbox, getAutomazione, getConnettori, giroPosta, importaPosta, pulisciPosta, salvaPreventivo } from './posta';
+import { elaboraMail, elaboraProssima, elencoInbox, getAutomazione, getConnettori, getPosta, giroPosta, importaPosta, pulisciPosta, salvaPreventivo } from './posta';
 import { migra } from './migra';
 import { getRouting, keyFor, logRun, providerStatus, resolveTask, runTask } from './llm';
 import { PAGINA_HEADERS, accettaOfferta, emettiOfferta, getAzienda, oggi, paginaMessaggio, paginaOfferta } from './offerte';
@@ -161,7 +161,7 @@ app.onError((err, c) => {
 const ConnettoriInput = z.object({ noli: z.enum(['simulato', 'off']), cargowise: z.enum(['simulato', 'off']) });
 app.get('/settings', async (c) => {
   const d = db(c);
-  const [tutte, account] = await Promise.all([caselle(c.env, d), getAccount(d)]);
+  const [tutte, account, posta] = await Promise.all([caselle(c.env, d), getAccount(d), getPosta(d)]);
   return c.json({
     llm_routing: await getRouting(db(c)),
     pricing: await getSetting(db(c), 'pricing', DEFAULT_PRICING),
@@ -171,7 +171,8 @@ app.get('/settings', async (c) => {
       credenziali: oauthPronto(c.env),
       ritorno: indirizzoRitorno(new URL(c.req.url).origin),
       account: account ? { email: account.email, collegatoAt: account.collegatoAt, ultimoControllo: account.ultimoControllo ?? null, errore: account.errore ?? null } : null,
-      automazione: await getAutomazione(d),
+      automazione: posta.livello,
+      valutaTutti: Boolean(posta.tutti),
     },
     connettori: { ...(await getConnettori(db(c))), vettori: vettoriCollegati(c.env) },
   });
@@ -181,7 +182,7 @@ app.put('/settings/:key', soloAdmin, async (c) => {
   const key = c.req.param('key')!;
   if (!['llm_routing', 'pricing', 'connettori', 'automazione'].includes(key)) return c.json({ error: 'Impostazione sconosciuta' }, 400);
   const corpo = await c.req.json();
-  await putSetting(db(c), key, key === 'connettori' ? ConnettoriInput.parse(corpo) : key === 'automazione' ? z.object({ livello: z.enum(AUTOMAZIONI) }).parse(corpo) : corpo);
+  await putSetting(db(c), key, key === 'connettori' ? ConnettoriInput.parse(corpo) : key === 'automazione' ? z.object({ livello: z.enum(AUTOMAZIONI), tutti: z.boolean().default(false) }).parse(corpo) : corpo);
   return c.json({ ok: true });
 });
 

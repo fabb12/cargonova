@@ -57,6 +57,13 @@ export const RfqExtractionSchema = z.object({
 });
 export type RfqExtraction = z.infer<typeof RfqExtractionSchema>;
 
+/** Di cosa parla una mail che le regole non hanno riconosciuto come richiesta. */
+export const ValutazioneMailSchema = z.object({
+  tipo: z.enum(['richiesta_cliente', 'quotazione_vettore', 'altro']),
+  motivo: z.string().describe('Perché, in italiano, in meno di 12 parole'),
+});
+export type ValutazioneMail = z.infer<typeof ValutazioneMailSchema>;
+
 /** Email di quotazione di un agente/vettore (il caso d'uso principale della v1). */
 export const CarrierQuoteSchema = z.object({
   agent: nstr(),

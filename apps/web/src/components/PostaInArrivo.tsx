@@ -26,7 +26,7 @@ const quando = (iso: string) => new Date(iso).toLocaleString('it-IT', { day: 'nu
 export function PostaInArrivo({ gmail, isAdmin, onChanged }: { gmail: Settings['gmail']; isAdmin: boolean; onChanged: () => void }) {
   const toast = useToast();
   const [sp, setSp] = useSearchParams();
-  const [livello, setLivello] = useState(gmail.automazione);
+  const [scelta, setScelta] = useState({ livello: gmail.automazione, tutti: gmail.valutaTutti });
   const box = useRef<HTMLElement>(null);
   const a = gmail.account;
 
@@ -40,14 +40,15 @@ export function PostaInArrivo({ gmail, isAdmin, onChanged }: { gmail: Settings['
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [esito]);
 
-  async function cambia(v: Automazione) {
-    const prima = livello;
-    setLivello(v);
+  async function cambia(v: Partial<typeof scelta>) {
+    const prima = scelta;
+    const nuova = { ...prima, ...v };
+    setScelta(nuova);
     try {
-      await api.saveSetting('automazione', { livello: v });
+      await api.saveSetting('automazione', nuova);
       toast('Automatismo aggiornato');
     } catch (e) {
-      setLivello(prima);
+      setScelta(prima);
       toast((e as Error).message, 'error');
     }
   }
@@ -129,17 +130,26 @@ export function PostaInArrivo({ gmail, isAdmin, onChanged }: { gmail: Settings['
           </h3>
           {LIVELLI.map((l) => (
             <label key={l.id} className="flex cursor-pointer items-start gap-2 py-1.5">
-              <input type="radio" name="automazione" className="mt-1 h-4 w-4 accent-pine" checked={livello === l.id} onChange={() => cambia(l.id)} />
+              <input type="radio" name="automazione" className="mt-1 h-4 w-4 accent-pine" checked={scelta.livello === l.id} onChange={() => cambia({ livello: l.id })} />
               <span>
                 <span className="block text-[14px] font-semibold">{l.label}</span>
                 <span className="block text-[13px] text-muted">{l.testo}</span>
               </span>
             </label>
           ))}
+          {scelta.livello !== 'proposta' && (
+            <label className="mt-2 flex cursor-pointer items-start gap-2 border-t border-rule pt-3">
+              <input type="checkbox" className="mt-1 h-4 w-4 accent-pine" checked={scelta.tutti} onChange={(e) => cambia({ tutti: e.target.checked })} />
+              <span>
+                <span className="block text-[14px] font-semibold">Fai valutare all’AI anche i mittenti sconosciuti</span>
+                <span className="block text-[13px] text-muted">Trova le richieste dei clienti nuovi scritte in modo insolito, ma così il provider AI riceve anche le tue mail personali. Quelle che non sono di lavoro vengono poi cancellate dall’app.</span>
+              </span>
+            </label>
+          )}
         </fieldset>
       </div>
       <p className="mt-2 text-[13px] text-muted">
-        L’app esamina le mail arrivate dopo il collegamento e salva solo quelle di trasporto: delle altre non conserva il contenuto. In Gmail non cambia nulla. Se una richiesta non viene riconosciuta, assegnale in Gmail l’etichetta <b>cargonova</b>.
+        L’app esamina le mail arrivate dopo il collegamento e salva solo quelle di trasporto e quelle dei clienti in anagrafica: delle altre non conserva il contenuto. L’AI legge le richieste, con i PDF allegati, e valuta le mail dubbie dei clienti in anagrafica. In Gmail non cambia nulla. Se una richiesta non viene riconosciuta, assegnale in Gmail l’etichetta <b>cargonova</b>.
       </p>
     </section>
   );
