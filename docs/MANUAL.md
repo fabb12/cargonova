@@ -2,6 +2,8 @@
 
 Cargonova follows a shipment from the customer's email to the final accounts. It reads requests, prepares the quote and the offer, and always tells you the next step. **Nothing is ever sent to the customer automatically**: you check the offer and send it.
 
+In the app, the main sections open with an animation showing the screens or the diagram. It starts by itself when you reach it; use the buttons below it to pause, watch again or go step by step.
+
 ## At a glance
 
 1. A customer emails you. The app opens the shipment file, works out the price and prepares the PDF offer.
