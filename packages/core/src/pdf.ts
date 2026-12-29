@@ -4,7 +4,7 @@
  */
 import { PDFDocument, PDFName, PDFString, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFEmbeddedPage, type PDFPage } from 'pdf-lib';
 import { DIREZIONE_LABELS } from './macro';
-import { dataIt, importo, numeroOfferta, type Azienda, type OffertaDati } from './offerta';
+import { AVVISO_SIMULATA, dataIt, importo, numeroOfferta, type Azienda, type OffertaDati } from './offerta';
 import { MODE_LABELS, type TransportMode } from './pricing';
 
 const A4: [number, number] = [595.28, 841.89];
@@ -236,6 +236,10 @@ export async function offertaPdf(o: OffertaDati, carta: Pick<Azienda, 'logo' | '
   const pagine = doc.getPages();
   pagine.forEach((p, i) => {
     page = p;
+    if (o.simulata) {
+      page.drawRectangle({ x: 0, y: A4[1] - 20, width: A4[0], height: 20, color: rgb(0.73, 0.11, 0.11) });
+      testo(AVVISO_SIMULATA, (A4[0] - bold.widthOfTextAtSize(AVVISO_SIMULATA, 9)) / 2, A4[1] - 13.5, 9, bold, rgb(1, 1, 1));
+    }
     if (!sfondo) {
       linea(46);
       if (o.azienda.piede) avvolgi(o.azienda.piede, W - 90, 7.5).slice(0, 2).forEach((r, j) => testo(r, X, 35 - j * 9, 7.5, reg, GRIGIO));

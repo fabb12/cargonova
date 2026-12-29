@@ -3,6 +3,7 @@
  * necessari, testo della mail e messaggio MIME con il PDF già allegato.
  */
 import type { Direzione } from './macro';
+import { haNoliSimulati } from './noli';
 import { MODE_LABELS, chargeableWeight, round, type CostCategory, type GruppoAereo, type QuoteInput, type QuoteResult, type TransportMode } from './pricing';
 
 export interface Azienda {
@@ -82,7 +83,11 @@ export interface OffertaDati {
   azienda: Pick<Azienda, 'nome' | 'indirizzo' | 'localita' | 'piva' | 'telefono' | 'email' | 'web' | 'piede'>;
   /** Link del comando «Accetta offerta» */
   linkAccettazione: string | null;
+  /** Contiene noli simulati: il documento esce marcato «di prova» */
+  simulata?: boolean;
 }
+
+export const AVVISO_SIMULATA = 'OFFERTA DI PROVA CON NOLI SIMULATI, NON VALIDA';
 
 /* ------------------------------- voci di vendita ------------------------------- */
 
@@ -247,6 +252,7 @@ export function creaOffertaDati(
     condizioni: azienda.condizioni,
     azienda: { nome: azienda.nome, indirizzo: azienda.indirizzo, localita: azienda.localita, piva: azienda.piva, telefono: azienda.telefono, email: azienda.email, web: azienda.web, piede: azienda.piede },
     linkAccettazione: o.linkAccettazione,
+    ...(haNoliSimulati(input.lines) ? { simulata: true } : {}),
   };
 }
 
@@ -280,7 +286,7 @@ export function emailOfferta(o: OffertaDati): { to: string; subject: string; bod
     'Cordiali saluti',
     o.azienda.nome || 'Ufficio Spedizioni',
   ];
-  return { to: o.cliente.email ?? '', subject: `Offerta ${numeroOfferta(o)} - ${o.origine} / ${o.destinazione}`, body: righe.join('\n') };
+  return { to: o.cliente.email ?? '', subject: `${o.simulata ? '[PROVA] ' : ''}Offerta ${numeroOfferta(o)} - ${o.origine} / ${o.destinazione}`, body: righe.join('\n') };
 }
 
 /* ---------------------------------- MIME ---------------------------------- */

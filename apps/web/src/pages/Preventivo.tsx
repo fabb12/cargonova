@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { api, type Cambi } from '../api';
 import { runLocal } from '../local-llm';
+import { NoliVettori } from '../components/NoliVettori';
 import { EngineNote, MacroTabs, PageHeader, fmtDate, fmtNum, money, useAsync, useToast } from '../components/ui';
 
 const BASES: Record<string, string> = { per_kg: '/kg tassabile', per_cbm: '/m³', per_unit: '× unità', flat: 'forfait', percent_of_value: '% valore merce', percent_of_freight: '% del nolo' };
@@ -36,6 +37,7 @@ export function PreventivoPage() {
   const [fxMarkupPct, setFxMarkupPct] = useState(2);
   const [cambi, setCambi] = useState<Cambi>({ base: 'CHF', rates: {}, fonte: 'manuale', data: null, lettiAt: null });
   const [lines, setLines] = useState<CostLine[]>([]);
+  const [vettore, setVettore] = useState<string>();
   const [agentText, setAgentText] = useState<string>((loc.state as { text?: string } | null)?.text ?? '');
   const [engine, setEngine] = useState<{ provider: string; model: string; fallback: boolean }>();
   const [busy, setBusy] = useState<string>();
@@ -74,6 +76,7 @@ export function PreventivoPage() {
     setMarginFixed(prec ? (prec.marginFixed ?? 0) : (s.marginFixed ?? 0));
     setFxMarkupPct(prec?.fxMarkupPct ?? s.fxMarkupPct ?? 2);
     if (prec) setLines(prec.lines);
+    setVettore(prec?.vettore);
     if (!p) return;
     if (p.modalita) setMode(p.modalita as TransportMode);
     if (p.pesoKg) setGrossKg(p.pesoKg);
@@ -96,6 +99,7 @@ export function PreventivoPage() {
     setBusy('parse');
     try {
       const r = await api.parseCarrier(agentText, grossKg, cbm);
+      setVettore(undefined);
       if (r.clientSide) {
         const local = await runLocal.carrier(r.model, agentText);
         setLines(local.data.charges.map((c, i) => ({ code: `L${i + 1}`, label: c.label, category: c.category, basis: c.basis, rate: c.rate, currency: c.currency, minimum: c.minimum ?? undefined, source: 'llm' })));
@@ -120,7 +124,7 @@ export function PreventivoPage() {
     if (!praticaId) return;
     setBusy('save');
     try {
-      await api.savePreventivo(praticaId, { mode, grossKg, cbm, goodsValue, goodsCurrency, quoteCurrency, fx, marginPct, marginFixed, fxMarkupPct, lines });
+      await api.savePreventivo(praticaId, { mode, grossKg, cbm, goodsValue, goodsCurrency, quoteCurrency, fx, marginPct, marginFixed, fxMarkupPct, lines, vettore });
       toast('Preventivo salvato: ora puoi generare l’offerta in PDF');
       nav(`/pratiche/${praticaId}?tab=offerta`);
     } catch (e) {
@@ -129,7 +133,7 @@ export function PreventivoPage() {
     }
   }
 
-  const updLine = (i: number, patch: Partial<CostLine>) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
+  const updLine = (i: number, patch: Partial<CostLine>) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch, ...('rate' in patch && l.source === 'simulato' ? { source: 'manuale' as const } : {}) } : l)));
   const kg = chargeableWeight(mode, grossKg, cbm);
   const p = pratica.data?.pratica;
   const riquota = p?.totaleOfferta != null;
@@ -184,6 +188,17 @@ export function PreventivoPage() {
             <TextField label="Valuta merce" value={goodsCurrency} onChange={setGoodsCurrency} />
             <TextField label="Valuta offerta" value={quoteCurrency} onChange={setQuoteCurrency} />
           </section>
+
+          <NoliVettori
+            input={{ mode, grossKg, cbm, goodsValue, goodsCurrency, quoteCurrency, fx, fxMarkupPct }}
+            tratta={{ origine: p?.origine?.city, destinazione: p?.destinazione?.city }}
+            scelto={vettore}
+            onScegli={(o) => {
+              setLines(o.lines);
+              setVettore(o.vettore);
+              toast(`Voci di ${o.vettore} inserite nel preventivo`);
+            }}
+          />
 
           <section className="panel p-4" aria-labelledby="cambi">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">

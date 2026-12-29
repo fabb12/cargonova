@@ -1,4 +1,4 @@
-import type { Azienda, Blocker, EsitoFatture, OffertaDati, CarrierQuote, CostLine, Draft, LevelDef, ProviderInfo, QuoteInput, QuoteResult, RfqExtraction, TaskRouting } from './types';
+import type { Azienda, Blocker, EsitoFatture, OffertaDati, OffertaNolo, CarrierQuote, CostLine, Draft, LevelDef, ProviderInfo, QuoteInput, QuoteResult, RfqExtraction, TaskRouting } from './types';
 
 export class ApiError extends Error {
   constructor(message: string, public status: number, public data: any) {
@@ -69,6 +69,7 @@ export interface Pratica {
   rfq: RfqExtraction | null;
   origineRichiesta: string;
   note: string | null;
+  cargowiseId: string | null;
   createdAt: string;
   updatedAt: string;
   stepCompletati?: number;
@@ -94,6 +95,17 @@ export interface Documento {
   storageKey: string | null;
   estratto: Record<string, any> | null;
   estrattoDa: string | null;
+  fonte: 'cargowise' | null;
+  cargowiseRef: string | null;
+  createdAt: string;
+}
+
+export interface EventoCargoWise {
+  id: string;
+  direzione: 'in' | 'out';
+  evento: string;
+  messaggio: string;
+  simulato: boolean;
   createdAt: string;
 }
 
@@ -155,6 +167,7 @@ export interface PraticaFull {
   voci: Voce[];
   blockers: Record<number, Blocker[]>;
   offerte: Offerta[];
+  eventi: EventoCargoWise[];
   checkFatture: EsitoFatture[];
   pl: {
     preventivo: { costi: number; ricavi: number; margine: number };
@@ -221,6 +234,7 @@ export interface Settings {
   llm_routing: TaskRouting;
   pricing: { quoteCurrency: string; fx: Record<string, number>; marginPct: number; marginFixed: number; fxMarkupPct: number; zrh: { transpedDoganaChf: number; speseImportZrhChf: number; taxZrhChf: number } };
   gmail: { configured: boolean; caselle: ('generale' | 'import' | 'export')[] };
+  connettori: { noli: 'simulato' | 'off'; cargowise: 'simulato' | 'off'; vettori: { id: string; nome: string }[] };
 }
 
 export type TaskRun<T> =
@@ -257,6 +271,10 @@ export const api = {
   addVoce: (id: string, v: Partial<Voce>) => req<PraticaFull>('POST', `/pratiche/${id}/voci`, v),
   deleteVoce: (id: string) => req<{ ok: true }>('DELETE', `/voci/${id}`),
   savePreventivo: (id: string, input: QuoteInput) => req<{ quote: QuoteResult; pratica: PraticaFull }>('POST', `/pratiche/${id}/preventivo`, input),
+  noli: (b: { mode: string; grossKg: number; cbm: number; origine?: string | null; destinazione?: string | null }) => req<{ offerte: OffertaNolo[]; simulati: boolean; errori: string[] }>('POST', '/quote/noli', b),
+  cargowiseRicevi: (id: string) => req<{ messaggio: string; pratica: PraticaFull }>('POST', `/pratiche/${id}/cargowise/ricevi`),
+  cargowiseInvia: (id: string) => req<{ messaggio: string; pratica: PraticaFull }>('POST', `/pratiche/${id}/cargowise/invia`),
+  cargowiseAzzera: (id: string) => req<{ messaggio: string; pratica: PraticaFull }>('DELETE', `/pratiche/${id}/cargowise/simulazione`),
   verificaFatture: (id: string) => req<PraticaFull>('POST', `/pratiche/${id}/verifica-fatture`),
   creaOfferta: (id: string, b: { validaFino?: string; transitTime?: string; note?: string }) => req<{ offertaId: string; pratica: PraticaFull }>('POST', `/pratiche/${id}/offerte`, b),
   accettaOfferta: (id: string) => req<PraticaFull>('POST', `/offerte/${id}/accetta`),

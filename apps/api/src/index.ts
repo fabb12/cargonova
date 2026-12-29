@@ -2,8 +2,10 @@ import {
   DEFAULT_ZRH,
   LEVELS,
   STEPS,
+  stepBlockers,
   buildAirExwZrhLines,
   chargeableWeight,
+  confrontaDocumenti,
   crossCheck,
   draftEmail,
   extractCarrierQuote,
@@ -16,6 +18,8 @@ import {
   complete,
   listModels,
   PROVIDERS,
+  DOC_LABELS,
+  type DocType,
   type ProviderId,
   type CostLine,
   type DraftKind,
@@ -34,8 +38,10 @@ import type { Env } from './env';
 import { cambi } from './fx';
 import { caselle, classify, creaBozzaGmail, fetchUnread, gmailConfigured, markProcessed } from './gmail';
 import { getRouting, keyFor, logRun, providerStatus, resolveTask } from './llm';
-import { PAGINA_HEADERS, accettaOfferta, emettiOfferta, getAzienda, paginaMessaggio, paginaOfferta } from './offerte';
-import { completeStep, convert, createPratica, loadPratica, nextNumeroFile, praticaFromRfq, reopenStep } from './services';
+import { PAGINA_HEADERS, accettaOfferta, emettiOfferta, getAzienda, oggi, paginaMessaggio, paginaOfferta } from './offerte';
+import { azzeraSimulazione, simulaInvioDocumenti, simulaProssimo } from './connettori/cargowise';
+import { cercaNoli, vettoriCollegati } from './connettori/noli';
+import { avanza, completeStep, convert, createPratica, gateContext, loadPratica, nextNumeroFile, praticaFromRfq, reopenStep } from './services';
 
 type App = { Bindings: Env; Variables: { db: DB; utente: Utente } };
 const app = new Hono<App>().basePath('/api');
@@ -153,6 +159,12 @@ const DEFAULT_PRICING = {
   zrh: DEFAULT_ZRH,
 };
 
+/** Finché le API non sono collegate si può lavorare con dati finti, oppure spegnere il simulatore. */
+const ConnettoriInput = z.object({ noli: z.enum(['simulato', 'off']), cargowise: z.enum(['simulato', 'off']) });
+type Connettori = z.infer<typeof ConnettoriInput>;
+const DEFAULT_CONNETTORI: Connettori = { noli: 'simulato', cargowise: 'simulato' };
+const getConnettori = (d: DB) => getSetting(d, 'connettori', DEFAULT_CONNETTORI);
+
 async function getSetting<T>(d: DB, key: string, fallback: T): Promise<T> {
   const row = await d.select().from(impostazioni).where(eq(impostazioni.chiave, key)).get();
   return row ? ({ ...fallback, ...(row.valore as object) } as T) : fallback;
@@ -163,13 +175,14 @@ app.get('/settings', async (c) => {
     llm_routing: await getRouting(db(c)),
     pricing: await getSetting(db(c), 'pricing', DEFAULT_PRICING),
     gmail: { configured: gmailConfigured(c.env), caselle: caselle(c.env).map((x) => x.id) },
+    connettori: { ...(await getConnettori(db(c))), vettori: vettoriCollegati(c.env) },
   });
 });
 
 app.put('/settings/:key', soloAdmin, async (c) => {
   const key = c.req.param('key')!;
-  if (!['llm_routing', 'pricing'].includes(key)) return c.json({ error: 'Impostazione sconosciuta' }, 400);
-  const valore = await c.req.json();
+  if (!['llm_routing', 'pricing', 'connettori'].includes(key)) return c.json({ error: 'Impostazione sconosciuta' }, 400);
+  const valore = key === 'connettori' ? ConnettoriInput.parse(await c.req.json()) : await c.req.json();
   await db(c)
     .insert(impostazioni)
     .values({ chiave: key, valore })
@@ -291,6 +304,14 @@ app.post('/quote/calculate', async (c) => {
   return c.json(priceQuote(input));
 });
 
+/** Step 2: noli dei vettori per la tratta. Senza API collegate risponde il simulatore, se attivo. */
+app.post('/quote/noli', async (c) => {
+  const r = z
+    .object({ mode: z.enum(['air', 'sea_lcl', 'sea_fcl', 'road', 'express']), grossKg: z.number().min(0), cbm: z.number().min(0), origine: z.string().max(120).nullish(), destinazione: z.string().max(120).nullish() })
+    .parse(await c.req.json());
+  return c.json(await cercaNoli(c.env, { ...r, oggi: oggi() }, (await getConnettori(db(c))).noli === 'simulato'));
+});
+
 app.post('/quote/carrier-parse', async (c) => {
   const { text, grossKg, cbm } = z.object({ text: z.string().min(10), grossKg: z.number().optional(), cbm: z.number().optional() }).parse(await c.req.json());
   const res = await runTask(c, 'carrier_quote', (cfg) => extractCarrierQuote(cfg, text));
@@ -389,13 +410,30 @@ app.post('/pratiche/:id/numero-file', async (c) => {
 app.post('/pratiche/:id/steps/:n/complete', async (c) => {
   const r = await completeStep(db(c), c.req.param('id'), Number(c.req.param('n')), c.get('utente').nome);
   if (!r.ok) return c.json({ error: r.error, blockers: 'blockers' in r ? r.blockers : undefined }, r.status as 404);
-  return c.json(await loadPratica(db(c), c.req.param('id')));
+  // Se i dati successivi sono già arrivati da CargoWise l'iter prosegue da solo
+  return c.json(await avanza(db(c), c.req.param('id')));
 });
 
 app.post('/pratiche/:id/steps/:n/reopen', async (c) => {
   await reopenStep(db(c), c.req.param('id'), Number(c.req.param('n')));
   return c.json(await loadPratica(db(c), c.req.param('id')));
 });
+
+/* --------------------------------- CargoWise -------------------------------- */
+
+const cambiPratica = (c: Context<App>) => async (base: string): Promise<Record<string, number>> => (await cambi(c.env, db(c), base, await getSetting(db(c), 'pricing', DEFAULT_PRICING))).rates;
+
+async function cargowise(c: Context<App>, fn: (d: DB, id: string) => ReturnType<typeof simulaProssimo>, soloAttivo = true) {
+  const d = db(c);
+  const id = c.req.param('id')!;
+  if (soloAttivo && (await getConnettori(d)).cargowise !== 'simulato') return c.json({ error: 'CargoWise non è ancora collegato e la simulazione è disattivata in Impostazioni' }, 409);
+  const r = await fn(d, id);
+  if (!r.ok) return c.json({ error: r.error }, r.status);
+  return c.json({ messaggio: r.messaggio, pratica: await loadPratica(d, id) });
+}
+app.post('/pratiche/:id/cargowise/ricevi', (c) => cargowise(c, (d, id) => simulaProssimo(d, id, cambiPratica(c))));
+app.post('/pratiche/:id/cargowise/invia', (c) => cargowise(c, simulaInvioDocumenti));
+app.delete('/pratiche/:id/cargowise/simulazione', (c) => cargowise(c, azzeraSimulazione, false));
 
 /* --------------------------------- Documenti -------------------------------- */
 
@@ -624,10 +662,12 @@ app.post('/pratiche/:id/bozza', async (c) => {
 app.post('/pratiche/:id/cross-check', async (c) => {
   const praticaId = c.req.param('id');
   const docs = await db(c).select().from(documenti).where(eq(documenti.praticaId, praticaId)).all();
-  const usable = docs.filter((d) => d.estratto && ['commercial_invoice', 'packing_list', 'bl_draft', 'awb_draft'].includes(d.tipo));
-  if (usable.length < 2) return c.json({ error: 'Servono almeno due documenti letti dall’AI (fattura, packing list, B/L o AWB)' }, 400);
+  const usable = docs.filter((d) => d.estratto && ['commercial_invoice', 'packing_list', 'bl_draft', 'awb_draft', 'cmr'].includes(d.tipo));
+  if (usable.length < 2) return c.json({ error: 'Servono almeno due documenti letti dall’AI (fattura, packing list, B/L, AWB o CMR)' }, 400);
   const res = await runTask(c, 'cross_check', (cfg) => crossCheck(cfg, usable.map((d) => ({ name: `${d.tipo} – ${d.nomeFile}`, data: d.estratto }))), praticaId);
   if (!res.clientSide) {
+    // Senza LLM si confrontano i campi principali a regole
+    if (res.provider === 'demo') res.data = confrontaDocumenti(usable.map((d) => ({ name: DOC_LABELS[d.tipo as DocType], data: d.estratto })));
     const alerts = res.data.discrepancies.map((x) => ({ severity: x.severity, message: `${x.field}: ${x.suggestion}` }));
     await db(c).update(checklistStep).set({ alertAi: alerts }).where(and(eq(checklistStep.praticaId, praticaId), eq(checklistStep.step, 8)));
   }
@@ -682,15 +722,19 @@ app.get('/dashboard', async (c) => {
     .get();
   // Cose da gestire e agenda: calcolate sulle pratiche aperte (PoC: fino a 100)
   const aperte = await d.select().from(pratiche).where(or(eq(pratiche.stato, 'attiva'), eq(pratiche.stato, 'bozza'))).orderBy(pratiche.createdAt).limit(100).all();
+  // Due letture per tutte le pratiche: D1 limita le query per richiesta
+  const inCorso = or(eq(pratiche.stato, 'attiva'), eq(pratiche.stato, 'bozza'));
+  const [passi, docs] = await Promise.all([
+    d.select({ praticaId: checklistStep.praticaId, step: checklistStep.step }).from(checklistStep).innerJoin(pratiche, eq(pratiche.id, checklistStep.praticaId)).where(and(inCorso, eq(checklistStep.stato, 'completato'))).all(),
+    d.selectDistinct({ praticaId: documenti.praticaId, tipo: documenti.tipo }).from(documenti).innerJoin(pratiche, eq(pratiche.id, documenti.praticaId)).where(inCorso).all(),
+  ]);
   const attenzione = [];
   const visibili = macro ? aperte.filter((p) => macroOf(p.modalita) === macro) : aperte;
   for (const p of visibili) {
-    const full = await loadPratica(d, p.id);
-    if (!full) continue;
-    const done = full.steps.filter((s) => s.stato === 'completato').map((s) => s.step);
+    const done = passi.filter((s) => s.praticaId === p.id).map((s) => s.step);
     const next = STEPS.find((s) => !done.includes(s.n));
     if (!next) continue;
-    const bl = full.blockers[next.n] ?? [];
+    const bl = stepBlockers(next.n, gateContext(p, done, docs.filter((x) => x.praticaId === p.id)));
     attenzione.push({ praticaId: p.id, numeroFile: p.numeroFile, cliente: p.clienteAzienda ?? p.clienteNome, origine: p.origine, destinazione: p.destinazione, modalita: p.modalita, adr: p.adr, step: { n: next.n, title: next.title }, motivo: bl[0]?.message ?? null, bloccata: bl.length > 0, createdAt: p.createdAt });
   }
   const agenda = visibili

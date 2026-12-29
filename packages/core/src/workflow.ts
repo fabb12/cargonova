@@ -12,6 +12,7 @@ export type Actor = 'db' | 'llm' | 'vision' | 'api' | 'human';
 export type DocType =
   | 'rfq_email'
   | 'offerta'
+  | 'accettazione'
   | 'conferma_ordine'
   | 'booking_confirmation'
   | 'pickup_order'
@@ -20,6 +21,7 @@ export type DocType =
   | 'eur1'
   | 'bl_draft'
   | 'awb_draft'
+  | 'cmr'
   | 'dae'
   | 'pre_alert'
   | 'pod'
@@ -30,6 +32,7 @@ export type DocType =
 export const DOC_LABELS: Record<DocType, string> = {
   rfq_email: 'Email RFQ',
   offerta: 'Offerta',
+  accettazione: 'Accettazione del cliente',
   conferma_ordine: "Conferma d'ordine",
   booking_confirmation: 'Conferma booking',
   pickup_order: 'Ordine di ritiro',
@@ -38,6 +41,7 @@ export const DOC_LABELS: Record<DocType, string> = {
   eur1: 'Certificato EUR.1',
   bl_draft: 'Bozza B/L',
   awb_draft: 'Bozza AWB',
+  cmr: 'CMR',
   dae: 'DAE',
   pre_alert: 'Pre-Alert',
   pod: 'POD firmata',
@@ -93,12 +97,12 @@ export const STEPS: Step[] = [
   { n: 2, level: 1, title: 'Richiesta noli', description: 'Interrogazione API vettori e listini agenti.', actors: ['api', 'db'] },
   { n: 3, level: 1, title: 'Offerta formale', description: 'Calcolo dazi, assicurazione e margine; offerta in PDF su carta intestata da allegare alla mail.', actors: ['db', 'llm'], requiredDocs: [['offerta']], requiredFields: ['incoterm'] },
 
-  { n: 4, level: 2, title: 'Apertura pratica', description: "Il database genera il numero file dalla conferma d'ordine.", actors: ['db'], requiredDocs: [['conferma_ordine']], requiredFields: ['numero_file'] },
+  { n: 4, level: 2, title: 'Apertura pratica', description: "La conferma d'ordine arriva da CargoWise e genera il numero file.", actors: ['api', 'db'], requiredDocs: [['conferma_ordine']], requiredFields: ['numero_file'] },
   { n: 5, level: 2, title: 'Booking vettore', description: 'Prenotazione spazio nave/aereo e lettura PDF del booking.', actors: ['llm', 'human'], requiredDocs: [['booking_confirmation']], requiredFields: ['booking_ref', 'etd'] },
   { n: 6, level: 2, title: 'Ordine di ritiro', description: "L'LLM redige il pick-up per il trasportatore.", actors: ['llm'], requiredDocs: [['pickup_order']] },
 
   { n: 7, level: 3, title: 'Documenti merce', description: 'Parsing di fattura, packing list e certificati EUR.1.', actors: ['llm'], requiredDocs: [['commercial_invoice'], ['packing_list']] },
-  { n: 8, level: 3, title: 'Cross-check titoli', description: 'Confronto automatico tra fattura e bozza B/L o AWB.', actors: ['llm', 'db'], requiredDocs: [['bl_draft', 'awb_draft']] },
+  { n: 8, level: 3, title: 'Cross-check titoli', description: 'Confronto automatico tra fattura e bozza B/L, AWB o CMR.', actors: ['llm', 'db'], requiredDocs: [['bl_draft', 'awb_draft', 'cmr']] },
   { n: 9, level: 3, title: 'Bolla doganale', description: 'Emissione DAE e gestione controlli canale giallo/rosso.', actors: ['db', 'human'], requiredDocs: [['dae']] },
 
   { n: 10, level: 4, title: 'Invio Pre-Alert', description: "L'LLM assembla titolo, fattura e certificati per l'agente estero.", actors: ['llm'], requiredDocs: [['pre_alert']] },

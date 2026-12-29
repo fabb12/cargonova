@@ -13,7 +13,7 @@ Web app (PWA) che porta una pratica di spedizione internazionale dalla richiesta
 | Fase | Step | Cosa succede |
 |---|---|---|
 | 1. Quotazione | 1–3 | L'LLM legge l'email RFQ e compila la scheda; segnala i dati mancanti; il motore preventivi calcola noli, spese, assicurazione e margine |
-| 2. Booking | 4–6 | Numero file automatico, lettura PDF del booking, bozza dell'ordine di ritiro |
+| 2. Booking | 4–6 | Conferma d'ordine da CargoWise e numero file automatico, lettura PDF del booking, bozza dell'ordine di ritiro |
 | 3. Documenti e dogana | 7–9 | Lettura di fattura e packing list, controllo incrociato con B/L o AWB, DAE |
 | 4. In viaggio | 10–12 | Pre-Alert, ATD/ATA, verifica POD con AI Vision |
 | 5. Fatturazione | 13–15 | Fatture passive vs preventivo, extra (soste, demurrage), P&L |
@@ -28,6 +28,15 @@ Funzioni trasversali:
 - **Offerta in PDF su carta intestata**, numerata e con revisioni, pronta come allegato di una bozza Gmail o di un file `.eml`. Il comando «Accetta offerta» nel PDF apre una pagina di conferma: l'app mostra un pop-up, archivia la conferma e scrive nelle note documenti e contatti necessari.
 - **Tracking aereo** da numero di volo e AWB (con controllo della cifra finale), con collegamenti a Flightradar24, FlightAware e Track-Trace.
 - **Controllo fatture passive**: doppioni, costi non previsti e scostamenti dal preventivo; lo step 13 si chiude solo dopo la verifica.
+- **Noli dei vettori e CargoWise (simulati)**: le API non sono ancora collegate. Al loro posto due simulatori producono dati finti, riconoscibili dal prefisso `SIM-` ed eliminabili, per provare l'iter fino alla chiusura.
+
+### Dopo l'accettazione dell'offerta
+
+1. Il cliente accetta: si chiudono gli step 1–3. **Non è ancora la conferma d'ordine.**
+2. CargoWise manda la **conferma d'ordine**, che apre la pratica e genera il numero file (step 4).
+3. Arrivano booking, ritiro, documenti, dogana, partenza, consegna e fatture: ogni evento compila i dati mancanti, senza sovrascrivere quelli inseriti a mano, e chiude il suo step.
+4. Restano sempre all'operatore il controllo incrociato (8), il controllo delle fatture passive (13) e il P&L (15).
+5. I documenti nati in Cargonova si allineano a CargoWise dalla scheda *CargoWise* della pratica.
 
 ## Architettura
 

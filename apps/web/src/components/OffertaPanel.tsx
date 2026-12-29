@@ -136,6 +136,7 @@ export function OffertaPanel({ data, onChanged }: { data: PraticaFull; onChanged
               <div className="text-[13px] text-muted">
                 <span className="num font-semibold text-ink">{money(o.totale, o.valuta)}</span> · margine <span className="num">{money(o.margine, o.valuta)}</span> · {fmtDate(o.createdAt)}
               </div>
+              {o.dati.simulata && <div className="text-[13px] font-semibold text-red-700">Offerta di prova: i noli sono simulati. Non inviarla al cliente.</div>}
               {o.stato === 'accettata' ? (
                 <div className="text-[13px] text-green-800">
                   Accettata da {o.accettataDa} il {fmtDate(o.accettataAt)}

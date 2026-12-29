@@ -1,13 +1,14 @@
-import { CATEGORY_LABELS, DOC_LABELS, LEVELS, MODE_LABELS, STEPS, macroOf, parseAwb, stepsOfLevel, trackingAereo, type DocType } from '@cargonova/core';
-import { AlertTriangle, ArrowLeft, Bot, Check, CircleAlert, Copy, ExternalLink, FileText, Hash, Mail, Paperclip, Plane, RotateCcw, ShieldCheck, Trash2, Upload } from 'lucide-react';
+import { CATEGORY_LABELS, DOC_LABELS, LEVELS, MODE_LABELS, STEPS, isSimulato, macroOf, parseAwb, stepsOfLevel, trackingAereo, type DocType } from '@cargonova/core';
+import { AlertTriangle, ArrowLeft, Bot, Check, CircleAlert, Copy, Download, ExternalLink, FileText, Hash, Mail, Paperclip, Plane, RotateCcw, ShieldCheck, Trash2, Upload } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { api, ApiError, type PraticaFull } from '../api';
+import { CargoWisePanel, prossimoDa } from '../components/CargoWisePanel';
 import { AnteprimaPdf, OffertaPanel } from '../components/OffertaPanel';
 import { PhaseProgress } from '../components/Phases';
-import { ActorTag, ask, DirezioneTag, EngineNote, ErrorNote, Lane, ModeIcon, Spinner, fmtDate, fmtNum, modeLabel, money, useAsync, useToast } from '../components/ui';
+import { ActorTag, ask, DirezioneTag, EngineNote, ErrorNote, Lane, ModeIcon, SimulatoTag, Spinner, fmtDate, fmtNum, modeLabel, money, useAsync, useToast } from '../components/ui';
 
-type Tab = 'dati' | 'offerta' | 'documenti' | 'economia' | 'bozze';
+type Tab = 'dati' | 'offerta' | 'cargowise' | 'documenti' | 'economia' | 'bozze';
 
 export function PraticaPage() {
   const { id = '' } = useParams();
@@ -57,6 +58,12 @@ export function PraticaPage() {
           <span className="code font-semibold">{p.numeroFile ?? 'Bozza senza numero file'}</span>
           <span className="text-muted">·</span>
           <span className="font-semibold">{p.clienteAzienda ?? p.clienteNome ?? 'Cliente da definire'}</span>
+          {p.cargowiseId && (
+            <span className="code text-[13px] text-muted" title="Numero CargoWise">
+              {p.cargowiseId}
+            </span>
+          )}
+          {isSimulato(p.cargowiseId) && <SimulatoTag />}
           {p.adr && (
             <span className="inline-flex items-center gap-1 rounded bg-red-50 px-1.5 py-0.5 text-[12px] font-bold text-red-700">
               <AlertTriangle size={12} aria-hidden /> Merce pericolosa {p.merce?.adr.unNumber ? `UN${p.merce.adr.unNumber}` : ''}
@@ -177,6 +184,11 @@ export function PraticaPage() {
                               <button className="btn-primary" disabled={bl.length > 0 || busy === `c${s.n}`} onClick={() => act(`c${s.n}`, () => api.completeStep(id, s.n), `Step ${s.n} completato`)}>
                                 <Check size={16} aria-hidden /> Completa step
                               </button>
+                              {prossimoDa(q.data!).evento?.step === s.n && (
+                                <button className="btn-ghost" onClick={() => setTab('cargowise')}>
+                                  <Download size={15} aria-hidden /> Ricevi da CargoWise
+                                </button>
+                              )}
                               <StepHelpers stepN={s.n} data={q.data!} busy={busy} act={act} go={(t) => setTab(t)} onPreventivo={() => nav(`/preventivo?pratica=${id}`)} />
                             </>
                           ) : null}
@@ -192,17 +204,18 @@ export function PraticaPage() {
 
         {/* ------------------------------ Pannelli ------------------------------ */}
         <aside className="xl:sticky xl:top-6 xl:self-start">
-          <div role="tablist" className="mb-3 flex gap-1 overflow-x-auto rounded-md bg-mint p-1">
+          <div role="tablist" className="mb-3 flex gap-0.5 overflow-x-auto rounded-md bg-mint p-1">
             {(
               [
                 ['dati', 'Dati'],
                 ['offerta', 'Offerta'],
+                ['cargowise', 'CargoWise'],
                 ['documenti', `Documenti ${q.data.documenti.length}`],
                 ['economia', 'Economia'],
-                ['bozze', 'Bozze AI'],
+                ['bozze', 'Bozze'],
               ] as [Tab, string][]
             ).map(([k, l]) => (
-              <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`flex-1 whitespace-nowrap rounded px-2 py-1.5 text-[13px] font-semibold ${tab === k ? 'bg-white shadow-sm' : 'text-muted'}`}>
+              <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`flex-1 whitespace-nowrap rounded px-1.5 py-1.5 text-[13px] font-semibold ${tab === k ? 'bg-white shadow-sm' : 'text-muted'}`}>
                 {l}
               </button>
             ))}
@@ -210,6 +223,7 @@ export function PraticaPage() {
           {tab === 'dati' && <TrackingAereo data={q.data} />}
           {tab === 'dati' && <DatiPanel data={q.data} onSaved={set} />}
           {tab === 'offerta' && <OffertaPanel data={q.data} onChanged={set} />}
+          {tab === 'cargowise' && <CargoWisePanel data={q.data} onChanged={set} />}
           {tab === 'documenti' && <DocumentiPanel data={q.data} intent={docIntent} onChanged={q.reload} />}
           {tab === 'economia' && <EconomiaPanel data={q.data} onChanged={set} reload={q.reload} />}
           {tab === 'bozze' && <BozzePanel praticaId={id} email={p.clienteEmail} />}
@@ -503,6 +517,7 @@ function DocumentiPanel({ data, intent, onChanged }: { data: PraticaFull; intent
                 <div className="truncate font-semibold">{DOC_LABELS[d.tipo as DocType] ?? d.tipo}</div>
                 <div className="truncate text-[12px] text-muted">
                   {d.nomeFile} · {fmtDate(d.createdAt)}
+                  {d.fonte === 'cargowise' ? ` · da CargoWise${isSimulato(d.cargowiseRef) ? ' (simulato)' : ''}` : d.cargowiseRef ? ` · allineato a CargoWise${isSimulato(d.cargowiseRef) ? ' (simulato)' : ''}` : ''}
                   {d.estrattoDa && <span className="text-amber"> · letto da {d.estrattoDa.split('/')[1]}</span>}
                 </div>
               </div>

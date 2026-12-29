@@ -55,6 +55,8 @@ export const pratiche = sqliteTable(
     rfq: text('rfq', { mode: 'json' }).$type<RfqExtraction>(),
     origineRichiesta: text('origine_richiesta', { enum: ['email', 'manuale', 'api'] }).notNull().default('manuale'),
     note: text('note'),
+    /** Numero della spedizione in CargoWise (SIM-… se simulata) */
+    cargowiseId: text('cargowise_id'),
     createdAt: createdAt(),
     updatedAt: createdAt().$onUpdateFn(() => new Date().toISOString()),
   },
@@ -91,6 +93,10 @@ export const documenti = sqliteTable(
     /** Campi estratti dall'LLM (JSONB in Postgres) */
     estratto: text('estratto', { mode: 'json' }).$type<TradeDocument | Record<string, unknown>>(),
     estrattoDa: text('estratto_da'),
+    /** null = caricato o generato qui */
+    fonte: text('fonte', { enum: ['cargowise'] }),
+    /** Riferimento del documento in CargoWise: null = non ancora allineato */
+    cargowiseRef: text('cargowise_ref'),
     createdAt: createdAt(),
   },
   (t) => [index('documenti_pratica_idx').on(t.praticaId)],
@@ -134,6 +140,25 @@ export const vociEconomiche = sqliteTable(
     createdAt: createdAt(),
   },
   (t) => [index('voci_pratica_idx').on(t.praticaId)],
+);
+
+/** Registro degli scambi con CargoWise: eventi ricevuti e documenti inviati. */
+export const cargowiseEventi = sqliteTable(
+  'cargowise_eventi',
+  {
+    id: id(),
+    praticaId: text('pratica_id').notNull().references(() => pratiche.id, { onDelete: 'cascade' }),
+    direzione: text('direzione', { enum: ['in', 'out'] }).notNull(),
+    evento: text('evento').notNull(),
+    /** Identificativo del messaggio: impedisce di applicarlo due volte */
+    rif: text('rif').notNull(),
+    messaggio: text('messaggio').notNull(),
+    /** Campi della pratica compilati dall'evento */
+    campi: text('campi', { mode: 'json' }).$type<Record<string, string>>(),
+    simulato: integer('simulato', { mode: 'boolean' }).notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('cargowise_eventi_rif').on(t.praticaId, t.rif)],
 );
 
 /** Offerte emesse: contenuto congelato per il cliente + dati interni (preventivo, costo, margine). */

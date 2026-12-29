@@ -34,7 +34,7 @@ export type CostCategory = 'freight' | 'origin' | 'destination' | 'customs' | 'i
 export const CATEGORY_LABELS: Record<CostCategory, string> = { freight: 'Nolo', origin: 'Origine', destination: 'Destino', customs: 'Dogana', insurance: 'Assicurazione', transport: 'Trasporto', other: 'Altro' };
 /** Voci con cui l'offerta aerea viene presentata al cliente: A nolo, B sbarco, C consegna (+ eventuali servizi). */
 export type GruppoAereo = 'nolo' | 'sbarco' | 'consegna' | 'altro';
-export type CostSource = 'api' | 'listino' | 'manuale' | 'llm' | 'griglia';
+export type CostSource = 'api' | 'listino' | 'manuale' | 'llm' | 'griglia' | 'simulato';
 
 export interface CostLine {
   code: string;
@@ -69,6 +69,8 @@ export interface QuoteInput {
   /** Maggiorazione prudenziale sul cambio, in % (es. 2 → tasso × 1,02). Vale solo per i costi in valuta estera. */
   fxMarkupPct?: number;
   lines: CostLine[];
+  /** Vettore scelto tra i noli proposti: ritorna nel booking */
+  vettore?: string;
 }
 
 export interface PricedLine extends CostLine {

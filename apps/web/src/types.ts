@@ -6,6 +6,7 @@ export type {
   Draft,
   EsitoFatture,
   OffertaDati,
+  OffertaNolo,
   ProviderInfo,
   QuoteInput,
   QuoteResult,

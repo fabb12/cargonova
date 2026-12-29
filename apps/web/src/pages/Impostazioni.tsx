@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import { LOCAL_DEFAULT_URL, listLocalModels, localBaseUrl } from '../local-llm';
+import { Connettori } from '../components/Connettori';
 import { CartaIntestata } from '../components/CartaIntestata';
 import { ErrorNote, PageHeader, Spinner, useAsync, useToast } from '../components/ui';
 
@@ -74,6 +75,8 @@ export function ImpostazioniPage() {
       <PageHeader title="Impostazioni" subtitle={isAdmin ? "Scegli quale modello esegue ogni compito, collega un modello locale e fissa i parametri di prezzo." : "Puoi consultare le impostazioni; per modificarle serve un account amministratore."} />
 
       <CartaIntestata isAdmin={isAdmin} />
+
+      <Connettori iniziali={settings.data!.connettori} isAdmin={isAdmin} />
 
       <section className="mb-10">
         <h2 className="mb-3 text-[19px] font-bold">Provider LLM</h2>

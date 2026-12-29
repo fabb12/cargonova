@@ -1,9 +1,9 @@
 /** Offerte: emissione con numero e revisione, accettazione dal link nel PDF o da parte dell'operatore. */
-import { DEFAULT_AZIENDA, creaOffertaDati, dataIt, importo, numeroOfferta, priceQuote, quoteInputDaVoci, type Azienda, type OffertaDati } from '@cargonova/core';
+import { AVVISO_SIMULATA, DEFAULT_AZIENDA, creaOffertaDati, dataIt, importo, numeroOfferta, priceQuote, quoteInputDaVoci, type Azienda, type OffertaDati } from '@cargonova/core';
 import { and, desc, eq, ne, sql } from 'drizzle-orm';
 import type { DB } from './db/client';
 import { documenti, impostazioni, offerte, pratiche } from './db/schema';
-import { loadPratica } from './services';
+import { avanza, loadPratica } from './services';
 
 export type Offerta = typeof offerte.$inferSelect;
 
@@ -86,10 +86,12 @@ export async function accettaOfferta(d: DB, o: Offerta, c: Conferma): Promise<{ 
   const ricevuti = [c.ritiro && `Ritiro: ${c.ritiro}`, c.consegna && `Consegna: ${c.consegna}`, c.referente && `Referente documenti: ${c.referente}`, c.note && `Messaggio del cliente: ${c.note}`].filter(Boolean).join('\n');
   const nota = [`Offerta ${numeroOfferta(o)} accettata il ${dataIt(oggi())} da ${c.da}${c.via === 'link' ? ' (dal PDF)' : ' (registrata dall’operatore)'}.`, ricevuti, o.dati.note].filter(Boolean).join('\n\n');
   await d.batch([
-    d.insert(documenti).values({ praticaId: o.praticaId, tipo: 'conferma_ordine', nomeFile: `Accettazione ${numeroOfferta(o)}`, mime: 'text/plain', estratto: { offertaId: o.id, offerta: numeroOfferta(o), accettataDa: c.da, accettataAt: quando, via: c.via, ritiro: c.ritiro, consegna: c.consegna, referente: c.referente, note: c.note } }),
+    d.insert(documenti).values({ praticaId: o.praticaId, tipo: 'accettazione', nomeFile: `Accettazione ${numeroOfferta(o)}`, mime: 'text/plain', estratto: { offertaId: o.id, offerta: numeroOfferta(o), accettataDa: c.da, accettataAt: quando, via: c.via, ritiro: c.ritiro, consegna: c.consegna, referente: c.referente, note: c.note } }),
     d.update(pratiche).set({ note: sql`coalesce(${pratiche.note} || char(10) || char(10), '') || ${nota}` }).where(eq(pratiche.id, o.praticaId)),
     d.update(pratiche).set({ stato: 'attiva' }).where(and(eq(pratiche.id, o.praticaId), ne(pratiche.stato, 'chiusa'))),
   ]);
+  // La quotazione è conclusa. La conferma d'ordine (step 4) arriva poi da CargoWise
+  await avanza(d, o.praticaId);
   return { ok: true };
 }
 
@@ -120,7 +122,7 @@ export function paginaMessaggio(titolo: string, testo: string) {
 export function paginaOfferta(o: Offerta, errore?: string) {
   const d: OffertaDati = o.dati;
   const chi = d.azienda.nome || 'l’ufficio spedizioni';
-  const testa = `<p class="m">${esc(d.azienda.nome)}</p><h1>Offerta ${esc(numeroOfferta(d))}</h1><p class="m">${esc(d.origine)} - ${esc(d.destinazione)}${d.transitTime ? ` · transit time ${esc(d.transitTime)}` : ''} · valida fino al ${esc(dataIt(d.validaFino))}</p>`;
+  const testa = `${d.simulata ? `<p class="e">${AVVISO_SIMULATA}</p>` : ''}<p class="m">${esc(d.azienda.nome)}</p><h1>Offerta ${esc(numeroOfferta(d))}</h1><p class="m">${esc(d.origine)} - ${esc(d.destinazione)}${d.transitTime ? ` · transit time ${esc(d.transitTime)}` : ''} · valida fino al ${esc(dataIt(d.validaFino))}</p>`;
   if (o.stato === 'accettata') return pagina('Offerta accettata', `${testa}<h2>Offerta accettata</h2><p>Grazie, la conferma è stata registrata. Per qualsiasi necessità contattate ${esc(chi)}.</p><h2>Documenti e contatti necessari</h2><div class="n">${esc(d.note)}</div>`);
   if (o.stato === 'superata') return pagina('Offerta sostituita', `${testa}<p class="e">Questa offerta è stata sostituita da una revisione più recente. Contattate ${esc(chi)}.</p>`);
   if (scaduta(o)) return pagina('Offerta scaduta', `${testa}<p class="e">L'offerta è scaduta. Contattate ${esc(chi)} per un aggiornamento.</p>`);

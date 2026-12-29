@@ -7,6 +7,14 @@
 import {
   DEFAULT_AZIENDA,
   DEFAULT_ROUTING,
+  DOC_LABELS,
+  EVENTI_CW,
+  campiVuoti,
+  confrontaDocumenti,
+  prossimoEventoCw,
+  simulaCargowise,
+  simulaNoli,
+  stepAutomatici,
   DEFAULT_ZRH,
   LEVELS,
   MACROS,
@@ -44,12 +52,13 @@ interface Store {
   documenti: Row[];
   voci: Row[];
   offerte: Row[];
+  eventi: Row[];
   inbox: Row[];
   runs: Row[];
   settings: Row;
 }
 
-const KEY = 'cn.demo.v2';
+const KEY = 'cn.demo.v3';
 const now = () => new Date().toISOString();
 const uid = () => crypto.randomUUID();
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -75,9 +84,10 @@ function fresh(): Store {
     documenti: [],
     voci: [],
     offerte: [],
+    eventi: [],
     inbox: [],
     runs: [],
-    settings: { llm_routing: DEFAULT_ROUTING, pricing: { quoteCurrency: 'CHF', fx: { USD: 0.86, EUR: 0.94 }, fxMarkupPct: 2, marginPct: 10, marginFixed: 0, zrh: DEFAULT_ZRH }, azienda: DEMO_AZIENDA },
+    settings: { llm_routing: DEFAULT_ROUTING, pricing: { quoteCurrency: 'CHF', fx: { USD: 0.86, EUR: 0.94 }, fxMarkupPct: 2, marginPct: 10, marginFixed: 0, zrh: DEFAULT_ZRH }, azienda: DEMO_AZIENDA, connettori: { noli: 'simulato', cargowise: 'simulato' } },
   };
 }
 
@@ -88,7 +98,7 @@ function createPratica(data: Row): string {
   db.pratiche.push({
     id, numeroFile: null, stato: 'bozza', livello: 1, clienteNome: null, clienteAzienda: null, clienteEmail: null, modalita: null, direzione: null, incoterm: null,
     origine: null, destinazione: null, merce: null, pesoKg: null, cbm: null, adr: false, vettore: null, bookingRef: null, volo: null, awb: null, preventivo: null, fattureVerificateAt: null, fattureVerificateDa: null, etd: null, atd: null, eta: null, ata: null,
-    valuta: 'CHF', totaleOfferta: null, rfq: null, origineRichiesta: 'manuale', note: null, createdAt: now(), updatedAt: now(), ...data,
+    valuta: 'CHF', totaleOfferta: null, rfq: null, origineRichiesta: 'manuale', note: null, cargowiseId: null, createdAt: now(), updatedAt: now(), ...data,
   });
   for (const s of STEPS) db.steps.push({ id: uid(), praticaId: id, step: s.n, stato: 'da_fare', completatoAt: null, completatoDa: null, alertAi: null });
   return id;
@@ -103,7 +113,7 @@ function fromRfq(rfq: RfqExtraction): Row {
 }
 
 function addDoc(praticaId: string, tipo: string, nomeFile: string, extra: Row = {}) {
-  const d = { id: uid(), praticaId, tipo, nomeFile, mime: 'text/plain', dimensione: 1200, storageKey: null, estratto: null, estrattoDa: null, createdAt: now(), ...extra };
+  const d = { id: uid(), praticaId, tipo, nomeFile, mime: 'text/plain', dimensione: 1200, storageKey: null, estratto: null, estrattoDa: null, fonte: null, cargowiseRef: null, createdAt: now(), ...extra };
   db.documenti.push(d);
   return d;
 }
@@ -127,7 +137,8 @@ function full(id: string) {
   const sum = (t: string, f: string) => r2(voci.filter((v) => v.tipo === t && v.fase === f).reduce((a, v) => a + v.importoPratica, 0));
   const pc = sum('costo', 'preventivo'), pr = sum('ricavo', 'preventivo'), cc = sum('costo', 'consuntivo'), cr = sum('ricavo', 'consuntivo');
   return {
-    pratica: p, steps, documenti, voci, blockers,
+    pratica: p, steps, documenti, voci, blockers, ctx,
+    eventi: db.eventi.filter((e) => e.praticaId === id),
     offerte: db.offerte.filter((o) => o.praticaId === id).sort((a, b) => b.revisione - a.revisione),
     checkFatture: checkFatturePassive(voci as Parameters<typeof checkFatturePassive>[0], documenti as Parameters<typeof checkFatturePassive>[1], { valuta: p.valuta }),
     pl: { preventivo: { costi: pc, ricavi: pr, margine: r2(pr - pc) }, consuntivo: { costi: cc, ricavi: cr, margine: r2(cr - cc) }, scostamentoCosti: pc ? Math.round(((cc - pc) / pc) * 1000) / 10 : null },
@@ -140,7 +151,7 @@ class HttpError extends Error {
   }
 }
 
-function completeStep(id: string, n: number) {
+function completeStep(id: string, n: number, da = 'operatore') {
   const f = full(id);
   if (!f) throw new HttpError(404, 'Pratica non trovata');
   const bl = f.blockers[n] ?? [];
@@ -148,13 +159,27 @@ function completeStep(id: string, n: number) {
   const row = db.steps.find((s) => s.praticaId === id && s.step === n)!;
   row.stato = 'completato';
   row.completatoAt = now();
-  row.completatoDa = 'operatore';
+  row.completatoDa = da;
   const done = db.steps.filter((s) => s.praticaId === id && s.stato === 'completato').map((s) => s.step);
   const lv = currentLevel(done);
   const p = f.pratica;
   p.livello = Math.min(lv, 5);
   p.stato = lv === 6 ? 'chiusa' : p.stato === 'bozza' ? 'attiva' : p.stato;
   p.updatedAt = now();
+}
+
+/** Chiude gli step coperti dall'accettazione del cliente o dagli eventi CargoWise, come nell'API. */
+function avanza(id: string) {
+  const f = full(id)!;
+  if (['chiusa', 'persa'].includes(f.pratica.stato)) return;
+  for (const n of stepAutomatici(f.ctx, { eventi: f.eventi.filter((e) => e.direzione === 'in').map((e) => e.evento), offertaAccettata: f.offerte.some((o) => o.stato === 'accettata') })) completeStep(id, n, n <= 3 ? 'Offerta accettata' : 'CargoWise');
+}
+
+function riapriDa(id: string, n: number) {
+  for (const s of db.steps) if (s.praticaId === id && s.step >= n) Object.assign(s, { stato: 'da_fare', completatoAt: null, completatoDa: null });
+  const p = db.pratiche.find((x) => x.id === id)!;
+  p.livello = Math.min(currentLevel(db.steps.filter((s) => s.praticaId === id && s.stato === 'completato').map((s) => s.step)), 5);
+  p.stato = 'attiva';
 }
 
 function numeroFile(id: string) {
@@ -321,7 +346,7 @@ on('GET', '/api/auth/status', () => ({ setupRequired: false }));
 on('GET', '/api/auth/me', () => ({ utente: DEMO_USER }));
 on('POST', '/api/auth/logout', () => ({ ok: true }));
 on('GET', '/api/utenti', () => [DEMO_USER]);
-on('GET', '/api/settings', () => ({ llm_routing: db.settings.llm_routing, pricing: db.settings.pricing, gmail: { configured: false, caselle: [] } }));
+on('GET', '/api/settings', () => ({ llm_routing: db.settings.llm_routing, pricing: db.settings.pricing, gmail: { configured: false, caselle: [] }, connettori: { ...db.settings.connettori, vettori: [] } }));
 on('GET', '/api/azienda', () => db.settings.azienda);
 on('PUT', '/api/azienda', (_m, b) => (db.settings.azienda = b));
 on('GET', '/api/fx', (_m, _b, url) => {
@@ -429,17 +454,62 @@ on('DELETE', '/api/pratiche/:id', (m) => {
   db.documenti = db.documenti.filter((s) => s.praticaId !== m[1]);
   db.voci = db.voci.filter((s) => s.praticaId !== m[1]);
   db.offerte = db.offerte.filter((s) => s.praticaId !== m[1]);
+  db.eventi = db.eventi.filter((s) => s.praticaId !== m[1]);
   return { ok: true };
 });
 on('POST', '/api/pratiche/:id/numero-file', (m) => (numeroFile(m[1]), full(m[1])));
-on('POST', '/api/pratiche/:id/steps/:n/complete', (m) => (completeStep(m[1], Number(m[2])), full(m[1])));
+on('POST', '/api/pratiche/:id/steps/:n/complete', (m) => (completeStep(m[1], Number(m[2])), avanza(m[1]), full(m[1])));
 on('POST', '/api/pratiche/:id/steps/:n/reopen', (m) => {
-  const id = m[1], n = Number(m[2]);
-  for (const s of db.steps) if (s.praticaId === id && s.step >= n) Object.assign(s, { stato: 'da_fare', completatoAt: null, completatoDa: null });
+  riapriDa(m[1], Number(m[2]));
+  return full(m[1]);
+});
+
+/* CargoWise simulato: stessa logica di apps/api/src/connettori/cargowise.ts */
+on('POST', '/api/quote/noli', (_m, b) => (db.settings.connettori.noli === 'simulato' ? { offerte: simulaNoli({ ...b, oggi: giorno() }), simulati: true, errori: [] } : { offerte: [], simulati: false, errori: [] }));
+on('POST', '/api/pratiche/:id/cargowise/ricevi', (m) => {
+  const id = m[1];
+  const f = full(id)!;
+  const p = f.pratica;
+  const fatti = f.ctx.completedSteps;
+  if (!fatti.includes(3) && !f.offerte.some((o) => o.stato === 'accettata')) throw new HttpError(409, "CargoWise invia la conferma d'ordine dopo l'accettazione dell'offerta");
+  const ev = prossimoEventoCw(f.eventi.filter((e) => e.direzione === 'in').map((e) => e.evento), fatti);
+  if (!ev) throw new HttpError(409, 'Non ci sono altri eventi da ricevere');
+  const a = simulaCargowise(ev.id, p as Parameters<typeof simulaCargowise>[1], { oggi: giorno(), voci: f.voci as Parameters<typeof simulaCargowise>[2]['voci'] });
+  const campi: Row = campiVuoti(p as Parameters<typeof campiVuoti>[0], a.campi);
+  Object.assign(p, campi, { cargowiseId: a.cargowiseId, updatedAt: now() });
+  if (a.evento === 'conferma_ordine' && !p.numeroFile) {
+    numeroFile(id);
+    campi.numeroFile = p.numeroFile;
+  }
+  db.eventi.push({ id: uid(), praticaId: id, direzione: 'in', evento: a.evento, rif: a.rif, messaggio: a.messaggio, campi, simulato: true, createdAt: now() });
+  for (const x of a.documenti) addDoc(id, x.tipo, x.nomeFile, { mime: 'application/pdf', estratto: x.estratto, fonte: 'cargowise', cargowiseRef: x.rif });
+  for (const v of a.voci) db.voci.push({ id: uid(), praticaId: id, codice: null, fase: 'consuntivo', fonte: 'cargowise', createdAt: now(), ...v, importoPratica: r2(v.importo * fxRate(v.valuta, p.valuta, db.settings.pricing.fx)) });
+  if (a.voci.some((v) => v.tipo === 'costo')) annullaVerifica(id);
+  avanza(id);
+  return { messaggio: a.messaggio, pratica: full(id) };
+});
+on('POST', '/api/pratiche/:id/cargowise/invia', (m) => {
+  const da = db.documenti.filter((d) => d.praticaId === m[1] && !d.cargowiseRef);
+  const messaggio = da.length === 1 ? '1 documento inviato' : `${da.length} documenti inviati`;
+  const rif = `SIM-OUT-${uid()}`;
+  for (const d of da) d.cargowiseRef = rif;
+  db.eventi.push({ id: uid(), praticaId: m[1], direzione: 'out', evento: 'documenti', rif, messaggio, campi: null, simulato: true, createdAt: now() });
+  return { messaggio, pratica: full(m[1]) };
+});
+on('DELETE', '/api/pratiche/:id/cargowise/simulazione', (m) => {
+  const id = m[1];
   const p = db.pratiche.find((x) => x.id === id)!;
-  p.livello = Math.min(currentLevel(db.steps.filter((s) => s.praticaId === id && s.stato === 'completato').map((s) => s.step)), 5);
-  p.stato = 'attiva';
-  return full(id);
+  const finti = db.eventi.filter((e) => e.praticaId === id);
+  for (const e of finti) for (const [k, v] of Object.entries(e.campi ?? {})) if (p[k] === v) p[k] = null;
+  p.cargowiseId = null;
+  if (db.voci.some((v) => v.praticaId === id && v.fonte === 'cargowise' && v.tipo === 'costo')) annullaVerifica(id);
+  db.documenti = db.documenti.filter((d) => !(d.praticaId === id && d.fonte === 'cargowise'));
+  for (const d of db.documenti) if (d.praticaId === id) d.cargowiseRef = null;
+  db.voci = db.voci.filter((v) => !(v.praticaId === id && v.fonte === 'cargowise'));
+  db.eventi = db.eventi.filter((e) => e.praticaId !== id);
+  const passi = finti.filter((e) => e.direzione === 'in').map((e) => EVENTI_CW.find((x) => x.id === e.evento)!.step);
+  if (passi.length) riapriDa(id, Math.min(...passi));
+  return { messaggio: 'Dati simulati eliminati', pratica: full(id) };
 });
 on('POST', '/api/pratiche/:id/documenti', (m, b: FormData) => {
   const f = b.get('file') as File;
@@ -474,9 +544,11 @@ on('POST', '/api/offerte/:id/accetta', (m) => {
   if (o.stato !== 'generata') throw new HttpError(409, 'Offerta già accettata o sostituita');
   const da = o.dati.cliente.nome ?? 'cliente';
   Object.assign(o, { stato: 'accettata', accettataAt: now(), accettataDa: da, accettataVia: 'link' });
-  addDoc(o.praticaId, 'conferma_ordine', `Accettazione ${numeroOfferta(o as { numero: string; revisione: number })}`, { estratto: { offertaId: o.id, accettataDa: da } });
+  addDoc(o.praticaId, 'accettazione', `Accettazione ${numeroOfferta(o as { numero: string; revisione: number })}`, { estratto: { offertaId: o.id, accettataDa: da } });
   const p = db.pratiche.find((x) => x.id === o.praticaId)!;
   p.note = [p.note, `Offerta ${numeroOfferta(o as { numero: string; revisione: number })} accettata il ${dataIt(giorno())} da ${da}.\n\n${o.dati.note}`].filter(Boolean).join('\n\n');
+  p.stato = 'attiva';
+  avanza(o.praticaId);
   setTimeout(() => window.dispatchEvent(new Event('cn:notifiche')), 300);
   return full(o.praticaId);
 });
@@ -488,8 +560,12 @@ on('POST', '/api/pratiche/:id/bozza', (m, b) => {
   logRun('drafting', p.id);
   return { clientSide: false, data: draft(p, b.kind), provider: 'demo', model: 'regole-v1', fallback: true, latencyMs: 3 };
 });
-on('POST', '/api/pratiche/:id/cross-check', () => {
-  throw new HttpError(400, 'Il controllo incrociato richiede documenti letti da un LLM: non disponibile nella demo online');
+on('POST', '/api/pratiche/:id/cross-check', (m) => {
+  const docs = db.documenti.filter((d) => d.praticaId === m[1] && d.estratto && ['commercial_invoice', 'packing_list', 'bl_draft', 'awb_draft', 'cmr'].includes(d.tipo));
+  if (docs.length < 2) throw new HttpError(400, 'Servono almeno due documenti con i dati: ricevili da CargoWise');
+  const data = confrontaDocumenti(docs.map((d) => ({ name: DOC_LABELS[d.tipo as DocType], data: d.estratto })));
+  db.steps.find((s) => s.praticaId === m[1] && s.step === 8)!.alertAi = data.discrepancies.map((x) => ({ severity: x.severity, message: `${x.field}: ${x.suggestion}` }));
+  return { clientSide: false, data, provider: 'demo', model: 'regole-v1', fallback: true, latencyMs: 2 };
 });
 on('POST', '/api/rfq/parse', (_m, b) => {
   logRun('rfq_extraction');

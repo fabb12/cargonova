@@ -214,6 +214,11 @@ export function DirezioneTag({ direzione }: { direzione?: 'import' | 'export' | 
   return <span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${direzione === 'import' ? 'bg-sky-50 text-harbor' : 'bg-orange-50 text-orange-800'}`}>{DIREZIONE_LABELS[direzione]}</span>;
 }
 
+/** Segnala i dati finti prodotti dai simulatori. */
+export function SimulatoTag() {
+  return <span className="rounded bg-orange-100 px-1.5 py-0.5 text-[11px] font-bold text-orange-800">Dati simulati</span>;
+}
+
 /** Finestra modale nativa: gestisce da sola focus, Esc e sfondo. */
 export function Modal({ title, onClose, children, wide = false }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
