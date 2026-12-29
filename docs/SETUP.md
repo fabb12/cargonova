@@ -91,7 +91,9 @@ Se il servizio non risponde valgono gli ultimi cambi letti o quelli scritti in I
 
 In *Impostazioni → Collegamenti esterni* si accendono o spengono i due simulatori (accesi di partenza). Le offerte calcolate con noli finti riportano «OFFERTA DI PROVA» nel PDF e nella pagina di accettazione e `[PROVA]` nell'oggetto della mail. In una pratica, *CargoWise → Azzera la simulazione* elimina solo i dati finti.
 
-**Collegare un vettore**: in `apps/api/src/connettori/noli.ts` scrivi un `FornitoreNoli` che traduce la risposta dell'API in `OffertaNolo`, leggi le credenziali da un secret e aggiungilo a `VETTORI`. Da quel momento il simulatore non viene più usato: tariffe vere e finte non si mescolano.
+**Credenziali**: nella stessa pagina un amministratore salva indirizzo, utente, password e codici di eAdaptor, e per ogni vettore chiave API, client secret e indirizzo. Password e chiavi non si rileggono dall'app. Nel database sono cifrate con il secret `CREDENZIALI_SECRET` del Worker (una stringa lunga e casuale) o, se manca, con `GMAIL_CLIENT_SECRET`; senza nessuno dei due restano in chiaro e la pagina lo segnala. Se cambi il secret vanno inserite di nuovo. *Prova collegamento* bussa a eAdaptor senza inviare messaggi. Salvare le credenziali **non** attiva lo scambio dei dati: servono i connettori qui sotto.
+
+**Collegare un vettore**: in `apps/api/src/connettori/noli.ts` scrivi un `FornitoreNoli` che traduce la risposta dell'API in `OffertaNolo`, leggi le credenziali salvate (`apps/api/src/connettori/credenziali.ts`) e aggiungilo a `VETTORI`. Da quel momento il simulatore non viene più usato: tariffe vere e finte non si mescolano.
 
 **Collegare CargoWise**: resta da scrivere la ricezione dei messaggi e l'invio dei documenti. Il messaggio ricevuto va tradotto in `AggiornamentoCw` e passato ad `applicaAggiornamento` (`apps/api/src/connettori/cargowise.ts`), che scrive dati, documenti e fatture, scarta i doppioni e fa avanzare gli step. Servono da CargoWise: modulo di integrazione attivo (eAdaptor), indirizzo e credenziali, specifiche dei messaggi, codici azienda e corrispondenza dei tipi di documento e delle voci di costo.
 

@@ -17,4 +17,6 @@ export interface Env {
   /** Cambi XE (facoltativo): senza queste chiavi si usano i cambi BCE */
   XE_ACCOUNT_ID?: string;
   XE_API_KEY?: string;
+  /** Cifra le credenziali di CargoWise e dei vettori; se manca si usa GMAIL_CLIENT_SECRET */
+  CREDENZIALI_SECRET?: string;
 }

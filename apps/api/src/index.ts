@@ -42,6 +42,7 @@ import { migra } from './migra';
 import { getRouting, keyFor, logRun, providerStatus, resolveTask, runTask } from './llm';
 import { PAGINA_HEADERS, accettaOfferta, emettiOfferta, getAzienda, oggi, paginaMessaggio, paginaOfferta } from './offerte';
 import { azzeraSimulazione, simulaInvioDocumenti, simulaProssimo } from './connettori/cargowise';
+import { CargoWiseInput, VettoreInput, provaCargoWise, salvaCargoWise, salvaVettore, statoCredenziali, togliCargoWise, togliVettore } from './connettori/credenziali';
 import { cercaNoli, vettoriCollegati } from './connettori/noli';
 import { aggiornaTracking, getChiavi, giroTracking, leggiTracking, salvaChiavi } from './connettori/posizioni';
 import { apriPratica, avanza, completeStep, convert, createPratica, gateContext, loadPratica, nextNumeroFile, praticaFromRfq, reopenStep } from './services';
@@ -175,8 +176,32 @@ app.get('/settings', async (c) => {
       automazione: posta.livello,
       valutaTutti: Boolean(posta.tutti),
     },
-    connettori: { ...(await getConnettori(db(c))), vettori: vettoriCollegati(c.env), tracking: { adsb: !!tracking.adsb, ais: !!tracking.ais } },
+    connettori: { ...(await getConnettori(db(c))), vettori: vettoriCollegati(c.env), tracking: { adsb: !!tracking.adsb, ais: !!tracking.ais }, credenziali: await statoCredenziali(c.env, d) },
   });
+});
+
+/** Credenziali di CargoWise e dei vettori: ogni risposta riporta lo stato aggiornato, mai i segreti. */
+const credenziali = async (c: Context<App>) => c.json(await statoCredenziali(c.env, db(c)));
+app.put('/credenziali/cargowise', soloAdmin, async (c) => {
+  await salvaCargoWise(c.env, db(c), CargoWiseInput.parse(await c.req.json()));
+  return credenziali(c);
+});
+app.delete('/credenziali/cargowise', soloAdmin, async (c) => {
+  await togliCargoWise(db(c));
+  return credenziali(c);
+});
+app.post('/credenziali/cargowise/prova', soloAdmin, async (c) => c.json(await provaCargoWise(c.env, db(c))));
+app.post('/credenziali/vettori', soloAdmin, async (c) => {
+  await salvaVettore(c.env, db(c), VettoreInput.parse(await c.req.json()));
+  return credenziali(c);
+});
+app.put('/credenziali/vettori/:id', soloAdmin, async (c) => {
+  await salvaVettore(c.env, db(c), VettoreInput.parse(await c.req.json()), c.req.param('id')!);
+  return credenziali(c);
+});
+app.delete('/credenziali/vettori/:id', soloAdmin, async (c) => {
+  await togliVettore(db(c), c.req.param('id')!);
+  return credenziali(c);
 });
 
 /** Chiavi dei servizi di tracking: vuota = tolta, assente = invariata. */

@@ -379,7 +379,17 @@ on('GET', '/api/auth/status', () => ({ setupRequired: false }));
 on('GET', '/api/auth/me', () => ({ utente: DEMO_USER }));
 on('POST', '/api/auth/logout', () => ({ ok: true }));
 on('GET', '/api/utenti', () => [DEMO_USER]);
-on('GET', '/api/settings', () => ({ llm_routing: db.settings.llm_routing, pricing: db.settings.pricing, gmail: { configured: false, caselle: [], credenziali: false, ritorno: 'https://cargonova.example/api/gmail/ritorno', account: null, automazione: db.settings.automazione?.livello ?? 'offerta', valutaTutti: Boolean(db.settings.automazione?.tutti) }, connettori: { ...db.settings.connettori, vettori: [], tracking: { adsb: false, ais: false, ...db.settings.chiaviTracking } } }));
+/* Credenziali: la demo non conserva password né chiavi, solo il fatto che ci sono */
+const credenzialiDemo = () => ({ cifrate: true, cargowise: null, vettori: [], ...db.settings.credenziali });
+const salvaCredenziali = (x: Row) => (db.settings.credenziali = { ...credenzialiDemo(), ...x });
+on('PUT', '/api/credenziali/cargowise', (_m, b) => salvaCredenziali({ cargowise: { ...b, password: true } }));
+on('DELETE', '/api/credenziali/cargowise', () => salvaCredenziali({ cargowise: null }));
+on('POST', '/api/credenziali/cargowise/prova', () => ({ ok: false, messaggio: 'Nella demo non si chiamano server esterni.' }));
+const vettoreDemo = (b: Row, prima?: Row) => ({ id: prima?.id ?? uid(), nome: b.nome, url: b.url, chiave: true, segreto: !!b.segreto || !!prima?.segreto });
+on('POST', '/api/credenziali/vettori', (_m, b) => salvaCredenziali({ vettori: [...credenzialiDemo().vettori, vettoreDemo(b)] }));
+on('PUT', '/api/credenziali/vettori/:id', (m, b) => salvaCredenziali({ vettori: credenzialiDemo().vettori.map((v: Row) => (v.id === m[1] ? vettoreDemo(b, v) : v)) }));
+on('DELETE', '/api/credenziali/vettori/:id', (m) => salvaCredenziali({ vettori: credenzialiDemo().vettori.filter((v: Row) => v.id !== m[1]) }));
+on('GET', '/api/settings', () => ({ llm_routing: db.settings.llm_routing, pricing: db.settings.pricing, gmail: { configured: false, caselle: [], credenziali: false, ritorno: 'https://cargonova.example/api/gmail/ritorno', account: null, automazione: db.settings.automazione?.livello ?? 'offerta', valutaTutti: Boolean(db.settings.automazione?.tutti) }, connettori: { ...db.settings.connettori, vettori: [], tracking: { adsb: false, ais: false, ...db.settings.chiaviTracking }, credenziali: credenzialiDemo() } }));
 on('GET', '/api/azienda', () => db.settings.azienda);
 on('PUT', '/api/azienda', (_m, b) => (db.settings.azienda = b));
 on('GET', '/api/fx', (_m, _b, url) => {
