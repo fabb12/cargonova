@@ -2,6 +2,8 @@
 
 Cargonova segue una spedizione dalla mail del cliente alla chiusura dei conti. Legge le richieste, prepara preventivo e offerta, e ti dice sempre qual è il prossimo passo. **Al cliente non parte mai nulla da solo**: l'offerta la controlli e la invii tu.
 
+Nell'app le sezioni principali si aprono con un'animazione che mostra le schermate o lo schema. Parte da sola quando ci arrivi; con i tasti sotto la metti in pausa, la rivedi o vai passo per passo.
+
 ## In breve
 
 1. Arriva la mail di un cliente. L'app apre la pratica, calcola il prezzo e prepara l'offerta in PDF.

@@ -2,6 +2,7 @@ import { Printer } from 'lucide-react';
 import { marked } from 'marked';
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router';
+import { SCENE } from '../components/SceneManuale';
 import { PageHeader, Spinner } from '../components/ui';
 import { lingua, t } from '../i18n';
 
@@ -12,7 +13,19 @@ const SEZIONI = ['in-breve', 'configurazione', 'mail', 'nuova-richiesta', 'direz
 function impagina(md: string) {
   const [, introduzione, ...parti] = md.split(/^# .+$|^(?=## )/m).filter((x) => x !== undefined).map((x) => x.trim());
   const html = (s: string) => (marked.parse(s, { async: false }) as string).replace(/<table>/g, '<div class="tabella"><table>').replace(/<\/table>/g, '</table></div>');
-  return { introduzione: html(introduzione), sezioni: parti.map((p, i) => ({ id: SEZIONI[i], titolo: p.slice(3, p.indexOf('\n')), html: html(p) })) };
+  return { introduzione: html(introduzione), sezioni: parti.map((p, i) => ({ id: SEZIONI[i], titolo: p.slice(3, p.indexOf('\n')), html: html(p.slice(p.indexOf('\n'))) })) };
+}
+
+/** Titolo, animazione se c'è, testo. */
+function Sezione({ id, titolo, html }: { id: string; titolo: string; html: string }) {
+  const Animazione = SCENE[id];
+  return (
+    <section id={id} className="scroll-mt-16 md:scroll-mt-6">
+      <h2>{titolo}</h2>
+      {Animazione && <Animazione />}
+      <div dangerouslySetInnerHTML={{ __html: html }} />
+    </section>
+  );
 }
 
 export function ManualePage() {
@@ -56,7 +69,7 @@ export function ManualePage() {
           <article className="manuale min-w-0">
             <div dangerouslySetInnerHTML={{ __html: m.introduzione }} />
             {m.sezioni.map((s) => (
-              <section key={s.id} id={s.id} className="scroll-mt-6" dangerouslySetInnerHTML={{ __html: s.html }} />
+              <Sezione key={s.id} {...s} />
             ))}
           </article>
         </div>
