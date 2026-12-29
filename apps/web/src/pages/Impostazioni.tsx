@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import { LOCAL_DEFAULT_URL, listLocalModels, localBaseUrl } from '../local-llm';
+import { PostaInArrivo } from '../components/PostaInArrivo';
 import { Connettori } from '../components/Connettori';
 import { CartaIntestata } from '../components/CartaIntestata';
 import { ErrorNote, PageHeader, Spinner, useAsync, useToast } from '../components/ui';
@@ -73,6 +74,8 @@ export function ImpostazioniPage() {
   return (
     <>
       <PageHeader title="Impostazioni" subtitle={isAdmin ? "Scegli quale modello esegue ogni compito, collega un modello locale e fissa i parametri di prezzo." : "Puoi consultare le impostazioni; per modificarle serve un account amministratore."} />
+
+      <PostaInArrivo gmail={settings.data!.gmail} isAdmin={isAdmin} onChanged={settings.reload} />
 
       <CartaIntestata isAdmin={isAdmin} />
 

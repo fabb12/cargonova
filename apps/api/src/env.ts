@@ -5,9 +5,10 @@ export interface Env {
   ANTHROPIC_API_KEY?: string;
   OPENAI_API_KEY?: string;
   GEMINI_API_KEY?: string;
-  /** Gmail API (OAuth 2.0, scope gmail.modify): vedi docs/SETUP.md */
+  /** Credenziali OAuth dell'app Google: l'account si collega poi da Impostazioni (docs/SETUP.md) */
   GMAIL_CLIENT_ID?: string;
   GMAIL_CLIENT_SECRET?: string;
+  /** In alternativa al collegamento da Impostazioni */
   GMAIL_REFRESH_TOKEN?: string;
   /** Caselle dedicate: le mail lette da qui sono già classificate import o export */
   GMAIL_REFRESH_TOKEN_IMPORT?: string;

@@ -1,36 +1,156 @@
 /**
- * Lettura Gmail via API REST con OAuth 2.0 (refresh token), senza SDK:
- * sostituisce IMAP + password app della v1.
- * Scope richiesto: https://www.googleapis.com/auth/gmail.modify (leggere e marcare come elaborato).
+ * Gmail via API REST con OAuth 2.0, senza SDK.
+ * L'account si collega da Impostazioni: l'app riceve solo un token, cifrato nel database e revocabile
+ * da Google. In alternativa valgono i refresh token salvati come secret (caselle import ed export).
+ * La posta non viene mai modificata: si legge e, su richiesta dell'operatore, si creano bozze.
  */
 import { creaMime, type Direzione } from '@cargonova/core';
+import { eq, sql } from 'drizzle-orm';
+import type { DB } from './db/client';
+import { impostazioni } from './db/schema';
 import type { Env } from './env';
+import { putSetting } from './impostazioni';
+
+const API = 'https://gmail.googleapis.com/gmail/v1/users/me';
+const LEGGI = 'https://www.googleapis.com/auth/gmail.readonly';
+const BOZZE = 'https://www.googleapis.com/auth/gmail.compose';
+const CHIAVE = 'gmail_account';
+/** Etichetta con cui si può far leggere una mail non riconosciuta */
+export const ETICHETTA = 'cargonova';
 
 export interface InboundEmail {
-  messageId: string;
+  id: string;
+  threadId: string;
   from: string;
   subject: string;
   date: string;
   body: string;
+  /** Newsletter e risposte automatiche */
+  massiva: boolean;
   direzione: Direzione | null;
-  attachments: { filename: string; mimeType: string; attachmentId: string; size: number }[];
+  allegati: string[];
+}
+
+export interface AccountGmail {
+  email: string;
+  token: string;
+  collegatoAt: string;
+  /** Indirizzo dell'app: serve per il link «Accetta offerta» quando nessuno ha la pagina aperta */
+  origine: string;
+  ultimoControllo?: string;
+  errore?: string | null;
 }
 
 export interface Casella {
   id: 'generale' | Direzione;
   refreshToken: string;
+  /** Si leggono solo le mail arrivate dopo il collegamento */
+  dal?: string;
+  origine?: string;
 }
 
-/** Caselle collegate: una generale e/o due dedicate a import ed export. */
-export function caselle(env: Env): Casella[] {
-  if (!env.GMAIL_CLIENT_ID || !env.GMAIL_CLIENT_SECRET) return [];
-  const all: [Casella['id'], string | undefined][] = [['import', env.GMAIL_REFRESH_TOKEN_IMPORT], ['export', env.GMAIL_REFRESH_TOKEN_EXPORT], ['generale', env.GMAIL_REFRESH_TOKEN]];
-  return all.filter(([, t]) => t).map(([id, refreshToken]) => ({ id, refreshToken: refreshToken! }));
+export const oauthPronto = (env: Env) => Boolean(env.GMAIL_CLIENT_ID && env.GMAIL_CLIENT_SECRET);
+
+/* ------------------------------- token cifrato ------------------------------- */
+
+const b64 = (b: Uint8Array) => btoa(String.fromCharCode(...b));
+const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+
+/** La chiave deriva da un secret del Worker: chi legge solo il database non può usare il token. */
+async function chiaveAes(env: Env) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(env.GMAIL_CLIENT_SECRET!), 'HKDF', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(), info: new TextEncoder().encode('cargonova/gmail') }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+async function cifra(env: Env, testo: string) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  return `${b64(iv)}.${b64(new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await chiaveAes(env), new TextEncoder().encode(testo))))}`;
+}
+async function decifra(env: Env, s: string) {
+  const [iv, dati] = s.split('.');
+  return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(iv) }, await chiaveAes(env), unb64(dati)));
 }
 
-export function gmailConfigured(env: Env) {
-  return caselle(env).length > 0;
+/* ---------------------------------- account ---------------------------------- */
+
+export async function getAccount(d: DB): Promise<AccountGmail | undefined> {
+  return (await d.select().from(impostazioni).where(eq(impostazioni.chiave, CHIAVE)).get())?.valore as AccountGmail | undefined;
 }
+
+/** Aggiorna solo l'esito: se nel frattempo l'account è stato scollegato non lo fa ricomparire. */
+export async function segnaControllo(d: DB, errore: string | null) {
+  await d
+    .update(impostazioni)
+    .set({ valore: sql`json_set(${impostazioni.valore}, '$.ultimoControllo', ${new Date().toISOString()}, '$.errore', ${errore})` })
+    .where(eq(impostazioni.chiave, CHIAVE));
+}
+
+/** Caselle collegate: l'account scelto in Impostazioni e quelle eventuali nei secret. */
+export async function caselle(env: Env, d: DB): Promise<Casella[]> {
+  if (!oauthPronto(env)) return [];
+  const out: Casella[] = [];
+  if (env.GMAIL_REFRESH_TOKEN_IMPORT) out.push({ id: 'import', refreshToken: env.GMAIL_REFRESH_TOKEN_IMPORT });
+  if (env.GMAIL_REFRESH_TOKEN_EXPORT) out.push({ id: 'export', refreshToken: env.GMAIL_REFRESH_TOKEN_EXPORT });
+  const a = await getAccount(d);
+  if (a) {
+    try {
+      out.push({ id: 'generale', refreshToken: await decifra(env, a.token), dal: a.collegatoAt, origine: a.origine });
+    } catch {
+      await segnaControllo(d, 'Le credenziali Google dell’app sono cambiate: ricollega l’account');
+    }
+  } else if (env.GMAIL_REFRESH_TOKEN) out.push({ id: 'generale', refreshToken: env.GMAIL_REFRESH_TOKEN });
+  return out;
+}
+
+export const indirizzoRitorno = (origine: string) => `${origine}/api/gmail/ritorno`;
+
+export function urlConsenso(env: Env, origine: string, state: string) {
+  return `https://accounts.google.com/o/oauth2/v2/auth?${new URLSearchParams({
+    client_id: env.GMAIL_CLIENT_ID!,
+    redirect_uri: indirizzoRitorno(origine),
+    response_type: 'code',
+    scope: `${LEGGI} ${BOZZE}`,
+    access_type: 'offline',
+    // Senza «consent» Google non ridà il refresh token a chi ha già autorizzato l'app
+    prompt: 'consent select_account',
+    state,
+  })}`;
+}
+
+const chiediToken = (env: Env, dati: Record<string, string>) =>
+  fetch('https://oauth2.googleapis.com/token', { method: 'POST', body: new URLSearchParams({ client_id: env.GMAIL_CLIENT_ID!, client_secret: env.GMAIL_CLIENT_SECRET!, ...dati }) });
+
+/** Conclude il collegamento. Restituisce un codice di esito, tradotto in testo dalla pagina Impostazioni. */
+export async function collega(env: Env, d: DB, code: string, origine: string): Promise<'ok' | 'permessi' | 'errore'> {
+  const res = await chiediToken(env, { grant_type: 'authorization_code', code, redirect_uri: indirizzoRitorno(origine) });
+  if (!res.ok) {
+    console.error('Collegamento Gmail', res.status, (await res.text()).slice(0, 300));
+    return 'errore';
+  }
+  const t = (await res.json()) as { access_token: string; refresh_token?: string; scope?: string };
+  const concessi = (t.scope ?? '').split(' ');
+  if (!t.refresh_token || !concessi.includes(LEGGI)) return 'permessi'; // Google lascia togliere la spunta ai singoli permessi
+  const profilo = await fetch(`${API}/profile`, { headers: { authorization: `Bearer ${t.access_token}` } });
+  if (!profilo.ok) {
+    console.error('Profilo Gmail', profilo.status, (await profilo.text()).slice(0, 300));
+    return 'errore';
+  }
+  const { emailAddress } = (await profilo.json()) as { emailAddress: string };
+  await putSetting(d, CHIAVE, { email: emailAddress, token: await cifra(env, t.refresh_token), collegatoAt: new Date().toISOString(), origine, errore: null } satisfies AccountGmail);
+  return 'ok';
+}
+
+export async function scollega(env: Env, d: DB) {
+  const a = await getAccount(d);
+  if (!a) return;
+  await d.delete(impostazioni).where(eq(impostazioni.chiave, CHIAVE));
+  try {
+    await fetch('https://oauth2.googleapis.com/revoke', { method: 'POST', body: new URLSearchParams({ token: await decifra(env, a.token) }) });
+  } catch (e) {
+    console.error('Revoca Gmail', (e as Error).message); // il token è comunque già stato eliminato qui
+  }
+}
+
+/* ---------------------------------- lettura ---------------------------------- */
 
 /** Con una casella sola la direzione si legge dall'alias a cui è arrivata la mail (import@…, export@…). */
 export function direzioneDaIndirizzi(s: string): Direzione | null {
@@ -39,19 +159,12 @@ export function direzioneDaIndirizzi(s: string): Direzione | null {
   return imp === exp ? null : imp ? 'import' : 'export';
 }
 
-async function accessToken(env: Env, casella: Casella): Promise<string> {
-  const res = await fetch('https://oauth2.googleapis.com/token', {
-    method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      client_id: env.GMAIL_CLIENT_ID!,
-      client_secret: env.GMAIL_CLIENT_SECRET!,
-      refresh_token: casella.refreshToken,
-      grant_type: 'refresh_token',
-    }),
-  });
-  if (!res.ok) throw new Error(`OAuth Gmail: ${res.status} ${await res.text()}`);
-  return ((await res.json()) as { access_token: string }).access_token;
+export async function accesso(env: Env, casella: Casella): Promise<string> {
+  const res = await chiediToken(env, { grant_type: 'refresh_token', refresh_token: casella.refreshToken });
+  if (res.ok) return ((await res.json()) as { access_token: string }).access_token;
+  const testo = await res.text();
+  if (testo.includes('invalid_grant')) throw new Error('Google non accetta più il collegamento (scaduto, revocato o password cambiata): ricollega l’account');
+  throw new Error(`Accesso a Gmail non riuscito (${res.status})`);
 }
 
 function b64url(s: string) {
@@ -61,68 +174,65 @@ function b64url(s: string) {
 
 type GPart = { mimeType: string; filename?: string; body?: { data?: string; attachmentId?: string; size: number }; parts?: GPart[] };
 
-function walk(part: GPart, out: { text: string[]; html: string[]; att: InboundEmail['attachments'] }) {
-  if (part.filename && part.body?.attachmentId) {
-    out.att.push({ filename: part.filename, mimeType: part.mimeType, attachmentId: part.body.attachmentId, size: part.body.size });
-  } else if (part.mimeType === 'text/plain' && part.body?.data) out.text.push(b64url(part.body.data));
+function walk(part: GPart, out: { text: string[]; html: string[]; allegati: string[] }) {
+  if (part.filename) out.allegati.push(part.filename);
+  else if (part.mimeType === 'text/plain' && part.body?.data) out.text.push(b64url(part.body.data));
   else if (part.mimeType === 'text/html' && part.body?.data) out.html.push(b64url(part.body.data));
   part.parts?.forEach((p) => walk(p, out));
 }
 
-const stripHtml = (h: string) => h.replace(/<style[\s\S]*?<\/style>/gi, '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
+const ENTITA: Record<string, string> = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", egrave: 'è', agrave: 'à', ograve: 'ò', ugrave: 'ù', igrave: 'ì', eacute: 'é' };
+const stripHtml = (h: string) =>
+  h
+    .replace(/<(style|script|head)[\s\S]*?<\/\1>/gi, '')
+    .replace(/<br\s*\/?>|<\/(p|div|tr|li|h\d)>/gi, '\n')
+    .replace(/<\/t[dh]>/gi, ' ')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&#(\d{1,6});/g, (_, n) => String.fromCodePoint(Math.min(Number(n), 0x10ffff)))
+    .replace(/&(\w+);/g, (tutto, n) => ENTITA[n.toLowerCase()] ?? tutto)
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n\s*\n\s*\n+/g, '\n\n')
+    .trim();
 
-export async function fetchUnread(env: Env, casella: Casella, max = 10): Promise<{ token: string; emails: InboundEmail[] }> {
-  const token = await accessToken(env, casella);
-  const q = env.GMAIL_QUERY ?? 'in:inbox is:unread -label:cargonova';
-  const list = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=${max}&q=${encodeURIComponent(q)}`, {
-    headers: { authorization: `Bearer ${token}` },
-  });
-  if (!list.ok) throw new Error(`Gmail list: ${list.status}`);
-  const ids = (((await list.json()) as { messages?: { id: string }[] }).messages ?? []).map((m) => m.id);
-  const emails: InboundEmail[] = [];
-  for (const id of ids) {
-    const r = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=full`, { headers: { authorization: `Bearer ${token}` } });
-    if (!r.ok) continue;
-    const m = (await r.json()) as { id: string; payload: GPart & { headers: { name: string; value: string }[] } };
-    const h = (n: string) => m.payload.headers.find((x) => x.name.toLowerCase() === n)?.value ?? '';
-    const out = { text: [] as string[], html: [] as string[], att: [] as InboundEmail['attachments'] };
-    walk(m.payload, out);
-    const direzione = casella.id === 'generale' ? direzioneDaIndirizzi([h('delivered-to'), h('to'), h('cc')].join(', ')) : casella.id;
-    emails.push({ messageId: m.id, direzione, from: h('from'), subject: h('subject'), date: h('date'), body: out.text.join('\n') || stripHtml(out.html.join('\n')), attachments: out.att });
-  }
-  return { token, emails };
+export async function elencoMail(token: string, q: string, max: number): Promise<{ id: string; threadId: string }[]> {
+  const res = await fetch(`${API}/messages?maxResults=${max}&q=${encodeURIComponent(q)}`, { headers: { authorization: `Bearer ${token}` } });
+  if (!res.ok) throw new Error(res.status === 403 ? 'Gmail rifiuta la lettura: controlla che la Gmail API sia attiva nel progetto Google' : `Gmail non risponde (${res.status})`);
+  return ((await res.json()) as { messages?: { id: string; threadId: string }[] }).messages ?? [];
 }
 
-/** Marca l'email come letta (la query di default esclude anche quelle già elaborate). */
-export async function markProcessed(token: string, messageId: string) {
-  await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${messageId}/modify`, {
-    method: 'POST',
-    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ removeLabelIds: ['UNREAD'] }),
-  });
+export async function leggiMail(token: string, casella: Casella, id: string): Promise<InboundEmail | null> {
+  const r = await fetch(`${API}/messages/${id}?format=full`, { headers: { authorization: `Bearer ${token}` } });
+  if (r.status === 404) return null; // eliminata nel frattempo
+  if (!r.ok) throw new Error(`Gmail non risponde (${r.status})`);
+  const m = (await r.json()) as { id: string; threadId: string; internalDate?: string; payload: GPart & { headers: { name: string; value: string }[] } };
+  const h = (n: string) => m.payload.headers.find((x) => x.name.toLowerCase() === n)?.value ?? '';
+  const out = { text: [] as string[], html: [] as string[], allegati: [] as string[] };
+  walk(m.payload, out);
+  const testo = out.text.join('\n').trim();
+  return {
+    id: m.id,
+    threadId: m.threadId,
+    direzione: casella.id === 'generale' ? direzioneDaIndirizzi([h('delivered-to'), h('to'), h('cc')].join(', ')) : casella.id,
+    from: h('from'),
+    subject: h('subject'),
+    date: m.internalDate ? new Date(Number(m.internalDate)).toISOString() : h('date'),
+    body: testo || stripHtml(out.html.join('\n')),
+    massiva: Boolean(h('list-unsubscribe')) || /bulk|list|junk/i.test(h('precedence')) || /^auto-/i.test(h('auto-submitted')),
+    allegati: out.allegati,
+  };
 }
 
 /** Crea nella casella giusta una bozza con il PDF già allegato: l'operatore la rilegge e preme Invia. */
-export async function creaBozzaGmail(env: Env, direzione: Direzione | null, m: Parameters<typeof creaMime>[0]) {
-  const tutte = caselle(env);
+export async function creaBozzaGmail(env: Env, tutte: Casella[], direzione: Direzione | null, m: Parameters<typeof creaMime>[0]) {
   const casella = tutte.find((c) => c.id === direzione) ?? tutte.find((c) => c.id === 'generale') ?? tutte[0];
-  const token = await accessToken(env, casella);
+  const token = await accesso(env, casella);
   // Il messaggio MIME è solo ASCII: btoa basta
   const raw = btoa(creaMime(m)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  const res = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/drafts', {
+  const res = await fetch(`${API}/drafts`, {
     method: 'POST',
     headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
     body: JSON.stringify({ message: { raw } }),
   });
-  if (!res.ok) throw new Error(`Bozza Gmail non creata: ${res.status} ${(await res.text()).slice(0, 200)}`);
+  if (!res.ok) throw new Error(res.status === 403 ? 'Manca il permesso di creare bozze: ricollega l’account Gmail e accetta entrambi i permessi' : `Bozza Gmail non creata: ${res.status} ${(await res.text()).slice(0, 200)}`);
   return casella.id;
-}
-
-/** Classificazione veloce senza LLM (v1: is_quotation_email / is_shipping_request_email). */
-export function classify(text: string): 'quotazione_agente' | 'rfq_cliente' | 'altro' {
-  const t = text.toUpperCase();
-  if (/\b(USD|EUR|CHF|GBP)\b/.test(t) && ['EXW', 'LOCAL CHARGES', 'TERMINAL', '/KG', 'TRANSIT TIME'].some((k) => t.includes(k))) return 'quotazione_agente';
-  if (/(QUOTAZION|PREVENTIV|OFFERTA|RFQ|QUOTE|RATE REQUEST|SPEDIZION|SHIPMENT)/.test(t)) return 'rfq_cliente';
-  if (/\d+\s*(KG|CBM|PALLET|BANCAL)/.test(t)) return 'rfq_cliente';
-  return 'altro';
 }

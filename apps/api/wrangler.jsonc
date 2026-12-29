@@ -22,7 +22,7 @@
   ],
   // Archivio PDF (facoltativo): attiva R2 sull'account, crea il bucket cargonova-files e aggiungi
   // "r2_buckets": [{ "binding": "FILES", "bucket_name": "cargonova-files" }],
-  // Controllo Gmail ogni 5 minuti
-  "triggers": { "crons": ["*/5 * * * *"] },
+  // Controllo della posta ogni minuto
+  "triggers": { "crons": ["* * * * *"] },
   "observability": { "enabled": true }
 }

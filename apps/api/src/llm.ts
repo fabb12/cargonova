@@ -43,6 +43,20 @@ export async function resolveTask(env: Env, db: DB, task: TaskId, override?: { p
   return { cfg: { provider: route.provider, model: route.model, apiKey }, fallback: false, clientSide: false };
 }
 
+/** Esegue un compito LLM registrando l'esito. */
+export async function runTask<T>(env: Env, db: DB, task: TaskId, fn: (cfg: ProviderConfig) => Promise<{ data: T; raw: { provider: string; model: string; usage: { inputTokens?: number; outputTokens?: number }; latencyMs: number } }>, praticaId?: string) {
+  const r = await resolveTask(env, db, task);
+  if (r.clientSide) return { clientSide: true as const, model: r.cfg.model };
+  try {
+    const out = await fn(r.cfg);
+    await logRun(db, { task, provider: out.raw.provider, model: out.raw.model, inputTokens: out.raw.usage.inputTokens, outputTokens: out.raw.usage.outputTokens, latencyMs: out.raw.latencyMs, ok: true, praticaId });
+    return { clientSide: false as const, data: out.data, provider: out.raw.provider, model: out.raw.model, fallback: r.fallback, latencyMs: out.raw.latencyMs };
+  } catch (e) {
+    await logRun(db, { task, provider: r.cfg.provider, model: r.cfg.model, ok: false, errore: (e as Error).message.slice(0, 500), praticaId });
+    throw e;
+  }
+}
+
 export async function logRun(
   db: DB,
   run: { task: string; provider: string; model: string; inputTokens?: number; outputTokens?: number; latencyMs?: number; ok: boolean; errore?: string; praticaId?: string },

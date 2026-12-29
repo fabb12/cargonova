@@ -23,6 +23,7 @@ Ogni step ha **blocchi operativi**: non si chiude se mancano lo step precedente,
 Funzioni trasversali:
 
 - **Mare, aereo, terra**: Panoramica, Pratiche e Preventivo si dividono per macro area; le pratiche e le mail sono distinte in import ed export.
+- **Posta in arrivo**: si collega un account Gmail da Impostazioni; le richieste dei clienti aprono da sole pratica, preventivo e offerta da controllare. Al cliente non parte nulla senza conferma.
 - **Riquota**: margine in % più importo addizionale, sempre in evidenza e mai visibile al cliente. I costi in valuta estera usano il cambio del giorno più una maggiorazione (2% di partenza).
 - **Via aerea**: offerta in tre voci, A nolo, B sbarco, C consegna, con transit time precompilato «7/10 giorni door to door».
 - **Offerta in PDF su carta intestata**, numerata e con revisioni, pronta come allegato di una bozza Gmail o di un file `.eml`. Il comando «Accetta offerta» nel PDF apre una pagina di conferma: l'app mostra un pop-up, archivia la conferma e scrive nelle note documenti e contatti necessari.
