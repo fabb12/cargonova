@@ -13,6 +13,7 @@ import { ClientiPage } from './pages/Clienti';
 import { DashboardPage } from './pages/Dashboard';
 import { ImpostazioniPage } from './pages/Impostazioni';
 import { InboxPage } from './pages/Inbox';
+import { ManualePage } from './pages/Manuale';
 import { NuovaRichiestaPage } from './pages/NuovaRichiesta';
 import { PraticaPage } from './pages/Pratica';
 import { PratichePage } from './pages/Pratiche';
@@ -37,6 +38,7 @@ const routes = [
       { path: '/impostazioni', element: <ImpostazioniPage /> },
       { path: '/utenti', element: <UtentiPage /> },
       { path: '/profilo', element: <ProfiloPage /> },
+      { path: '/manuale', element: <ManualePage /> },
     ],
   },
 ];

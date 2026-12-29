@@ -1,3 +1,5 @@
+import { t } from '../i18n';
+import { Etichetta } from './Aiuto';
 import { DEFAULT_AZIENDA, creaOffertaDati, logoEffettivo, priceQuote, type Azienda } from '@cargonova/core';
 import { Download, Eye, Save, Upload } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -18,29 +20,29 @@ export function CartaIntestata({ isAdmin }: { isAdmin: boolean }) {
   useEffect(() => {
     if (q.data) setA(q.data);
   }, [q.data]);
-  if (!q.data) return q.error ? <ErrorNote error={q.error} onRetry={q.reload} /> : <Spinner label="Carico i dati aziendali" />;
+  if (!q.data) return q.error ? <ErrorNote error={q.error} onRetry={q.reload} /> : <Spinner label={t('Carico i dati aziendali')} />;
 
   const set = (patch: Partial<Azienda>) => setA((x) => ({ ...x, ...patch }));
-  const testo = (k: 'nome' | 'indirizzo' | 'localita' | 'paese' | 'piva' | 'telefono' | 'email' | 'web' | 'transitAereo', label: string, cls = '') => (
+  const testo = (k: 'nome' | 'indirizzo' | 'localita' | 'paese' | 'piva' | 'telefono' | 'email' | 'web' | 'transitAereo', label: string, cls = '', aiuto?: string) => (
     <div className={cls}>
-      <label className="label" htmlFor={`az-${k}`}>
+      <Etichetta per={`az-${k}`} aiuto={aiuto}>
         {label}
-      </label>
+      </Etichetta>
       <input id={`az-${k}`} className={`field ${k === 'paese' ? 'uppercase' : ''}`} maxLength={k === 'paese' ? 2 : undefined} value={a[k]} onChange={(e) => set({ [k]: k === 'paese' ? e.target.value.toUpperCase() : e.target.value })} />
     </div>
   );
-  const numero = (k: 'validitaGiorni' | 'margineAltoMm' | 'margineBassoMm', label: string) => (
+  const numero = (k: 'validitaGiorni' | 'margineAltoMm' | 'margineBassoMm', label: string, aiuto?: string) => (
     <div>
-      <label className="label" htmlFor={`az-${k}`}>
+      <Etichetta per={`az-${k}`} aiuto={aiuto}>
         {label}
-      </label>
+      </Etichetta>
       <input id={`az-${k}`} type="number" className="field num" value={a[k]} onChange={(e) => set({ [k]: Number(e.target.value) })} />
     </div>
   );
 
   function file(k: 'logo' | 'sfondo', f: File | undefined, max: number) {
     if (!f) return;
-    if (f.size > max) return toast(`File troppo grande: massimo ${Math.round(max / KB)} KB`, 'error');
+    if (f.size > max) return toast(t('File troppo grande: massimo {0} KB', Math.round(max / KB)), 'error');
     const r = new FileReader();
     r.onload = () => set({ [k]: String(r.result) });
     r.readAsDataURL(f);
@@ -50,7 +52,7 @@ export function CartaIntestata({ isAdmin }: { isAdmin: boolean }) {
     setBusy(true);
     try {
       setA(await api.salvaAzienda(a));
-      toast('Carta intestata salvata');
+      toast(t('Carta intestata salvata'));
       return true;
     } catch (e) {
       toast((e as Error).message, 'error');
@@ -71,7 +73,7 @@ export function CartaIntestata({ isAdmin }: { isAdmin: boolean }) {
       );
       setProva(await pdfOfferta({ dati }));
     } catch (e) {
-      toast(`Anteprima non riuscita: ${(e as Error).message}`, 'error');
+      toast(t('Anteprima non riuscita: {0}', (e as Error).message), 'error');
     }
   }
 
@@ -79,52 +81,52 @@ export function CartaIntestata({ isAdmin }: { isAdmin: boolean }) {
     <section className="mb-10">
       <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-[19px] font-bold">Carta intestata e offerte</h2>
-          <p className="text-[14px] text-muted">Intestazione, condizioni e valori predefiniti delle offerte in PDF.</p>
+          <h2 className="text-[19px] font-bold">{t('Carta intestata e offerte')}</h2>
+          <p className="text-[14px] text-muted">{t('Intestazione, condizioni e valori predefiniti delle offerte in PDF.')}</p>
         </div>
         <div className="flex gap-2">
           <button className="btn-ghost" onClick={anteprima} disabled={busy}>
-            <Eye size={16} aria-hidden /> Anteprima
+            <Eye size={16} aria-hidden /> {t('Anteprima')}
           </button>
           <button className="btn-primary" disabled={!isAdmin || busy} onClick={salva}>
-            <Save size={16} aria-hidden /> Salva
+            <Save size={16} aria-hidden /> {t('Salva')}
           </button>
         </div>
       </div>
       <fieldset disabled={!isAdmin} className="panel grid grid-cols-2 gap-3 p-4 md:grid-cols-4">
-        {testo('nome', 'Ragione sociale', 'col-span-2')}
-        {testo('indirizzo', 'Indirizzo', 'col-span-2')}
-        {testo('localita', 'CAP e località')}
-        {testo('paese', 'Paese (CH, IT…)')}
-        {testo('piva', 'P. IVA / UID')}
-        {testo('telefono', 'Telefono')}
+        {testo('nome', t('Ragione sociale'), 'col-span-2')}
+        {testo('indirizzo', t('Indirizzo'), 'col-span-2')}
+        {testo('localita', t('CAP e località'))}
+        {testo('paese', t('Paese (CH, IT…)'), '', t('Il paese della vostra sede, due lettere. Serve per capire se una spedizione è import o export. Vale per le pratiche nuove.'))}
+        {testo('piva', t('P. IVA / UID'))}
+        {testo('telefono', t('Telefono'))}
         {testo('email', 'Email', 'col-span-2')}
-        {testo('web', 'Sito web')}
-        {testo('transitAereo', 'Transit time via aerea')}
-        {numero('validitaGiorni', 'Validità offerta, giorni')}
+        {testo('web', t('Sito web'))}
+        {testo('transitAereo', t('Transit time via aerea'), '', t('Testo proposto in ogni nuova offerta aerea.'))}
+        {numero('validitaGiorni', t('Validità offerta, giorni'), t('Dopo quanti giorni scade una nuova offerta. Si può cambiare su ogni offerta.'))}
         <div className="col-span-2 md:col-span-4">
           <label className="label" htmlFor="az-cond">
-            Condizioni in calce all’offerta
+            {t('Condizioni in calce all’offerta')}
           </label>
           <textarea id="az-cond" className="field" rows={3} value={a.condizioni} onChange={(e) => set({ condizioni: e.target.value })} />
         </div>
         <div className="col-span-2 md:col-span-4">
           <label className="label" htmlFor="az-piede">
-            Piè di pagina
+            {t('Piè di pagina')}
           </label>
-          <input id="az-piede" className="field" value={a.piede} onChange={(e) => set({ piede: e.target.value })} placeholder="es. dati societari, coordinate bancarie" />
+          <input id="az-piede" className="field" value={a.piede} onChange={(e) => set({ piede: e.target.value })} placeholder={t('es. dati societari, coordinate bancarie')} />
         </div>
-        <FilePick label="Logo" hint="PNG o JPG, fino a 300 KB" value={logoEffettivo(a.logo)} accept="image/png,image/jpeg" onPick={(f) => file('logo', f, 300 * KB)} onClear={() => set({ logo: '' })} onReset={a.logo === null ? undefined : () => set({ logo: null })} />
-        <FilePick label="Carta intestata completa" hint="PDF, PNG o JPG in A4, fino a 1 MB. Se presente sostituisce logo e dati in testa." value={a.sfondo} accept="application/pdf,image/png,image/jpeg" onPick={(f) => file('sfondo', f, 1000 * KB)} onClear={() => set({ sfondo: null })} />
-        {a.sfondo && numero('margineAltoMm', 'Spazio in alto, mm')}
-        {a.sfondo && numero('margineBassoMm', 'Spazio in basso, mm')}
+        <FilePick label="Logo" hint={t('PNG o JPG, fino a 300 KB')} value={logoEffettivo(a.logo)} accept="image/png,image/jpeg" onPick={(f) => file('logo', f, 300 * KB)} onClear={() => set({ logo: '' })} onReset={a.logo === null ? undefined : () => set({ logo: null })} />
+        <FilePick label={t('Carta intestata completa')} hint={t('PDF, PNG o JPG in A4, fino a 1 MB. Se presente sostituisce logo e dati in testa.')} value={a.sfondo} accept="application/pdf,image/png,image/jpeg" onPick={(f) => file('sfondo', f, 1000 * KB)} onClear={() => set({ sfondo: null })} />
+        {a.sfondo && numero('margineAltoMm', t('Spazio in alto, mm'), t('Quanto spazio lasciare libero per l’intestazione della vostra carta.'))}
+        {a.sfondo && numero('margineBassoMm', t('Spazio in basso, mm'))}
       </fieldset>
       {prova && (
-        <Modal title="Anteprima carta intestata" wide onClose={() => setProva(undefined)}>
+        <Modal title={t('Anteprima carta intestata')} wide onClose={() => setProva(undefined)}>
           <button className="btn-ghost mb-3" onClick={() => scarica(prova.bytes, prova.nome, 'application/pdf')}>
-            <Download size={15} aria-hidden /> Scarica PDF
+            <Download size={15} aria-hidden /> {t('Scarica PDF')}
           </button>
-          <PdfPagine bytes={prova.bytes} label="Anteprima carta intestata" />
+          <PdfPagine bytes={prova.bytes} label={t('Anteprima carta intestata')} />
         </Modal>
       )}
     </section>
@@ -138,7 +140,7 @@ function FilePick({ label, hint, value, accept, onPick, onClear, onReset }: { la
       <div className="flex flex-wrap items-center gap-3">
         {value?.startsWith('data:image') && <img src={value} alt="" className="h-12 max-w-32 rounded border border-rule object-contain" />}
         <label className="btn-ghost cursor-pointer">
-          <Upload size={15} aria-hidden /> {value ? 'Sostituisci' : 'Scegli file'}
+          <Upload size={15} aria-hidden /> {value ? t('Sostituisci') : t('Scegli file')}
           <input
             type="file"
             className="sr-only"
@@ -152,12 +154,12 @@ function FilePick({ label, hint, value, accept, onPick, onClear, onReset }: { la
         </label>
         {value && (
           <button type="button" className="text-[13px] font-semibold text-muted underline" onClick={onClear}>
-            Togli
+            {t('Togli')}
           </button>
         )}
         {onReset && (
           <button type="button" className="text-[13px] font-semibold text-muted underline" onClick={onReset}>
-            Usa il predefinito
+            {t('Usa il predefinito')}
           </button>
         )}
       </div>

@@ -1,13 +1,15 @@
+import { t, ts } from '../i18n';
+import { Aiuto, Etichetta, VaiAlManuale } from '../components/Aiuto';
 import { CATEGORY_LABELS as CATS, GRUPPI_AEREO, MODE_LABELS, chargeableWeight, gruppoDi, macroOf, modesOf, priceQuote, quoteInputDaVoci, rebaseFx, round, vociOfferta, type CostLine, type GruppoAereo, type TransportMode } from '@cargonova/core';
 import { Bot, ListPlus, Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { api, type Cambi } from '../api';
 import { runLocal } from '../local-llm';
 import { NoliVettori } from '../components/NoliVettori';
 import { EngineNote, MacroTabs, PageHeader, fmtDate, fmtNum, money, useAsync, useToast } from '../components/ui';
 
-const BASES: Record<string, string> = { per_kg: '/kg tassabile', per_cbm: '/m³', per_unit: '× unità', flat: 'forfait', percent_of_value: '% valore merce', percent_of_freight: '% del nolo' };
+const BASES: Record<string, string> = { per_kg: t('/kg tassabile'), per_cbm: '/m³', per_unit: t('× unità'), flat: t('forfait'), percent_of_value: t('% valore merce'), percent_of_freight: t('% del nolo') };
 const CAT_COLOR: Record<string, string> = { freight: 'bg-pine', origin: 'bg-teal', destination: 'bg-harbor', customs: 'bg-amber', insurance: 'bg-ember', transport: 'bg-mint', other: 'bg-stone-300' };
 
 /** Le tre voci del nolo aereo: A nolo, B sbarco, C consegna. */
@@ -51,7 +53,7 @@ export function PreventivoPage() {
     try {
       const r = await api.fx(quoteCurrency, aggiorna);
       setCambi(r);
-      if (aggiorna) toast(r.fonte === 'manuale' ? 'Cambi online non raggiungibili: uso quelli delle Impostazioni' : `Cambi ${r.fonte} aggiornati`, r.fonte === 'manuale' ? 'error' : 'ok');
+      if (aggiorna) toast(r.fonte === 'manuale' ? t('Cambi online non raggiungibili: uso quelli delle Impostazioni') : t('Cambi {0} aggiornati', r.fonte), r.fonte === 'manuale' ? 'error' : 'ok');
     } catch (e) {
       toast((e as Error).message, 'error');
     } finally {
@@ -106,7 +108,7 @@ export function PreventivoPage() {
         setEngine({ provider: 'local', model: r.model, fallback: false });
       } else {
         setLines(r.lines ?? []);
-        toast(r.lines?.length ? `${r.lines.length} voci importate dalla quotazione` : 'Nessuna voce riconosciuta: aggiungile a mano o configura un LLM', r.lines?.length ? 'ai' : 'error');
+        toast(r.lines?.length ? t('{0} voci importate dalla quotazione', r.lines.length) : t('Nessuna voce riconosciuta: aggiungile a mano o configura un LLM'), r.lines?.length ? 'ai' : 'error');
         if (r.mode && r.mode in MODE_LABELS) setMode(r.mode as TransportMode);
         if (!praticaId && r.data.grossKg) setGrossKg(r.data.grossKg);
         if (!praticaId && r.data.cbm) setCbm(r.data.cbm);
@@ -125,7 +127,7 @@ export function PreventivoPage() {
     setBusy('save');
     try {
       await api.savePreventivo(praticaId, { mode, grossKg, cbm, goodsValue, goodsCurrency, quoteCurrency, fx, marginPct, marginFixed, fxMarkupPct, lines, vettore });
-      toast('Preventivo salvato: ora puoi generare l’offerta in PDF');
+      toast(t('Preventivo salvato: ora puoi generare l’offerta in PDF'));
       nav(`/pratiche/${praticaId}?tab=offerta`);
     } catch (e) {
       toast((e as Error).message, 'error');
@@ -146,8 +148,9 @@ export function PreventivoPage() {
   return (
     <>
       <PageHeader
-        title={riquota ? 'Riquota' : 'Preventivo'}
-        subtitle={p ? `Per la pratica ${p.numeroFile ?? 'in bozza'} di ${p.clienteAzienda ?? 'cliente'}. Il calcolo si aggiorna mentre modifichi.` : 'Incolla la quotazione di un agente o costruisci le voci a mano. Il calcolo si aggiorna mentre modifichi.'}
+        title={riquota ? t('Riquota') : t('Preventivo')}
+        subtitle={p ? t('Per la pratica {0} di {1}. Il calcolo si aggiorna mentre modifichi.', p.numeroFile ?? t('in bozza'), p.clienteAzienda ?? t('cliente')) : t('Incolla la quotazione di un agente o costruisci le voci a mano. Il calcolo si aggiorna mentre modifichi.')}
+        actions={<VaiAlManuale sezione="preventivo" />}
       />
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_360px] 3xl:grid-cols-[minmax(0,1fr)_480px]">
@@ -155,13 +158,13 @@ export function PreventivoPage() {
           <MacroTabs value={macroOf(mode) ?? ''} onChange={(m) => macroOf(mode) !== m && setMode(modesOf(m)[0])} tutte={false} />
 
           <section className="panel p-4">
-            <label className="label" htmlFor="agent">
-              Quotazione dell'agente o del vettore
-            </label>
-            <textarea id="agent" className="field code min-h-36 text-[13px]" value={agentText} onChange={(e) => setAgentText(e.target.value)} placeholder="Es. EXW Dongguan TO ZRH, AF USD 3.69/KG, TERMINAL USD 0.09/KG…" />
+            <Etichetta per="agent" aiuto={t('Incolla la mail con le tariffe: l’AI la trasforma in voci di costo. Le voci già presenti vengono sostituite.')}>
+              {t("Quotazione dell'agente o del vettore")}
+            </Etichetta>
+            <textarea id="agent" className="field code min-h-36 text-[13px]" value={agentText} onChange={(e) => setAgentText(e.target.value)} placeholder={t('Es. EXW Dongguan TO ZRH, AF USD 3.69/KG, TERMINAL USD 0.09/KG…')} />
             <div className="mt-3 flex flex-wrap items-center gap-3">
               <button className="btn-ai" onClick={parseAgent} disabled={agentText.trim().length < 10 || busy === 'parse'}>
-                <Bot size={16} aria-hidden /> {busy === 'parse' ? 'Leggo…' : 'Importa le voci'}
+                <Bot size={16} aria-hidden /> {busy === 'parse' ? t('Leggo…') : t('Importa le voci')}
               </button>
               <EngineNote {...engine} />
             </div>
@@ -169,24 +172,24 @@ export function PreventivoPage() {
 
           <section className="panel grid grid-cols-2 gap-3 p-4 md:grid-cols-4">
             <div>
-              <label className="label">Modalità</label>
+              <label className="label">{t('Modalità')}</label>
               <select className="field" value={mode} onChange={(e) => setMode(e.target.value as TransportMode)}>
                 {modesOf(macroOf(mode)).map((k) => (
                   <option key={k} value={k}>
-                    {MODE_LABELS[k]}
+                    {ts(MODE_LABELS[k])}
                   </option>
                 ))}
               </select>
             </div>
-            <NumField label="Peso lordo kg" value={grossKg} onChange={setGrossKg} />
-            <NumField label="Volume m³" value={cbm} onChange={setCbm} />
+            <NumField label={t('Peso lordo kg')} value={grossKg} onChange={setGrossKg} />
+            <NumField label={t('Volume m³')} value={cbm} onChange={setCbm} />
             <div>
-              <div className="label">Peso tassabile</div>
+              <div className="label">{t('Peso tassabile')} <Aiuto su={t('Peso tassabile')}>{t('Il maggiore tra peso lordo e peso volumetrico. 1 m³ vale 167 kg in aereo, 200 express, 333 su strada, 1.000 via mare LCL. Per i container non si applica.')}</Aiuto></div>
               <div className="num py-2 text-[17px] font-semibold text-pine">{fmtNum(kg)} kg</div>
             </div>
-            <NumField label="Valore merce" value={goodsValue ?? 0} onChange={(v) => setGoodsValue(v || undefined)} />
-            <TextField label="Valuta merce" value={goodsCurrency} onChange={setGoodsCurrency} />
-            <TextField label="Valuta offerta" value={quoteCurrency} onChange={setQuoteCurrency} />
+            <NumField label={t('Valore merce')} aiuto={t('Serve solo per le voci calcolate in percentuale sul valore, come l’assicurazione.')} value={goodsValue ?? 0} onChange={(v) => setGoodsValue(v || undefined)} />
+            <TextField label={t('Valuta merce')} value={goodsCurrency} onChange={setGoodsCurrency} />
+            <TextField label={t('Valuta offerta')} value={quoteCurrency} onChange={setQuoteCurrency} />
           </section>
 
           <NoliVettori
@@ -196,7 +199,7 @@ export function PreventivoPage() {
             onScegli={(o) => {
               setLines(o.lines);
               setVettore(o.vettore);
-              toast(`Voci di ${o.vettore} inserite nel preventivo`);
+              toast(t('Voci di {0} inserite nel preventivo', ts(o.vettore)));
             }}
           />
 
@@ -204,56 +207,56 @@ export function PreventivoPage() {
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 id="cambi" className="text-[15px] font-bold">
-                  Cambio {fxMarkupPct ? `+ ${fmtNum(fxMarkupPct)}%` : ''}
+                  {t('Cambio {0}', fxMarkupPct ? `+ ${fmtNum(fxMarkupPct)}%` : '')}
                 </h2>
                 <p className="text-[12px] text-muted">
-                  {cambi.fonte === 'manuale' ? 'Cambi inseriti a mano' : cambi.fonte === 'esempio' ? 'Cambi di esempio della demo' : `Fonte ${cambi.fonte}${cambi.data ? `, ${fmtDate(cambi.data)}` : ''}`}. La maggiorazione vale per i costi in valuta estera.
+                  {t('{0}. La maggiorazione vale per i costi in valuta estera.', cambi.fonte === 'manuale' ? t('Cambi inseriti a mano') : cambi.fonte === 'esempio' ? t('Cambi di esempio della demo') : t('Fonte {0}{1}', cambi.fonte, cambi.data ? `, ${fmtDate(cambi.data)}` : ''))}
                 </p>
               </div>
               <button className="btn-ghost" onClick={() => leggiCambi(true)} disabled={busy === 'fx'}>
-                <RefreshCw size={15} className={busy === 'fx' ? 'animate-spin' : ''} aria-hidden /> Aggiorna cambi
+                <RefreshCw size={15} className={busy === 'fx' ? 'animate-spin' : ''} aria-hidden /> {t('Aggiorna cambi')}
               </button>
             </div>
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-              <NumField label="Maggiorazione %" value={fxMarkupPct} onChange={setFxMarkupPct} />
+              <NumField label={t('Maggiorazione %')} aiuto={t('Margine di sicurezza sul cambio: aumenta i costi in valuta estera, per coprire le oscillazioni.')} value={fxMarkupPct} onChange={setFxMarkupPct} />
               {valute.map((c) => (
                 <div key={c}>
-                  <NumField label={`1 ${c} in ${quoteCurrency}`} value={fx[c] ?? 0} onChange={(v) => setTasso(c, v)} />
-                  <p className="num mt-1 text-[12px] text-muted">applicato {fx[c] ? fmtNum(round(fx[c] * (1 + fxMarkupPct / 100), 4), 4) : '—'}</p>
+                  <NumField label={t('1 {0} in {1}', c, quoteCurrency)} value={fx[c] ?? 0} onChange={(v) => setTasso(c, v)} />
+                  <p className="num mt-1 text-[12px] text-muted">{t('applicato {0}', fx[c] ? fmtNum(round(fx[c] * (1 + fxMarkupPct / 100), 4), 4) : '—')}</p>
                 </div>
               ))}
             </div>
           </section>
 
-          <section className="panel min-w-0 overflow-hidden" aria-label="Voci di costo">
+          <section className="panel min-w-0 overflow-hidden" aria-label={t('Voci di costo')}>
             {/* Intestazione solo su schermi larghi; sotto, ogni voce diventa una scheda */}
             <div className="hidden grid-cols-[minmax(0,2fr)_minmax(0,1.1fr)_minmax(0,1.2fr)_88px_68px_80px_104px_24px] gap-2 bg-mint/50 px-3 py-2 text-[12px] font-semibold text-muted 2xl:grid">
-              <span>Voce</span>
-              <span>Categoria</span>
-              <span>Base</span>
-              <span className="text-right">Tariffa</span>
-              <span>Valuta</span>
-              <span className="text-right">Minimo</span>
-              <span className="text-right">Importo {quoteCurrency}</span>
+              <span>{t('Voce')}</span>
+              <span>{t('Categoria')}</span>
+              <span>{t('Base')} <Aiuto su={t('Base')}>{t('Come si moltiplica la tariffa: per kg tassabile, per m³, per unità (container, polizza), importo fisso o percentuale.')}</Aiuto></span>
+              <span className="text-right">{t('Tariffa')}</span>
+              <span>{t('Valuta')}</span>
+              <span className="text-right">{t('Minimo')} <Aiuto su={t('Minimo')}>{t('Se il calcolo dà meno di questo importo, si applica il minimo.')}</Aiuto></span>
+              <span className="text-right">{t('Importo {0}', quoteCurrency)}</span>
               <span />
             </div>
             <ul className="divide-y divide-rule">
-              {lines.length === 0 && <li className="px-4 py-6 text-center text-[14px] text-muted">Importa una quotazione o aggiungi le voci a mano.</li>}
+              {lines.length === 0 && <li className="px-4 py-6 text-center text-[14px] text-muted">{t('Importa una quotazione o aggiungi le voci a mano.')}</li>}
               {lines.map((l, i) => {
                 const priced = result?.lines.find((x) => x.code === l.code && x.label === l.label);
                 const lab = 'mb-1 block text-[11px] font-semibold text-muted 2xl:sr-only';
                 return (
                   <li key={i} className="grid grid-cols-2 gap-x-3 gap-y-2 px-3 py-3 sm:grid-cols-3 2xl:grid-cols-[minmax(0,2fr)_minmax(0,1.1fr)_minmax(0,1.2fr)_88px_68px_80px_104px_24px] 2xl:items-start 2xl:gap-2 2xl:py-2">
                     <div className="col-span-2 sm:col-span-3 2xl:col-span-1">
-                      <label className={lab}>Voce</label>
-                      <input className="field py-1.5" value={l.label} onChange={(e) => updLine(i, { label: e.target.value })} aria-label="Voce" />
+                      <label className={lab}>{t('Voce')}</label>
+                      <input className="field py-1.5" value={l.label} onChange={(e) => updLine(i, { label: e.target.value })} aria-label={t('Voce')} />
                       <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-muted">
-                        <span className="truncate">{priced?.explain} · fonte {l.source}</span>
+                        <span className="truncate">{t('{0} · fonte {1}', ts(priced?.explain), ts(l.source))}</span>
                         {mode === 'air' && (
-                          <select className="shrink-0 rounded border border-rule bg-white px-1 py-0.5 text-[12px] font-semibold text-ink" value={gruppoDi(l)} onChange={(e) => updLine(i, { gruppo: e.target.value as GruppoAereo })} aria-label="Voce dell'offerta">
+                          <select className="shrink-0 rounded border border-rule bg-white px-1 py-0.5 text-[12px] font-semibold text-ink" value={gruppoDi(l)} onChange={(e) => updLine(i, { gruppo: e.target.value as GruppoAereo })} aria-label={t("Voce dell'offerta")}>
                             {GRUPPI_AEREO.map((g) => (
                               <option key={g.id} value={g.id}>
-                                {g.codice} - {g.label}
+                                {g.codice} - {ts(g.label)}
                               </option>
                             ))}
                           </select>
@@ -261,18 +264,18 @@ export function PreventivoPage() {
                       </div>
                     </div>
                     <div>
-                      <label className={lab}>Categoria</label>
-                      <select className="field py-1.5" value={l.category} onChange={(e) => updLine(i, { category: e.target.value as CostLine['category'], gruppo: undefined })} aria-label="Categoria">
+                      <label className={lab}>{t('Categoria')}</label>
+                      <select className="field py-1.5" value={l.category} onChange={(e) => updLine(i, { category: e.target.value as CostLine['category'], gruppo: undefined })} aria-label={t('Categoria')}>
                         {Object.entries(CATS).map(([k, v]) => (
                           <option key={k} value={k}>
-                            {v}
+                            {ts(v)}
                           </option>
                         ))}
                       </select>
                     </div>
                     <div>
-                      <label className={lab}>Base</label>
-                      <select className="field py-1.5" value={l.basis} onChange={(e) => updLine(i, { basis: e.target.value as CostLine['basis'] })} aria-label="Base">
+                      <label className={lab}>{t('Base')}</label>
+                      <select className="field py-1.5" value={l.basis} onChange={(e) => updLine(i, { basis: e.target.value as CostLine['basis'] })} aria-label={t('Base')}>
                         {Object.entries(BASES).map(([k, v]) => (
                           <option key={k} value={k}>
                             {v}
@@ -281,26 +284,26 @@ export function PreventivoPage() {
                       </select>
                     </div>
                     <div>
-                      <label className={lab}>Tariffa</label>
-                      <input className="field num py-1.5 text-right" inputMode="decimal" value={l.rate} onChange={(e) => updLine(i, { rate: Number(e.target.value.replace(',', '.')) || 0 })} aria-label="Tariffa" />
+                      <label className={lab}>{t('Tariffa')}</label>
+                      <input className="field num py-1.5 text-right" inputMode="decimal" value={l.rate} onChange={(e) => updLine(i, { rate: Number(e.target.value.replace(',', '.')) || 0 })} aria-label={t('Tariffa')} />
                     </div>
                     <div>
-                      <label className={lab}>Valuta</label>
-                      <input className="field code py-1.5 uppercase" maxLength={3} value={l.currency} onChange={(e) => updLine(i, { currency: e.target.value.toUpperCase() })} aria-label="Valuta" />
+                      <label className={lab}>{t('Valuta')}</label>
+                      <input className="field code py-1.5 uppercase" maxLength={3} value={l.currency} onChange={(e) => updLine(i, { currency: e.target.value.toUpperCase() })} aria-label={t('Valuta')} />
                     </div>
                     <div>
-                      <label className={lab}>Minimo</label>
-                      <input className="field num py-1.5 text-right" inputMode="decimal" value={l.minimum ?? ''} onChange={(e) => updLine(i, { minimum: e.target.value ? Number(e.target.value.replace(',', '.')) : undefined })} aria-label="Minimo" />
+                      <label className={lab}>{t('Minimo')}</label>
+                      <input className="field num py-1.5 text-right" inputMode="decimal" value={l.minimum ?? ''} onChange={(e) => updLine(i, { minimum: e.target.value ? Number(e.target.value.replace(',', '.')) : undefined })} aria-label={t('Minimo')} />
                     </div>
                     <div className="flex items-end justify-between gap-2 2xl:block 2xl:pt-1.5 2xl:text-right">
                       <div>
-                        <span className={lab}>Importo {quoteCurrency}</span>
+                        <span className={lab}>{t('Importo {0}', quoteCurrency)}</span>
                         <span className="num text-[15px] font-semibold">{priced ? fmtNum(priced.amountQuote) : '—'}</span>
                       </div>
                     </div>
                     <div className="col-span-2 flex justify-end sm:col-span-3 2xl:col-span-1 2xl:pt-2">
-                      <button aria-label="Rimuovi voce" className="inline-flex items-center gap-1 text-[12px] text-muted hover:text-red-700" onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}>
-                        <Trash2 size={14} aria-hidden /> <span className="2xl:sr-only">Rimuovi</span>
+                      <button aria-label={t('Rimuovi voce')} className="inline-flex items-center gap-1 text-[12px] text-muted hover:text-red-700" onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}>
+                        <Trash2 size={14} aria-hidden /> <span className="2xl:sr-only">{t('Rimuovi')}</span>
                       </button>
                     </div>
                   </li>
@@ -309,51 +312,51 @@ export function PreventivoPage() {
             </ul>
             {mode === 'air' && lines.length === 0 && (
               <button className="btn-ghost m-3 mb-0" onClick={() => setLines(treVoci(quoteCurrency))}>
-                <ListPlus size={15} aria-hidden /> Inserisci le 3 voci: nolo, sbarco, consegna
+                <ListPlus size={15} aria-hidden /> {t('Inserisci le 3 voci: nolo, sbarco, consegna')}
               </button>
             )}
             <button
               className="m-3 inline-flex items-center gap-1 text-[13px] font-semibold text-pine"
-              onClick={() => setLines((ls) => [...ls, { code: `M${ls.length + 1}`, label: 'Nuova voce', category: 'other', basis: 'flat', rate: 0, currency: quoteCurrency, source: 'manuale' }])}
+              onClick={() => setLines((ls) => [...ls, { code: `M${ls.length + 1}`, label: t('Nuova voce'), category: 'other', basis: 'flat', rate: 0, currency: quoteCurrency, source: 'manuale' }])}
             >
-              <Plus size={14} aria-hidden /> Aggiungi voce
+              <Plus size={14} aria-hidden /> {t('Aggiungi voce')}
             </button>
           </section>
         </div>
 
         <aside className="min-w-0 xl:sticky xl:top-6 xl:self-start">
           <div className="rounded-lg bg-ink p-5 text-paper">
-            <div className="text-[13px] font-semibold text-stone-400">Prezzo al cliente</div>
+            <div className="text-[13px] font-semibold text-stone-400">{t('Prezzo al cliente')}</div>
             <div className="num text-[34px] font-semibold leading-tight">{money(result?.sellTotal, quoteCurrency)}</div>
             <div className="mt-1 text-[13px] text-stone-400">
-              costi <span className="num text-paper">{money(result?.costTotal, quoteCurrency)}</span>
+              {t('costi')} <span className="num text-paper">{money(result?.costTotal, quoteCurrency)}</span>
             </div>
             {p?.totaleOfferta != null && p.valuta === quoteCurrency && result && Math.abs(result.sellTotal - p.totaleOfferta) >= 0.01 && (
               <div className="mt-1 text-[13px] text-stone-400">
-                offerta attuale <span className="num text-paper">{money(p.totaleOfferta, quoteCurrency)}</span> ({result.sellTotal > p.totaleOfferta ? '+' : ''}
+                {t('offerta attuale')} <span className="num text-paper">{money(p.totaleOfferta, quoteCurrency)}</span> ({result.sellTotal > p.totaleOfferta ? '+' : ''}
                 {fmtNum(result.sellTotal - p.totaleOfferta)})
               </div>
             )}
 
             <div className={`mt-4 rounded-lg p-3 ring-1 ${result && result.margin < 0 ? 'bg-red-900/40 ring-red-400/60' : 'bg-ember/15 ring-ember/60'}`}>
               <div className="flex items-baseline justify-between gap-2">
-                <span className="text-[13px] font-bold text-orange-200">Margine</span>
+                <span className="text-[13px] font-bold text-orange-200">{t('Margine')}</span>
                 <span className="num text-[24px] font-bold leading-none text-white">{fmtNum(result?.marginOnCostPct ?? 0, 1)}%</span>
               </div>
               <div className="num mt-1 flex justify-between gap-2 text-[13px] text-orange-100">
                 <span>{money(result?.margin, quoteCurrency)}</span>
-                <span>{fmtNum(result?.marginOnSellPct ?? 0, 1)}% sul prezzo</span>
+                <span>{t('{0}% sul prezzo', fmtNum(result?.marginOnSellPct ?? 0, 1))}</span>
               </div>
               <div className="mt-3 grid grid-cols-2 gap-2 [&_.label]:text-orange-100">
-                <NumField label="Margine %" value={marginPct} onChange={setMarginPct} />
-                <NumField label={`Addizionale ${quoteCurrency}`} value={marginFixed} onChange={setMarginFixed} />
+                <NumField label={t('Margine %')} aiuto={t('Percentuale aggiunta ai costi per ottenere il prezzo di vendita.')} value={marginPct} onChange={setMarginPct} />
+                <NumField label={t('Addizionale {0}', quoteCurrency)} aiuto={t('Importo fisso che si somma al margine in percentuale.')} value={marginFixed} onChange={setMarginFixed} />
               </div>
-              <p className="mt-2 text-[12px] text-orange-100/80">Uso interno: nell’offerta il margine non compare.</p>
+              <p className="mt-2 text-[12px] text-orange-100/80">{t('Uso interno: nell’offerta il margine non compare.')}</p>
             </div>
 
             {voci.length > 0 && (
               <div className="mt-5">
-                <h2 className="mb-1.5 text-[13px] font-semibold text-stone-400">Come lo vede il cliente</h2>
+                <h2 className="mb-1.5 text-[13px] font-semibold text-stone-400">{t('Come lo vede il cliente')}</h2>
                 <dl className="space-y-1.5 text-[13px]">
                   {voci.map((v) => (
                     <div key={v.codice} className="flex items-center justify-between gap-3">
@@ -365,13 +368,13 @@ export function PreventivoPage() {
                     </div>
                   ))}
                 </dl>
-                {vuoti.length > 0 && <p className="mt-2 text-[12px] text-orange-200">Senza costi, non compare: {vuoti.map((g) => g.label.toLowerCase()).join(', ')}.</p>}
+                {vuoti.length > 0 && <p className="mt-2 text-[12px] text-orange-200">{t('Senza costi, non compare: {0}.', vuoti.map((g) => ts(g.label).toLowerCase()).join(', '))}</p>}
               </div>
             )}
 
             {result && result.costTotal > 0 && (
               <>
-                <div className="mt-5 flex h-2.5 overflow-hidden rounded-full" role="img" aria-label="Ripartizione dei costi per categoria">
+                <div className="mt-5 flex h-2.5 overflow-hidden rounded-full" role="img" aria-label={t('Ripartizione dei costi per categoria')}>
                   {Object.entries(result.byCategory)
                     .filter(([, v]) => v > 0)
                     .map(([k, v]) => (
@@ -385,7 +388,7 @@ export function PreventivoPage() {
                       <div key={k} className="flex items-center justify-between">
                         <dt className="flex items-center gap-2 text-stone-300">
                           <span className={`h-2 w-2 rounded-sm ${CAT_COLOR[k]}`} />
-                          {CATS[k as keyof typeof CATS]}
+                          {ts(CATS[k as keyof typeof CATS])}
                         </dt>
                         <dd className="num">{money(v, quoteCurrency)}</dd>
                       </div>
@@ -395,15 +398,15 @@ export function PreventivoPage() {
             )}
             {result?.warnings.map((w) => (
               <p key={w} className="mt-3 rounded bg-amber/20 px-2 py-1 text-[12px] text-orange-200">
-                {w}
+                {ts(w)}
               </p>
             ))}
             {praticaId ? (
               <button className="btn mt-5 w-full bg-ember text-paper hover:bg-amber" onClick={save} disabled={!lines.length || incompleto || !result || busy === 'save'}>
-                <Save size={16} aria-hidden /> Salva nella pratica
+                <Save size={16} aria-hidden /> {t('Salva nella pratica')}
               </button>
             ) : (
-              <p className="mt-5 text-[12px] text-stone-400">Apri il preventivo da una pratica per salvarlo come voci economiche.</p>
+              <p className="mt-5 text-[12px] text-stone-400">{t('Apri il preventivo da una pratica per salvarlo come voci economiche.')}</p>
             )}
           </div>
         </aside>
@@ -412,7 +415,8 @@ export function PreventivoPage() {
   );
 }
 
-function NumField({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
+function NumField({ label, value, onChange, aiuto }: { label: string; aiuto?: string; value: number; onChange: (v: number) => void }) {
+  const id = useId();
   const [s, setS] = useState(String(value));
   useEffect(() => {
     if (Number(s.replace(',', '.')) !== value) setS(String(value));
@@ -420,8 +424,11 @@ function NumField({ label, value, onChange }: { label: string; value: number; on
   }, [value]);
   return (
     <div>
-      <label className="label">{label}</label>
+      <Etichetta per={id} aiuto={aiuto}>
+        {label}
+      </Etichetta>
       <input
+        id={id}
         className="field num"
         inputMode="decimal"
         value={s}

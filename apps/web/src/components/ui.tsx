@@ -1,3 +1,4 @@
+import { LOCALE, lingua, t, ts } from '../i18n';
 import { ACTOR_LABELS, DIREZIONE_LABELS, MACROS, MODE_LABELS, type Actor, type TransportMode } from '@cargonova/core';
 import { Bot, Database, Eye, Plane, Plug, Ship, Truck, User, X, Zap, Container, LoaderCircle } from 'lucide-react';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -38,7 +39,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<{ id: number; msg: string; kind: ToastKind }[]>([]);
   const push = useCallback((msg: string, kind: ToastKind = 'ok') => {
     const id = Date.now() + Math.random();
-    setItems((x) => [...x, { id, msg, kind }]);
+    setItems((x) => [...x, { id, msg: ts(msg), kind }]);
     setTimeout(() => setItems((x) => x.filter((t) => t.id !== id)), kind === 'error' ? 7000 : 4000);
   }, []);
   return (
@@ -71,12 +72,20 @@ const ACTOR_STYLE: Record<Actor, string> = {
 };
 const ACTOR_ICON: Record<Actor, typeof Database> = { db: Database, api: Plug, llm: Bot, vision: Eye, human: User };
 
+const ACTOR_AIUTO: Record<Actor, string> = {
+  db: t('Lo fa il programma con calcoli e controlli fissi'),
+  api: t('Arriva da un servizio esterno, come vettori o CargoWise'),
+  llm: t('Lo prepara l’intelligenza artificiale: controlla il risultato'),
+  vision: t('L’intelligenza artificiale legge un’immagine: controlla il risultato'),
+  human: t('Serve una tua decisione'),
+};
+
 export function ActorTag({ actor }: { actor: Actor }) {
   const Icon = ACTOR_ICON[actor];
   return (
-    <span className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[12px] font-semibold ring-1 ring-inset ${ACTOR_STYLE[actor]}`}>
+    <span title={ACTOR_AIUTO[actor]} className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[12px] font-semibold ring-1 ring-inset ${ACTOR_STYLE[actor]}`}>
       <Icon size={12} strokeWidth={2.4} aria-hidden />
-      {ACTOR_LABELS[actor]}
+      {ts(ACTOR_LABELS[actor])}
     </span>
   );
 }
@@ -85,11 +94,11 @@ const MODE_ICON: Record<string, typeof Plane> = { air: Plane, sea_lcl: Ship, sea
 
 export function ModeIcon({ mode, size = 16, className = '' }: { mode?: string | null; size?: number; className?: string }) {
   const Icon = (mode && MODE_ICON[mode]) || Ship;
-  return <Icon size={size} className={className} aria-label={mode ? MODE_LABELS[mode as TransportMode] : 'Modalità non indicata'} />;
+  return <Icon size={size} className={className} aria-label={mode ? ts(MODE_LABELS[mode as TransportMode]) : t('Modalità non indicata')} />;
 }
 
 export function modeLabel(mode?: string | null) {
-  return mode ? (MODE_LABELS[mode as TransportMode] ?? mode) : 'Da definire';
+  return mode ? ts(MODE_LABELS[mode as TransportMode] ?? mode) : t('Da definire');
 }
 
 /** Tratta in codici UN/LOCODE, come sulle etichette cargo. */
@@ -98,7 +107,7 @@ export function Lane({ from, to, big = false }: { from?: { unlocode?: string | n
   return (
     <span className={`code inline-flex items-baseline gap-2 font-semibold tracking-tight ${big ? 'text-3xl md:text-4xl' : 'text-[14px]'}`}>
       <span>{code(from)}</span>
-      <span className={`text-stone-400 ${big ? 'text-2xl' : ''}`} aria-label="verso">
+      <span className={`text-stone-400 ${big ? 'text-2xl' : ''}`} aria-label={t('verso')}>
         ⟶
       </span>
       <span>{code(to)}</span>
@@ -108,19 +117,19 @@ export function Lane({ from, to, big = false }: { from?: { unlocode?: string | n
 
 export function money(n: number | null | undefined, ccy = 'CHF') {
   if (n === null || n === undefined || Number.isNaN(n)) return '—';
-  return new Intl.NumberFormat('it-CH', { style: 'currency', currency: ccy, maximumFractionDigits: 2 }).format(n);
+  return new Intl.NumberFormat(lingua === 'it' ? 'it-CH' : 'en-CH', { style: 'currency', currency: ccy, maximumFractionDigits: 2 }).format(n);
 }
 
 export function fmtNum(n: number | null | undefined, digits = 2) {
   if (n === null || n === undefined) return '—';
-  return new Intl.NumberFormat('it-IT', { maximumFractionDigits: digits }).format(n);
+  return new Intl.NumberFormat(LOCALE, { maximumFractionDigits: digits }).format(n);
 }
 
 export function fmtDate(s?: string | null) {
   if (!s) return '—';
   const d = new Date(s);
   if (Number.isNaN(d.getTime())) return s;
-  return d.toLocaleDateString('it-IT', { day: '2-digit', month: 'short', year: 'numeric' });
+  return d.toLocaleDateString(LOCALE, { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
 export function Spinner({ label }: { label?: string }) {
@@ -148,10 +157,10 @@ export function ErrorNote({ error, onRetry }: { error?: string; onRetry?: () => 
   if (!error) return null;
   return (
     <div className="mb-4 flex items-center justify-between gap-3 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-      <span>{error}</span>
+      <span>{ts(error)}</span>
       {onRetry && (
         <button className="font-semibold underline" onClick={onRetry}>
-          Riprova
+          {t('Riprova')}
         </button>
       )}
     </div>
@@ -164,18 +173,18 @@ export function EngineNote({ provider, model, fallback }: { provider?: string; m
   if (provider === 'demo' && import.meta.env.VITE_DEMO === '1')
     return (
       <p className="rounded-md bg-mint px-3 py-2 text-[13px] text-harbor">
-        Versione dimostrativa: lettura con il parser a regole. Claude, GPT e Gemini lavorano nell'app online su Cloudflare.
+        {t("Versione dimostrativa: lettura con il parser a regole. Claude, GPT e Gemini lavorano nell'app online su Cloudflare.")}
       </p>
     );
   if (provider === 'demo')
     return (
       <p className="rounded-md bg-peach px-3 py-2 text-[13px] text-amber">
-        Letto con il parser a regole{fallback ? ' perché manca la chiave API del modello scelto' : ''}. Aggiungi una chiave in Impostazioni per usare un LLM.
+        {t('Letto con il parser a regole{0}. Aggiungi una chiave in Impostazioni per usare un LLM.', fallback ? t(' perché manca la chiave API del modello scelto') : '')}
       </p>
     );
   return (
     <p className="text-[13px] text-muted">
-      Letto da <span className="num text-amber">{model}</span>
+      {t('Letto da')} <span className="num text-amber">{model}</span>
     </p>
   );
 }
@@ -193,14 +202,14 @@ const MACRO_ICON = { mare: Ship, aereo: Plane, terra: Truck };
 /** Mare / Aereo / Terra, con conteggi facoltativi. Stringa vuota = tutte. */
 export function MacroTabs({ value, onChange, counts, tutte = true }: { value: string; onChange: (v: string) => void; counts?: Record<string, number>; tutte?: boolean }) {
   return (
-    <div role="group" aria-label="Divisione" className={`grid w-full gap-1 rounded-xl bg-mint p-1 sm:inline-grid sm:w-auto ${tutte ? 'grid-cols-4' : 'grid-cols-3'}`}>
-      {[...(tutte ? [{ id: '', label: 'Tutte' }] : []), ...MACROS].map((m) => {
+    <div role="group" aria-label={t('Divisione')} className={`grid w-full gap-1 rounded-xl bg-mint p-1 sm:inline-grid sm:w-auto ${tutte ? 'grid-cols-4' : 'grid-cols-3'}`}>
+      {[...(tutte ? [{ id: '', label: t('Tutte') }] : []), ...MACROS].map((m) => {
         const Icon = MACRO_ICON[m.id as keyof typeof MACRO_ICON];
         const on = value === m.id;
         return (
           <button key={m.id} type="button" aria-pressed={on} onClick={() => onChange(m.id)} className={`inline-flex items-center justify-center gap-2 rounded-lg px-2 py-2 text-[14px] font-semibold sm:px-4 ${on ? 'bg-white text-ink shadow-sm' : 'text-muted hover:text-ink'}`}>
             {Icon && <Icon size={16} aria-hidden />}
-            {m.label}
+            {ts(m.label)}
             {counts && m.id && <span className="num text-[12px] text-muted">{counts[m.id] ?? 0}</span>}
           </button>
         );
@@ -211,12 +220,12 @@ export function MacroTabs({ value, onChange, counts, tutte = true }: { value: st
 
 export function DirezioneTag({ direzione }: { direzione?: 'import' | 'export' | null }) {
   if (!direzione) return null;
-  return <span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${direzione === 'import' ? 'bg-sky-50 text-harbor' : 'bg-orange-50 text-orange-800'}`}>{DIREZIONE_LABELS[direzione]}</span>;
+  return <span title={t('Import o export rispetto al paese della vostra sede')} className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${direzione === 'import' ? 'bg-sky-50 text-harbor' : 'bg-orange-50 text-orange-800'}`}>{ts(DIREZIONE_LABELS[direzione])}</span>;
 }
 
 /** Segnala i dati finti prodotti dai simulatori. */
 export function SimulatoTag() {
-  return <span className="rounded bg-orange-100 px-1.5 py-0.5 text-[11px] font-bold text-orange-800">Dati simulati</span>;
+  return <span title={t('Dati inventati per provare l’app: non usarli con un cliente')} className="rounded bg-orange-100 px-1.5 py-0.5 text-[11px] font-bold text-orange-800">{t('Dati simulati')}</span>;
 }
 
 /** Finestra modale nativa: gestisce da sola focus, Esc e sfondo. */
@@ -238,7 +247,7 @@ export function Modal({ title, onClose, children, wide = false }: { title: strin
     >
       <div className="flex items-center justify-between gap-4 border-b border-rule px-5 py-3">
         <h2 className="text-[18px] font-bold">{title}</h2>
-        <button type="button" onClick={onClose} className="rounded-lg p-1.5 text-muted hover:bg-mint hover:text-ink" aria-label="Chiudi">
+        <button type="button" onClick={onClose} className="rounded-lg p-1.5 text-muted hover:bg-mint hover:text-ink" aria-label={t('Chiudi')}>
           <X size={18} />
         </button>
       </div>

@@ -1,3 +1,5 @@
+import { t, ts } from '../i18n';
+import { Etichetta } from './Aiuto';
 import { KeyRound, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { api, type Credenziali } from '../api';
@@ -19,14 +21,15 @@ interface CampoDef {
   obbligatorio?: boolean;
   largo?: boolean;
   elenco?: string[];
+  aiuto?: string;
 }
 
 function Campi({ id, campi, disabled }: { id: string; campi: CampoDef[]; disabled: boolean }) {
   return campi.map((c) => (
     <div key={c.k} className={c.largo ? 'col-span-full' : 'min-w-0'}>
-      <label className="label" htmlFor={`${id}-${c.k}`}>
+      <Etichetta per={`${id}-${c.k}`} aiuto={c.aiuto}>
         {c.l}
-      </label>
+      </Etichetta>
       <input
         id={`${id}-${c.k}`}
         name={c.k}
@@ -34,7 +37,7 @@ function Campi({ id, campi, disabled }: { id: string; campi: CampoDef[]; disable
         autoComplete={c.segreto ? 'new-password' : 'off'}
         className="field"
         defaultValue={c.v ?? ''}
-        placeholder={c.segreto === 'salvato' ? 'Già salvata' : c.es}
+        placeholder={c.segreto === 'salvato' ? t('Già salvata') : c.es}
         required={c.obbligatorio && c.segreto !== 'salvato'}
         disabled={disabled}
         list={c.elenco && `${id}-${c.k}-elenco`}
@@ -80,19 +83,19 @@ export function CredenzialiCargoWise({ cred, onChanged, isAdmin }: Props) {
   const { busy, setBusy, esegui } = useAzione(onChanged);
   const [prova, setProva] = useState<{ ok: boolean; messaggio: string }>();
   const campi: CampoDef[] = [
-    { k: 'url', l: 'Indirizzo eAdaptor', v: cw?.url, es: 'https://…/eAdaptor', obbligatorio: true, largo: true },
-    { k: 'utente', l: 'Utente', v: cw?.utente, obbligatorio: true },
+    { k: 'url', l: t('Indirizzo eAdaptor'), v: cw?.url, es: 'https://…/eAdaptor', aiuto: t('Indirizzo del vostro CargoWise per i collegamenti esterni. Di solito finisce con /eAdaptor.'), obbligatorio: true, largo: true },
+    { k: 'utente', l: t('Utente'), v: cw?.utente, obbligatorio: true },
     { k: 'password', l: 'Password', segreto: cw ? 'salvato' : 'nuovo', obbligatorio: true },
-    { k: 'enterprise', l: 'Enterprise ID', v: cw?.enterprise },
-    { k: 'server', l: 'Server ID', v: cw?.server },
-    { k: 'company', l: 'Codice azienda (Company)', v: cw?.company, largo: true },
+    { k: 'enterprise', l: 'Enterprise ID', aiuto: t('Codice breve che identifica la vostra azienda in CargoWise.'), v: cw?.enterprise },
+    { k: 'server', l: 'Server ID', aiuto: t('Codice breve dell’ambiente CargoWise, per esempio produzione o prova.'), v: cw?.server },
+    { k: 'company', l: t('Codice azienda (Company)'), aiuto: t('Codice della società in CargoWise, se ne gestite più di una.'), v: cw?.company, largo: true },
   ];
 
   async function salva(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const b = valori(e.currentTarget, campi);
     setProva(undefined);
-    await esegui(() => api.salvaCargoWise(b), 'Credenziali CargoWise salvate');
+    await esegui(() => api.salvaCargoWise(b), t('Credenziali CargoWise salvate'));
   }
 
   async function verifica() {
@@ -110,28 +113,28 @@ export function CredenzialiCargoWise({ cred, onChanged, isAdmin }: Props) {
     // La chiave cambia solo a salvataggio riuscito: dopo un errore quanto scritto resta nel modulo
     <form key={JSON.stringify(cw)} onSubmit={salva} className="mb-4 grid grid-cols-2 gap-3">
       <Campi id="cw" campi={campi} disabled={!isAdmin} />
-      <p className="col-span-full text-[13px] text-muted">Questi dati li fornisce chi amministra il vostro CargoWise. Il modulo eAdaptor deve essere attivo sul contratto.</p>
+      <p className="col-span-full text-[13px] text-muted">{t('Questi dati li fornisce chi amministra il vostro CargoWise. Il modulo eAdaptor deve essere attivo sul contratto.')}</p>
       {isAdmin && (
         <div className="col-span-full flex flex-wrap items-center gap-2">
           <button className="btn-primary" disabled={busy}>
-            <KeyRound size={15} aria-hidden /> Salva credenziali
+            <KeyRound size={15} aria-hidden /> {t('Salva credenziali')}
           </button>
           {cw && (
             <>
               <button type="button" className="btn-ghost" disabled={busy} onClick={verifica}>
-                Prova collegamento
+                {t('Prova collegamento')}
               </button>
               <button
                 type="button"
                 className="btn-ghost"
                 disabled={busy}
                 onClick={() => {
-                  if (!ask('Togliere le credenziali di CargoWise?')) return;
+                  if (!ask(t('Togliere le credenziali di CargoWise?'))) return;
                   setProva(undefined);
-                  esegui(api.togliCargoWise, 'Credenziali CargoWise tolte');
+                  esegui(api.togliCargoWise, t('Credenziali CargoWise tolte'));
                 }}
               >
-                <Trash2 size={15} aria-hidden /> Togli
+                <Trash2 size={15} aria-hidden /> {t('Togli')}
               </button>
             </>
           )}
@@ -139,7 +142,7 @@ export function CredenzialiCargoWise({ cred, onChanged, isAdmin }: Props) {
       )}
       {prova && (
         <p role="status" className={`col-span-full text-[13px] font-semibold ${prova.ok ? 'text-pine' : 'text-amber'}`}>
-          {prova.messaggio}
+          {ts(prova.messaggio)}
         </p>
       )}
     </form>
@@ -154,16 +157,16 @@ export function CredenzialiVettori({ cred, onChanged, isAdmin }: Props) {
   const [aperto, setAperto] = useState<string>();
   const v = cred.vettori.find((x) => x.id === aperto);
   const campi: CampoDef[] = [
-    { k: 'nome', l: 'Vettore', v: v?.nome, es: 'Es. Maersk', obbligatorio: true, largo: true, elenco: VETTORI_NOTI },
-    { k: 'chiave', l: 'Chiave API o Client ID', segreto: v ? 'salvato' : 'nuovo', obbligatorio: true },
-    { k: 'segreto', l: 'Client secret', es: 'Se previsto', segreto: v?.segreto ? 'salvato' : 'nuovo' },
-    { k: 'url', l: 'Indirizzo API (facoltativo)', v: v?.url, es: 'https://…', largo: true },
+    { k: 'nome', l: t('Vettore'), v: v?.nome, es: t('Es. Maersk'), obbligatorio: true, largo: true, elenco: VETTORI_NOTI },
+    { k: 'chiave', l: t('Chiave API o Client ID'), segreto: v ? 'salvato' : 'nuovo', obbligatorio: true },
+    { k: 'segreto', l: 'Client secret', aiuto: t('Seconda parte della chiave, richiesta solo da alcuni vettori.'), es: t('Se previsto'), segreto: v?.segreto ? 'salvato' : 'nuovo' },
+    { k: 'url', l: t('Indirizzo API (facoltativo)'), v: v?.url, es: 'https://…', largo: true },
   ];
 
   async function salva(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const b = valori(e.currentTarget, campi);
-    if (await esegui(() => api.salvaVettore(b, v?.id), `Credenziali ${b.nome} salvate`)) setAperto(undefined);
+    if (await esegui(() => api.salvaVettore(b, v?.id), t('Credenziali {0} salvate', b.nome))) setAperto(undefined);
   }
 
   return (
@@ -174,20 +177,20 @@ export function CredenzialiVettori({ cred, onChanged, isAdmin }: Props) {
             <li key={x.id} className="flex items-center gap-2 px-3 py-2">
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-semibold">{x.nome}</span>
-                <span className="block text-[13px] text-muted">{x.segreto ? 'Chiave e secret salvati' : 'Chiave salvata'}</span>
+                <span className="block text-[13px] text-muted">{x.segreto ? t('Chiave e secret salvati') : t('Chiave salvata')}</span>
               </span>
               {isAdmin && (
                 <>
-                  <button type="button" className="btn-ghost px-2.5" disabled={busy} aria-label={`Modifica ${x.nome}`} onClick={() => setAperto(x.id)}>
+                  <button type="button" className="btn-ghost px-2.5" disabled={busy} aria-label={t('Modifica {0}', x.nome)} onClick={() => setAperto(x.id)}>
                     <Pencil size={15} aria-hidden />
                   </button>
                   <button
                     type="button"
                     className="btn-ghost px-2.5"
                     disabled={busy}
-                    aria-label={`Togli ${x.nome}`}
+                    aria-label={t('Togli {0}', x.nome)}
                     onClick={async () => {
-                      if (ask(`Togliere le credenziali di ${x.nome}?`) && (await esegui(() => api.togliVettore(x.id), `Credenziali ${x.nome} tolte`)) && aperto === x.id) setAperto(undefined);
+                      if (ask(t('Togliere le credenziali di {0}?', x.nome)) && (await esegui(() => api.togliVettore(x.id), t('Credenziali {0} tolte', x.nome))) && aperto === x.id) setAperto(undefined);
                     }}
                   >
                     <Trash2 size={15} aria-hidden />
@@ -201,19 +204,19 @@ export function CredenzialiVettori({ cred, onChanged, isAdmin }: Props) {
       {!isAdmin ? null : aperto ? (
         <form key={aperto} onSubmit={salva} className="grid grid-cols-2 gap-3">
           <Campi id="vettore" campi={campi} disabled={false} />
-          <p className="col-span-full text-[13px] text-muted">La chiave si richiede sul portale sviluppatori del vettore o al vostro referente commerciale.</p>
+          <p className="col-span-full text-[13px] text-muted">{t('La chiave si richiede sul portale sviluppatori del vettore o al vostro referente commerciale.')}</p>
           <div className="col-span-full flex flex-wrap gap-2">
             <button className="btn-primary" disabled={busy}>
-              <KeyRound size={15} aria-hidden /> Salva credenziali
+              <KeyRound size={15} aria-hidden /> {t('Salva credenziali')}
             </button>
             <button type="button" className="btn-ghost" onClick={() => setAperto(undefined)}>
-              Annulla
+              {t('Annulla')}
             </button>
           </div>
         </form>
       ) : (
         <button type="button" className="btn-ghost" onClick={() => setAperto('nuovo')}>
-          <Plus size={15} aria-hidden /> Aggiungi vettore
+          <Plus size={15} aria-hidden /> {t('Aggiungi vettore')}
         </button>
       )}
     </div>

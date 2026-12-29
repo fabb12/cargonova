@@ -1,3 +1,5 @@
+import { t, ts } from './i18n';
+import { SceltaLinguaMenu } from './components/Lingua';
 import { LoaderCircle } from 'lucide-react';
 import { createContext, useCallback, useContext, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { api, ApiError, type Utente } from './api';
@@ -31,7 +33,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     refresh();
-    const expired = () => setPhase({ kind: 'login', message: 'Sessione scaduta: accedi di nuovo.' });
+    const expired = () => setPhase({ kind: 'login', message: t('Sessione scaduta: accedi di nuovo.') });
     window.addEventListener('cn:unauthorized', expired);
     return () => window.removeEventListener('cn:unauthorized', expired);
   }, [refresh]);
@@ -46,7 +48,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   if (phase.kind === 'loading')
     return (
       <Screen>
-        <LoaderCircle className="mx-auto animate-spin text-sky" size={28} aria-label="Caricamento" />
+        <LoaderCircle className="mx-auto animate-spin text-sky" size={28} aria-label={t('Caricamento')} />
       </Screen>
     );
   if (phase.kind === 'setup') return <SetupForm onDone={refresh} />;
@@ -71,6 +73,9 @@ function Screen({ children }: { children: ReactNode }) {
           </div>
         </div>
         {children}
+        <div className="mx-auto mt-5 max-w-[240px]">
+          <SceltaLinguaMenu scuro id="lingua-accesso" />
+        </div>
       </div>
     </div>
   );
@@ -106,7 +111,7 @@ function useSubmit(fn: (fd: FormData) => Promise<void>) {
   return { error, busy, onSubmit };
 }
 
-const Err = ({ error }: { error?: string }) => (error ? <p className="rounded-lg bg-red-50 px-3 py-2 text-[13px] text-red-700">{error}</p> : null);
+const Err = ({ error }: { error?: string }) => (error ? <p className="rounded-lg bg-red-50 px-3 py-2 text-[13px] text-red-700">{ts(error)}</p> : null);
 
 function Field({ id, label, type = 'text', autoComplete, hint }: { id: string; label: string; type?: string; autoComplete?: string; hint?: string }) {
   return (
@@ -126,33 +131,33 @@ function LoginForm({ message, onDone }: { message?: string; onDone: () => void }
     onDone();
   });
   return (
-    <Card title="Accedi" text={message ?? 'Entra con il tuo account personale.'} onSubmit={onSubmit}>
+    <Card title={t('Accedi')} text={ts(message) ?? t('Entra con il tuo account personale.')} onSubmit={onSubmit}>
       <Field id="email" label="Email" type="email" autoComplete="username" />
       <Field id="password" label="Password" type="password" autoComplete="current-password" />
       <Err error={error} />
       <button className="btn-primary w-full py-2.5" disabled={busy}>
-        {busy ? 'Accesso…' : 'Accedi'}
+        {busy ? t('Accesso…') : t('Accedi')}
       </button>
-      <p className="text-center text-[12px] text-muted">Non hai un account? Chiedilo all'amministratore.</p>
+      <p className="text-center text-[12px] text-muted">{t("Non hai un account? Chiedilo all'amministratore.")}</p>
     </Card>
   );
 }
 
 function SetupForm({ onDone }: { onDone: () => void }) {
   const { error, busy, onSubmit } = useSubmit(async (fd) => {
-    if (fd.get('password') !== fd.get('conferma')) throw new Error('Le due password non coincidono');
+    if (fd.get('password') !== fd.get('conferma')) throw new Error(t('Le due password non coincidono'));
     await api.setup({ nome: String(fd.get('nome')), email: String(fd.get('email')), password: String(fd.get('password')) });
     onDone();
   });
   return (
-    <Card title="Crea l'amministratore" text="Primo avvio: questo account potrà creare e gestire gli altri utenti." onSubmit={onSubmit}>
-      <Field id="nome" label="Nome e cognome" autoComplete="name" />
+    <Card title={t("Crea l'amministratore")} text={t('Primo avvio: questo account potrà creare e gestire gli altri utenti.')} onSubmit={onSubmit}>
+      <Field id="nome" label={t('Nome e cognome')} autoComplete="name" />
       <Field id="email" label="Email" type="email" autoComplete="username" />
-      <Field id="password" label="Password" type="password" autoComplete="new-password" hint="Almeno 10 caratteri." />
-      <Field id="conferma" label="Ripeti la password" type="password" autoComplete="new-password" />
+      <Field id="password" label="Password" type="password" autoComplete="new-password" hint={t('Almeno 10 caratteri.')} />
+      <Field id="conferma" label={t('Ripeti la password')} type="password" autoComplete="new-password" />
       <Err error={error} />
       <button className="btn-primary w-full py-2.5" disabled={busy}>
-        {busy ? 'Creazione…' : 'Crea account e accedi'}
+        {busy ? t('Creazione…') : t('Crea account e accedi')}
       </button>
     </Card>
   );
@@ -160,18 +165,18 @@ function SetupForm({ onDone }: { onDone: () => void }) {
 
 export function ChangePasswordForm({ utente, onDone, onLogout, inline = false }: { utente: Utente; onDone: () => void; onLogout?: () => void; inline?: boolean }) {
   const { error, busy, onSubmit } = useSubmit(async (fd) => {
-    if (fd.get('nuova') !== fd.get('conferma')) throw new Error('Le due password non coincidono');
+    if (fd.get('nuova') !== fd.get('conferma')) throw new Error(t('Le due password non coincidono'));
     await api.changePassword(String(fd.get('attuale')), String(fd.get('nuova')));
     onDone();
   });
   const fields = (
     <>
-      <Field id="attuale" label={utente.cambioPassword ? 'Password provvisoria' : 'Password attuale'} type="password" autoComplete="current-password" />
-      <Field id="nuova" label="Nuova password" type="password" autoComplete="new-password" hint="Almeno 10 caratteri." />
-      <Field id="conferma" label="Ripeti la nuova password" type="password" autoComplete="new-password" />
+      <Field id="attuale" label={utente.cambioPassword ? t('Password provvisoria') : t('Password attuale')} type="password" autoComplete="current-password" />
+      <Field id="nuova" label={t('Nuova password')} type="password" autoComplete="new-password" hint={t('Almeno 10 caratteri.')} />
+      <Field id="conferma" label={t('Ripeti la nuova password')} type="password" autoComplete="new-password" />
       <Err error={error} />
       <button className="btn-primary w-full py-2.5" disabled={busy}>
-        {busy ? 'Salvataggio…' : 'Salva la nuova password'}
+        {busy ? t('Salvataggio…') : t('Salva la nuova password')}
       </button>
     </>
   );
@@ -182,11 +187,11 @@ export function ChangePasswordForm({ utente, onDone, onLogout, inline = false }:
       </form>
     );
   return (
-    <Card title={`Ciao ${utente.nome.split(' ')[0]}`} text="Prima di continuare scegli una password personale al posto di quella provvisoria." onSubmit={onSubmit}>
+    <Card title={t('Ciao {0}', utente.nome.split(' ')[0])} text={t('Prima di continuare scegli una password personale al posto di quella provvisoria.')} onSubmit={onSubmit}>
       {fields}
       {onLogout && (
         <button type="button" className="w-full text-center text-[13px] text-muted underline" onClick={onLogout}>
-          Esci
+          {t('Esci')}
         </button>
       )}
     </Card>

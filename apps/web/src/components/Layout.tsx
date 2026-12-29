@@ -1,18 +1,21 @@
-import { Calculator, Contact, FilePlus2, Inbox, LayoutDashboard, ListChecks, LogOut, Settings, UserRound, Users, WifiOff } from 'lucide-react';
+import { t } from '../i18n';
+import { SceltaLinguaMenu } from './Lingua';
+import { BookOpen, Calculator, Contact, FilePlus2, Inbox, LayoutDashboard, ListChecks, LogOut, Settings, UserRound, Users, WifiOff } from 'lucide-react';
 import { useAuth } from '../auth';
 import { OffertaAccettata } from './OffertaAccettata';
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet } from 'react-router';
 
 const NAV = [
-  { to: '/', label: 'Panoramica', icon: LayoutDashboard, end: true },
-  { to: '/pratiche', label: 'Pratiche', icon: ListChecks },
-  { to: '/clienti', label: 'Clienti', icon: Contact },
+  { to: '/', label: t('Panoramica'), icon: LayoutDashboard, end: true },
+  { to: '/pratiche', label: t('Pratiche'), icon: ListChecks },
+  { to: '/clienti', label: t('Clienti'), icon: Contact },
   { to: '/inbox', label: 'Inbox', icon: Inbox },
-  { to: '/nuova', label: 'Nuova richiesta', short: 'Nuova', icon: FilePlus2 },
-  { to: '/preventivo', label: 'Preventivo', icon: Calculator },
-  { to: '/impostazioni', label: 'Impostazioni', icon: Settings },
+  { to: '/nuova', label: t('Nuova richiesta'), short: t('Nuova'), icon: FilePlus2 },
+  { to: '/preventivo', label: t('Preventivo'), icon: Calculator },
+  { to: '/impostazioni', label: t('Impostazioni'), icon: Settings },
 ];
+const MANUALE: (typeof NAV)[number] = { to: '/manuale', label: t('Manuale'), icon: BookOpen };
 
 function useOnline() {
   const [online, setOnline] = useState(navigator.onLine);
@@ -48,10 +51,10 @@ function Mark() {
 export function Layout() {
   const online = useOnline();
   const { utente, logout } = useAuth();
-  const nav = utente.ruolo === 'admin' ? [...NAV.slice(0, -1), { to: '/utenti', label: 'Utenti', icon: Users }, ...NAV.slice(-1)] : NAV;
+  const nav = utente.ruolo === 'admin' ? [...NAV.slice(0, -1), { to: '/utenti', label: t('Utenti'), icon: Users }, ...NAV.slice(-1)] : NAV;
   return (
-    <div className="min-h-dvh md:grid md:grid-cols-[232px_1fr]">
-      <aside className="sticky top-0 hidden h-dvh flex-col bg-ink px-4 py-6 text-white md:flex">
+    <div className="min-h-dvh md:grid md:grid-cols-[232px_1fr] print:block">
+      <aside className="sticky top-0 hidden h-dvh flex-col overflow-y-auto bg-ink px-4 py-6 text-white md:flex print:hidden">
         <div className="mb-8 flex items-center gap-3 px-2">
           <Mark />
           <div>
@@ -59,8 +62,8 @@ export function Layout() {
             <div className="mt-1 text-[12px] text-sky/80">Your AI Logistics Supernova</div>
           </div>
         </div>
-        <nav className="flex flex-col gap-1" aria-label="Principale">
-          {nav.map(({ to, label, icon: Icon, end }) => (
+        <nav className="flex flex-col gap-1" aria-label={t('Principale')}>
+          {[...nav, MANUALE].map(({ to, label, icon: Icon, end }) => (
             <NavLink
               key={to}
               to={to}
@@ -74,13 +77,14 @@ export function Layout() {
             </NavLink>
           ))}
         </nav>
-        <div className="mt-auto space-y-4">
+        <div className="mt-auto space-y-4 pt-4">
+          <SceltaLinguaMenu scuro id="lingua-menu" />
           <div className="space-y-2 px-2 text-[12px] text-sky-100/60">
             <div className="flex items-center gap-2">
-              <span className="h-2 w-2 rounded-full bg-teal ring-2 ring-sky/30" /> Codice e database
+              <span className="h-2 w-2 rounded-full bg-teal ring-2 ring-sky/30" /> {t('Codice e database')}
             </div>
             <div className="flex items-center gap-2">
-              <span className="h-2 w-2 rounded-full bg-ember ring-2 ring-orange-300/30" /> Motore LLM
+              <span className="h-2 w-2 rounded-full bg-ember ring-2 ring-orange-300/30" /> {t('Motore LLM')}
             </div>
           </div>
           <div className="flex items-center gap-2 rounded-xl bg-white/5 p-2">
@@ -88,11 +92,11 @@ export function Layout() {
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/15 text-[13px] font-bold">{utente.nome.charAt(0).toUpperCase()}</span>
               <span className="min-w-0">
                 <span className="block truncate text-[13px] font-semibold text-white">{utente.nome}</span>
-                <span className="block text-[11px] text-sky-100/60">{utente.ruolo === 'admin' ? 'Amministratore' : 'Operatore'}</span>
+                <span className="block text-[11px] text-sky-100/60">{utente.ruolo === 'admin' ? t('Amministratore') : t('Operatore')}</span>
               </span>
             </NavLink>
             {import.meta.env.VITE_DEMO !== '1' && (
-              <button onClick={logout} className="rounded-lg p-2 text-sky-100/70 hover:bg-white/10 hover:text-white" aria-label="Esci" title="Esci">
+              <button onClick={logout} className="rounded-lg p-2 text-sky-100/70 hover:bg-white/10 hover:text-white" aria-label={t('Esci')} title={t('Esci')}>
                 <LogOut size={16} />
               </button>
             )}
@@ -103,21 +107,24 @@ export function Layout() {
       <div className="min-w-0">
         {!online && (
           <div className="flex items-center gap-2 bg-harbor px-4 py-2 text-[13px] font-medium text-paper">
-            <WifiOff size={14} aria-hidden /> Sei offline: vedi gli ultimi dati salvati. Le modifiche richiedono la connessione.
+            <WifiOff size={14} aria-hidden /> {t('Sei offline: vedi gli ultimi dati salvati. Le modifiche richiedono la connessione.')}
           </div>
         )}
-        <header className="flex items-center gap-3 bg-ink px-4 py-3 text-white md:hidden">
+        <header className="flex items-center gap-3 bg-ink px-4 py-3 text-white md:hidden print:hidden">
           <Mark />
           <span className="flex-1 text-[17px] font-extrabold">Cargonova</span>
           {utente.ruolo === 'admin' && (
-            <NavLink to="/utenti" className="rounded-full p-2 text-sky-100/80 hover:bg-white/10" aria-label="Utenti">
+            <NavLink to="/utenti" className="rounded-full p-2 text-sky-100/80 hover:bg-white/10" aria-label={t('Utenti')}>
               <Users size={18} />
             </NavLink>
           )}
-          <NavLink to="/impostazioni" className="rounded-full p-2 text-sky-100/80 hover:bg-white/10" aria-label="Impostazioni">
+          <NavLink to="/manuale" className="rounded-full p-2 text-sky-100/80 hover:bg-white/10" aria-label={t('Manuale')}>
+            <BookOpen size={18} />
+          </NavLink>
+          <NavLink to="/impostazioni" className="rounded-full p-2 text-sky-100/80 hover:bg-white/10" aria-label={t('Impostazioni')}>
             <Settings size={18} />
           </NavLink>
-          <NavLink to="/profilo" className="flex h-8 w-8 items-center justify-center rounded-full bg-white/15 text-[13px] font-bold" aria-label="Il tuo profilo">
+          <NavLink to="/profilo" className="flex h-8 w-8 items-center justify-center rounded-full bg-white/15 text-[13px] font-bold" aria-label={t('Il tuo profilo')}>
             {utente.nome.charAt(0).toUpperCase() || <UserRound size={16} />}
           </NavLink>
         </header>
@@ -128,8 +135,8 @@ export function Layout() {
       </div>
 
       <nav
-        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t border-white/10 bg-ink/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
-        aria-label="Principale"
+        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t border-white/10 bg-ink/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden print:hidden"
+        aria-label={t('Principale')}
       >
         {/* Sul telefono Impostazioni sta in alto, per lasciare spazio alle voci di lavoro */}
         {NAV.slice(0, -1).map(({ to, label, short, icon: Icon, end }) => (

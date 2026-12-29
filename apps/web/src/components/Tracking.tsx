@@ -1,3 +1,5 @@
+import { t, ts } from '../i18n';
+import { Etichetta } from './Aiuto';
 import { coordinate, distanzaKm, macroOf, mezzoDaDocumenti, mezzoDi, nominativoVolo, parseAwb, parseMmsi, parseVolo, statoTracking, trackingAereo, trackingNave, type DatiTracking } from '@cargonova/core';
 import { ExternalLink, MapPin, Plane, Ship } from 'lucide-react';
 import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react';
@@ -12,13 +14,13 @@ const linkEsterni = (p: Pratica) => (macroOf(p.modalita) === 'mare' ? trackingNa
 function LinkEsterni({ p }: { p: Pratica }) {
   return linkEsterni(p).map((l) => (
     <a key={l.label} className="btn-ghost px-2.5 py-1.5 text-[13px]" href={l.url} target="_blank" rel="noreferrer">
-      {l.label} <ExternalLink size={13} aria-hidden />
+      {ts(l.label)} <ExternalLink size={13} aria-hidden />
     </a>
   ));
 }
 
 const minutiDa = (iso: string) => Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 6e4));
-const fa = (min: number) => (min < 1 ? 'adesso' : min < 60 ? `${min} min fa` : min < 48 * 60 ? `${Math.round(min / 60)} ore fa` : `${Math.round(min / 1440)} giorni fa`);
+const fa = (min: number) => (min < 1 ? t('adesso') : min < 60 ? t('{0} min fa', min) : min < 48 * 60 ? t('{0} ore fa', Math.round(min / 60)) : t('{0} giorni fa', Math.round(min / 1440)));
 
 /** Oltre questi minuti la posizione non è più «in diretta». */
 const DIRETTA = { aereo: 10, nave: 60 };
@@ -84,17 +86,17 @@ export function TrackingMappa({ pratica: p }: { pratica: Pratica }) {
   const diretta = stato === 'in_viaggio' && !!ultima && min <= DIRETTA[mezzo.tipo];
   const destino = coordinate(p.destinazione?.unlocode);
   const partenza = p.atd ?? p.etd;
-  const titolo = !ultima ? `${mezzo.nome}` : stato === 'arrivata' ? `${mezzo.nome}: percorso fino all’arrivo` : diretta ? `${mezzo.nome} in diretta` : `${mezzo.nome}: ultima posizione nota`;
+  const titolo = !ultima ? `${mezzo.nome}` : stato === 'arrivata' ? t('{0}: percorso fino all’arrivo', mezzo.nome) : diretta ? t('{0} in diretta', mezzo.nome) : t('{0}: ultima posizione nota', mezzo.nome);
   const messaggio =
     errore ??
     (stato === 'non_partita'
-      ? `Partenza il ${fmtDate(partenza)}: la posizione compare qui quando il viaggio comincia.`
+      ? t('Partenza il {0}: la posizione compare qui quando il viaggio comincia.', fmtDate(partenza))
       : stato === 'scaduta'
-        ? 'L’arrivo previsto è passato: registra la data di arrivo reale o aggiorna l’ETA.'
-        : (dati?.avviso ?? (ultima ? '' : cerca || !dati ? null : 'Nessuna posizione ricevuta finora: la ricerca riparte da sola.')));
+        ? t('L’arrivo previsto è passato: registra la data di arrivo reale o aggiorna l’ETA.')
+        : (ts(dati?.avviso) ?? (ultima ? '' : cerca || !dati ? null : t('Nessuna posizione ricevuta finora: la ricerca riparte da sola.'))));
 
   return (
-    <section className="panel mb-8 overflow-hidden" aria-label="Tracking in tempo reale">
+    <section className="panel mb-8 overflow-hidden" aria-label={t('Tracking in tempo reale')}>
       <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3">
         <div className="min-w-0">
           <h2 className="flex flex-wrap items-center gap-2 text-[16px] font-bold">
@@ -105,17 +107,17 @@ export function TrackingMappa({ pratica: p }: { pratica: Pratica }) {
           {ultima && (
             <p className="num text-[13px] text-muted">
               {[
-                `Rilevata ${fa(min)}`,
-                ultima.quotaFt === 0 ? 'a terra' : ultima.quotaFt !== null && `${fmtNum(ultima.quotaFt * 0.3048, 0)} m di quota`,
-                ultima.velocitaKn !== null && (mezzo.tipo === 'aereo' ? `${fmtNum(ultima.velocitaKn * 1.852, 0)} km/h` : `${fmtNum(ultima.velocitaKn, 1)} nodi`),
-                mezzo.tipo === 'aereo' && stato === 'in_viaggio' && destino && `${fmtNum(distanzaKm([ultima.lat, ultima.lon], destino), 0)} km da ${p.destinazione?.city ?? 'destino'}`,
+                t('Rilevata {0}', fa(min)),
+                ultima.quotaFt === 0 ? t('a terra') : ultima.quotaFt !== null && t('{0} m di quota', fmtNum(ultima.quotaFt * 0.3048, 0)),
+                ultima.velocitaKn !== null && (mezzo.tipo === 'aereo' ? t('{0} km/h', fmtNum(ultima.velocitaKn * 1.852, 0)) : t('{0} nodi', fmtNum(ultima.velocitaKn, 1))),
+                mezzo.tipo === 'aereo' && stato === 'in_viaggio' && destino && t('{0} km da {1}', fmtNum(distanzaKm([ultima.lat, ultima.lon], destino), 0), p.destinazione?.city ?? t('destino')),
               ]
                 .filter(Boolean)
                 .join(' · ')}
             </p>
           )}
           {messaggio && <p className="text-[13px] text-muted">{messaggio}</p>}
-          {messaggio === null && <Spinner label="Cerco la posizione" />}
+          {messaggio === null && <Spinner label={t('Cerco la posizione')} />}
         </div>
         <div className="flex flex-wrap gap-2">
           <LinkEsterni p={p} />
@@ -123,12 +125,11 @@ export function TrackingMappa({ pratica: p }: { pratica: Pratica }) {
       </header>
       {ultima && dati && (
         <>
-          <Suspense fallback={<div className="flex h-[300px] items-center justify-center bg-mint md:h-[380px]"><Spinner label="Carico la mappa" /></div>}>
+          <Suspense fallback={<div className="flex h-[300px] items-center justify-center bg-mint md:h-[380px]"><Spinner label={t('Carico la mappa')} /></div>}>
             <Mappa dati={dati} pratica={p} />
           </Suspense>
           <p className="px-4 py-2 text-[12px] text-muted">
-            Posizioni: {ultima.fonte}
-            {ultima.fonte === 'adsb.lol' && ' (ODbL)'}.{mezzo.tipo === 'aereo' && stato === 'in_viaggio' && ` Il volo ${mezzo.nome} può ripetersi ogni giorno: controlla che la merce sia su quello in aria adesso.`}
+            {t('Posizioni: {0}{1}.{2}', ultima.fonte, ultima.fonte === 'adsb.lol' && ' (ODbL)', mezzo.tipo === 'aereo' && stato === 'in_viaggio' && t(' Il volo {0} può ripetersi ogni giorno: controlla che la merce sia su quello in aria adesso.', mezzo.nome))}
           </p>
         </>
       )}
@@ -149,21 +150,21 @@ export function TrackingDati({ data, onSaved }: { data: PraticaFull; onSaved: (d
   const awb = parseAwb(p.awb);
   const campi = aereo
     ? [
-        { k: 'volo', l: 'Numero di volo', v: p.volo, letto: letti.volo, es: 'TG970' },
-        { k: 'awb', l: 'AWB', v: p.awb, letto: letti.awb, es: '217-12345675' },
+        { k: 'volo', l: t('Numero di volo'), v: p.volo, letto: letti.volo, es: 'TG970', aiuto: t('Codice della compagnia e numero, es. TG970. È quello che serve per vedere l’aereo sulla mappa.') },
+        { k: 'awb', l: 'AWB', v: p.awb, letto: letti.awb, es: '217-12345675', aiuto: t('Lettera di vettura aerea: 3 cifre di prefisso e 8 di numero. Apre il tracking della compagnia, ma da solo non basta per la mappa.') },
       ]
     : [
-        { k: 'nave', l: 'Nave', v: p.nave, letto: letti.nave, es: 'MSC Oscar' },
-        { k: 'mmsi', l: 'MMSI', v: p.mmsi, letto: undefined, es: '9 cifre' },
+        { k: 'nave', l: t('Nave'), v: p.nave, letto: letti.nave, es: 'MSC Oscar', aiuto: t('Nome della nave indicato nel booking o nella polizza di carico.') },
+        { k: 'mmsi', l: 'MMSI', v: p.mmsi, letto: undefined, es: t('9 cifre'), aiuto: t('Codice radio di 9 cifre che identifica la nave. Si trova cercando il nome della nave su VesselFinder.') },
       ];
   const proposti = campi.filter((c) => !c.v && c.letto);
   const avvisi = [
-    p.awb && !awb?.valido && aereo && `L’AWB ${p.awb} non sembra corretto: controlla le cifre (3 di prefisso + 8).`,
-    p.volo && aereo && !parseVolo(p.volo) && `Il volo ${p.volo} non è nel formato della compagnia, es. TG970.`,
-    aereo && parseVolo(p.volo) && !nominativoVolo(p.volo) && `La compagnia del volo ${p.volo} non è tra quelle seguite sulla mappa: usa i collegamenti qui sotto.`,
-    aereo && !p.volo && p.awb && 'Con il solo AWB la mappa non è disponibile: serve anche il numero di volo.',
-    !aereo && p.mmsi && !parseMmsi(p.mmsi) && `L’MMSI ${p.mmsi} non è corretto: sono 9 cifre.`,
-    !aereo && !p.mmsi && 'Per la mappa serve l’MMSI, il codice radio della nave: lo trovi cercando il nome su VesselFinder.',
+    p.awb && !awb?.valido && aereo && t('L’AWB {0} non sembra corretto: controlla le cifre (3 di prefisso + 8).', p.awb),
+    p.volo && aereo && !parseVolo(p.volo) && t('Il volo {0} non è nel formato della compagnia, es. TG970.', p.volo),
+    aereo && parseVolo(p.volo) && !nominativoVolo(p.volo) && t('La compagnia del volo {0} non è tra quelle seguite sulla mappa: usa i collegamenti qui sotto.', p.volo),
+    aereo && !p.volo && p.awb && t('Con il solo AWB la mappa non è disponibile: serve anche il numero di volo.'),
+    !aereo && p.mmsi && !parseMmsi(p.mmsi) && t('L’MMSI {0} non è corretto: sono 9 cifre.', p.mmsi),
+    !aereo && !p.mmsi && t('Per la mappa serve l’MMSI, il codice radio della nave: lo trovi cercando il nome su VesselFinder.'),
   ].filter(Boolean);
 
   async function salva(e: FormEvent<HTMLFormElement>) {
@@ -172,7 +173,7 @@ export function TrackingDati({ data, onSaved }: { data: PraticaFull; onSaved: (d
     setBusy(true);
     try {
       onSaved(await api.updatePratica(p.id, Object.fromEntries(campi.map((c) => [c.k, String(fd.get(`tracking-${c.k}`) ?? '').trim() || null]))));
-      toast('Tracking aggiornato');
+      toast(t('Tracking aggiornato'));
     } catch (err) {
       toast((err as Error).message, 'error');
     } finally {
@@ -181,22 +182,22 @@ export function TrackingDati({ data, onSaved }: { data: PraticaFull; onSaved: (d
   }
 
   return (
-    <section className="panel mb-3 p-4" aria-label={aereo ? 'Tracking aereo' : 'Tracking nave'}>
+    <section className="panel mb-3 p-4" aria-label={aereo ? t('Tracking aereo') : t('Tracking nave')}>
       <h3 className="flex items-center gap-2 text-[14px] font-bold">
-        <Icona size={16} className="text-pine" aria-hidden /> {aereo ? 'Tracking aereo' : 'Tracking nave'}
+        <Icona size={16} className="text-pine" aria-hidden /> {aereo ? t('Tracking aereo') : t('Tracking nave')}
       </h3>
       <form onSubmit={salva} key={p.updatedAt} className="mt-2 grid grid-cols-2 gap-3">
         {campi.map((c) => (
           <div key={c.k}>
-            <label className="label" htmlFor={`tracking-${c.k}`}>
+            <Etichetta per={`tracking-${c.k}`} aiuto={c.aiuto}>
               {c.l}
-            </label>
+            </Etichetta>
             <input id={`tracking-${c.k}`} name={`tracking-${c.k}`} className="field code" defaultValue={c.v ?? c.letto ?? ''} placeholder={c.es} maxLength={60} />
           </div>
         ))}
-        {proposti.length > 0 && <p className="col-span-2 text-[13px] text-amber">{proposti.map((c) => c.l).join(' e ')}: valore letto dai documenti. Controlla e conferma.</p>}
+        {proposti.length > 0 && <p className="col-span-2 text-[13px] text-amber">{t('{0}: valore letto dai documenti. Controlla e conferma.', proposti.map((c) => c.l).join(t(' e ')))}</p>}
         <button className="btn-primary col-span-2" disabled={busy}>
-          <MapPin size={16} aria-hidden /> {busy ? 'Salvo…' : 'Segui sulla mappa'}
+          <MapPin size={16} aria-hidden /> {busy ? t('Salvo…') : t('Segui sulla mappa')}
         </button>
       </form>
       {avvisi.map((a) => (
