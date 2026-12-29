@@ -1,4 +1,4 @@
-import type { Azienda, Blocker, EsitoFatture, OffertaDati, OffertaNolo, CarrierQuote, CostLine, Draft, LevelDef, ProviderInfo, QuoteInput, QuoteResult, RfqExtraction, TaskRouting } from './types';
+import type { Azienda, Blocker, EsitoFatture, Automazione, OffertaDati, OffertaNolo, CarrierQuote, CostLine, Draft, LevelDef, ProviderInfo, QuoteInput, QuoteResult, RfqExtraction, TaskRouting } from './types';
 
 export class ApiError extends Error {
   constructor(message: string, public status: number, public data: any) {
@@ -224,16 +224,25 @@ export interface InboxMail {
   oggetto: string | null;
   corpo: string | null;
   ricevutaAt: string | null;
-  stato: 'nuova' | 'elaborata' | 'ignorata' | 'errore';
+  stato: 'nuova' | 'in_corso' | 'elaborata' | 'ignorata' | 'errore';
   direzione: 'import' | 'export' | null;
   classificazione: 'quotazione_agente' | 'rfq_cliente' | 'altro' | null;
   praticaId: string | null;
+  esito: string | null;
 }
 
 export interface Settings {
   llm_routing: TaskRouting;
   pricing: { quoteCurrency: string; fx: Record<string, number>; marginPct: number; marginFixed: number; fxMarkupPct: number; zrh: { transpedDoganaChf: number; speseImportZrhChf: number; taxZrhChf: number } };
-  gmail: { configured: boolean; caselle: ('generale' | 'import' | 'export')[] };
+  gmail: {
+    configured: boolean;
+    caselle: ('generale' | 'import' | 'export')[];
+    /** L'app è registrata su Google: si può collegare un account */
+    credenziali: boolean;
+    ritorno: string;
+    account: { email: string; collegatoAt: string; ultimoControllo: string | null; errore: string | null } | null;
+    automazione: Automazione;
+  };
   connettori: { noli: 'simulato' | 'off'; cargowise: 'simulato' | 'off'; vettori: { id: string; nome: string }[] };
 }
 
@@ -297,6 +306,9 @@ export const api = {
   usage: () => req<any[]>('GET', '/llm/usage'),
   inbox: () => req<InboxMail[]>('GET', '/inbox'),
   addInbox: (body: { mittente?: string; oggetto?: string; corpo: string; direzione?: 'import' | 'export' | null }) => req<InboxMail>('POST', '/inbox', body),
-  pollInbox: () => req<{ lette: number; nuove: number; errori?: string[] }>('POST', '/inbox/poll'),
-  convertInbox: (id: string) => req<{ id: string } | { clientSide: true }>('POST', `/inbox/${id}/convert`),
+  pollInbox: () => req<{ lette: number; nuove: number; restano: boolean; errori?: string[] }>('POST', '/inbox/poll'),
+  /** Avvia le procedure per la prossima mail in attesa */
+  prossimaMail: () => req<{ esito?: string; restano: number }>('POST', '/inbox/prossima'),
+  avviaMail: (id: string) => req<{ praticaId?: string; esito: string; clientSide?: true }>('POST', `/inbox/${id}/avvia`),
+  scollegaGmail: () => req<{ ok: true }>('DELETE', '/gmail'),
 };

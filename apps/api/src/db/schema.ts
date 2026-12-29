@@ -203,11 +203,12 @@ export const emailInbox = sqliteTable('email_inbox', {
   oggetto: text('oggetto'),
   corpo: text('corpo'),
   ricevutaAt: text('ricevuta_at'),
-  stato: text('stato', { enum: ['nuova', 'elaborata', 'ignorata', 'errore'] }).notNull().default('nuova'),
+  stato: text('stato', { enum: ['nuova', 'in_corso', 'elaborata', 'ignorata', 'errore'] }).notNull().default('nuova'),
   classificazione: text('classificazione'),
   direzione: text('direzione', { enum: ['import', 'export'] }),
   praticaId: text('pratica_id'),
-  errore: text('errore'),
+  /** Cosa è stato fatto con la mail, o perché serve l'operatore (la colonna ha il nome della prima versione) */
+  esito: text('errore'),
   createdAt: createdAt(),
 });
 

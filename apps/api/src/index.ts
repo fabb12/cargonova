@@ -1,10 +1,9 @@
 import {
-  DEFAULT_ZRH,
   LEVELS,
   STEPS,
   stepBlockers,
-  buildAirExwZrhLines,
-  chargeableWeight,
+  AUTOMAZIONI,
+  classificaMail,
   confrontaDocumenti,
   crossCheck,
   draftEmail,
@@ -15,29 +14,30 @@ import {
   modesOf,
   MACROS,
   priceQuote,
+  vociDaQuotazione,
   complete,
   listModels,
   PROVIDERS,
   DOC_LABELS,
   type DocType,
   type ProviderId,
-  type CostLine,
   type DraftKind,
   type Part,
   type QuoteInput,
   type RfqExtraction,
-  type TaskId,
 } from '@cargonova/core';
 import { and, desc, eq, gte, inArray, like, or, sql } from 'drizzle-orm';
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { getDb, type DB } from './db/client';
-import { checklistStep, documenti, emailInbox, impostazioni, llmRuns, offerte, pratiche, tariffari, utenti, vociEconomiche } from './db/schema';
+import { checklistStep, documenti, emailInbox, llmRuns, offerte, pratiche, tariffari, utenti, vociEconomiche } from './db/schema';
 import { EmailSchema, PasswordSchema, checkLogin, countUtenti, currentUser, endSession, hashPassword, pubblico, purgeExpired, revokeSessions, startSession, verifyPassword, type Utente } from './auth';
 import type { Env } from './env';
 import { cambi } from './fx';
-import { caselle, classify, creaBozzaGmail, fetchUnread, gmailConfigured, markProcessed } from './gmail';
-import { getRouting, keyFor, logRun, providerStatus, resolveTask } from './llm';
+import { caselle, collega, creaBozzaGmail, getAccount, indirizzoRitorno, oauthPronto, scollega, urlConsenso } from './gmail';
+import { DEFAULT_PRICING, getSetting, putSetting } from './impostazioni';
+import { elaboraMail, elaboraProssima, elencoInbox, getAutomazione, getConnettori, giroPosta, importaPosta, pulisciPosta, salvaPreventivo } from './posta';
+import { getRouting, keyFor, logRun, providerStatus, resolveTask, runTask } from './llm';
 import { PAGINA_HEADERS, accettaOfferta, emettiOfferta, getAzienda, oggi, paginaMessaggio, paginaOfferta } from './offerte';
 import { azzeraSimulazione, simulaInvioDocumenti, simulaProssimo } from './connettori/cargowise';
 import { cercaNoli, vettoriCollegati } from './connettori/noli';
@@ -149,44 +149,31 @@ app.onError((err, c) => {
 
 /* -------------------------------- Impostazioni ------------------------------- */
 
-const DEFAULT_PRICING = {
-  quoteCurrency: 'CHF',
-  fx: { USD: 0.86, EUR: 0.94 } as Record<string, number>,
-  /** Maggiorazione prudenziale sui cambi, in % */
-  fxMarkupPct: 2,
-  marginPct: 10,
-  marginFixed: 0,
-  zrh: DEFAULT_ZRH,
-};
-
 /** Finché le API non sono collegate si può lavorare con dati finti, oppure spegnere il simulatore. */
 const ConnettoriInput = z.object({ noli: z.enum(['simulato', 'off']), cargowise: z.enum(['simulato', 'off']) });
-type Connettori = z.infer<typeof ConnettoriInput>;
-const DEFAULT_CONNETTORI: Connettori = { noli: 'simulato', cargowise: 'simulato' };
-const getConnettori = (d: DB) => getSetting(d, 'connettori', DEFAULT_CONNETTORI);
-
-async function getSetting<T>(d: DB, key: string, fallback: T): Promise<T> {
-  const row = await d.select().from(impostazioni).where(eq(impostazioni.chiave, key)).get();
-  return row ? ({ ...fallback, ...(row.valore as object) } as T) : fallback;
-}
-
 app.get('/settings', async (c) => {
+  const d = db(c);
+  const [tutte, account] = await Promise.all([caselle(c.env, d), getAccount(d)]);
   return c.json({
     llm_routing: await getRouting(db(c)),
     pricing: await getSetting(db(c), 'pricing', DEFAULT_PRICING),
-    gmail: { configured: gmailConfigured(c.env), caselle: caselle(c.env).map((x) => x.id) },
+    gmail: {
+      configured: tutte.length > 0,
+      caselle: tutte.map((x) => x.id),
+      credenziali: oauthPronto(c.env),
+      ritorno: indirizzoRitorno(new URL(c.req.url).origin),
+      account: account ? { email: account.email, collegatoAt: account.collegatoAt, ultimoControllo: account.ultimoControllo ?? null, errore: account.errore ?? null } : null,
+      automazione: await getAutomazione(d),
+    },
     connettori: { ...(await getConnettori(db(c))), vettori: vettoriCollegati(c.env) },
   });
 });
 
 app.put('/settings/:key', soloAdmin, async (c) => {
   const key = c.req.param('key')!;
-  if (!['llm_routing', 'pricing', 'connettori'].includes(key)) return c.json({ error: 'Impostazione sconosciuta' }, 400);
-  const valore = key === 'connettori' ? ConnettoriInput.parse(await c.req.json()) : await c.req.json();
-  await db(c)
-    .insert(impostazioni)
-    .values({ chiave: key, valore })
-    .onConflictDoUpdate({ target: impostazioni.chiave, set: { valore, updatedAt: new Date().toISOString() } });
+  if (!['llm_routing', 'pricing', 'connettori', 'automazione'].includes(key)) return c.json({ error: 'Impostazione sconosciuta' }, 400);
+  const corpo = await c.req.json();
+  await putSetting(db(c), key, key === 'connettori' ? ConnettoriInput.parse(corpo) : key === 'automazione' ? z.object({ livello: z.enum(AUTOMAZIONI) }).parse(corpo) : corpo);
   return c.json({ ok: true });
 });
 
@@ -215,10 +202,7 @@ const AziendaInput = z.object({
 
 app.put('/azienda', soloAdmin, async (c) => {
   const valore = AziendaInput.parse(await c.req.json());
-  await db(c)
-    .insert(impostazioni)
-    .values({ chiave: 'azienda', valore })
-    .onConflictDoUpdate({ target: impostazioni.chiave, set: { valore, updatedAt: new Date().toISOString() } });
+  await putSetting(db(c), 'azienda', valore);
   return c.json(valore);
 });
 
@@ -275,25 +259,11 @@ app.get('/llm/usage', async (c) => {
   return c.json(rows);
 });
 
-/** Esegue un compito LLM registrando l'esito. */
-async function runTask<T>(c: Context<App>, task: TaskId, fn: (cfg: Awaited<ReturnType<typeof resolveTask>>['cfg']) => Promise<{ data: T; raw: { provider: string; model: string; usage: { inputTokens?: number; outputTokens?: number }; latencyMs: number } }>, praticaId?: string) {
-  const r = await resolveTask(c.env, db(c), task);
-  if (r.clientSide) return { clientSide: true as const, model: r.cfg.model };
-  try {
-    const out = await fn(r.cfg);
-    await logRun(db(c), { task, provider: out.raw.provider, model: out.raw.model, inputTokens: out.raw.usage.inputTokens, outputTokens: out.raw.usage.outputTokens, latencyMs: out.raw.latencyMs, ok: true, praticaId });
-    return { clientSide: false as const, data: out.data, provider: out.raw.provider, model: out.raw.model, fallback: r.fallback, latencyMs: out.raw.latencyMs };
-  } catch (e) {
-    await logRun(db(c), { task, provider: r.cfg.provider, model: r.cfg.model, ok: false, errore: (e as Error).message.slice(0, 500), praticaId });
-    throw e;
-  }
-}
-
 /* ------------------------------------ RFQ ----------------------------------- */
 
 app.post('/rfq/parse', async (c) => {
   const { text } = z.object({ text: z.string().min(10) }).parse(await c.req.json());
-  const res = await runTask(c, 'rfq_extraction', (cfg) => extractRfq(cfg, text));
+  const res = await runTask(c.env, db(c), 'rfq_extraction', (cfg) => extractRfq(cfg, text));
   return c.json(res);
 });
 
@@ -314,26 +284,10 @@ app.post('/quote/noli', async (c) => {
 
 app.post('/quote/carrier-parse', async (c) => {
   const { text, grossKg, cbm } = z.object({ text: z.string().min(10), grossKg: z.number().optional(), cbm: z.number().optional() }).parse(await c.req.json());
-  const res = await runTask(c, 'carrier_quote', (cfg) => extractCarrierQuote(cfg, text));
+  const res = await runTask(c.env, db(c), 'carrier_quote', (cfg) => extractCarrierQuote(cfg, text));
   if (res.clientSide) return c.json(res);
-  const q = res.data;
   const pricing = await getSetting(db(c), 'pricing', DEFAULT_PRICING);
-  const mode = q.mode === 'unknown' ? 'air' : q.mode;
-  const kg = q.chargeableKg ?? chargeableWeight(mode, grossKg ?? q.grossKg ?? 0, cbm ?? q.cbm ?? 0);
-  const freight = q.charges.find((x) => x.category === 'freight' && x.basis === 'per_kg');
-  // Preset v1 (aereo → ZRH) se la quotazione è aerea e la destinazione è Zurigo, altrimenti voci 1:1.
-  let lines: CostLine[];
-  if (mode === 'air' && /ZRH|ZUR/i.test(q.destination ?? q.routing ?? '') && freight) {
-    const pick = (re: RegExp) => q.charges.find((x) => re.test(x.label));
-    lines = buildAirExwZrhLines(
-      { ratePerKg: freight.rate, currency: freight.currency, terminalPerKg: pick(/terminal/i)?.rate, docHandlingFlat: pick(/doc|handl/i)?.rate, truckingFlat: pick(/truck|trasporto/i)?.rate },
-      kg,
-      pricing.zrh,
-    );
-  } else {
-    lines = q.charges.map((x, i) => ({ code: `L${i + 1}`, label: x.label, category: x.category, basis: x.basis, rate: x.rate, currency: x.currency, minimum: x.minimum ?? undefined, source: 'llm' as const }));
-  }
-  return c.json({ ...res, mode, chargeableKg: kg, lines });
+  return c.json({ ...res, ...vociDaQuotazione(res.data, pricing.zrh, grossKg, cbm) });
 });
 
 /* ---------------------------------- Pratiche --------------------------------- */
@@ -462,7 +416,7 @@ app.post('/pratiche/:id/documenti', async (c) => {
   if (extractable) {
     try {
       const parts: Part[] = [{ type: 'file', mediaType: file.type, data: toBase64(buf), name: file.name }];
-      const res = await runTask(c, tipo === 'pod' ? 'pod_vision' : 'document_extraction', (cfg) => extractDocument(cfg, parts, tipo), praticaId);
+      const res = await runTask(c.env, db(c), tipo === 'pod' ? 'pod_vision' : 'document_extraction', (cfg) => extractDocument(cfg, parts, tipo), praticaId);
       if (res.clientSide) llmNote = 'Estrazione assegnata al modello locale: non disponibile per i file lato server';
       else if (res.provider === 'demo') llmNote = 'Modalità demo: configura una chiave API per leggere i PDF';
       else {
@@ -547,21 +501,9 @@ app.post('/pratiche/:id/verifica-fatture', async (c) => {
 /** Step 3: salva il preventivo calcolato come voci economiche e fissa il totale offerta. */
 app.post('/pratiche/:id/preventivo', async (c) => {
   const praticaId = c.req.param('id');
-  const input = (await c.req.json()) as QuoteInput;
-  const r = priceQuote(input);
-  // Una voce senza cambio verrebbe esclusa dal totale: meglio non salvare un prezzo troppo basso
-  if (r.lines.length !== input.lines.length) return c.json({ error: r.warnings[0] ?? 'Preventivo incompleto' }, 400);
-  const d = db(c);
-  await d.delete(vociEconomiche).where(and(eq(vociEconomiche.praticaId, praticaId), eq(vociEconomiche.fase, 'preventivo')));
-  const rows = [
-    ...r.lines.map((l) => ({ praticaId, tipo: 'costo' as const, fase: 'preventivo' as const, codice: l.code, descrizione: l.label, categoria: l.category, importo: l.amount, valuta: l.currency, importoPratica: l.amountQuote, fonte: l.source })),
-    { praticaId, tipo: 'ricavo' as const, fase: 'preventivo' as const, codice: 'OFFERTA', descrizione: 'Totale offerta cliente', categoria: 'other', importo: r.sellTotal, valuta: r.currency, importoPratica: r.sellTotal, fonte: 'calcolo' },
-  ];
-  // D1 accetta al massimo 100 parametri per query: una insert per riga, in un'unica transazione batch.
-  const [first, ...rest] = rows.map((row) => d.insert(vociEconomiche).values(row));
-  await d.batch([first, ...rest]);
-  await d.update(pratiche).set({ totaleOfferta: r.sellTotal, valuta: r.currency, preventivo: input }).where(eq(pratiche.id, praticaId));
-  return c.json({ quote: r, pratica: await loadPratica(d, praticaId) });
+  const r = await salvaPreventivo(db(c), praticaId, (await c.req.json()) as QuoteInput);
+  if (!r.ok) return c.json({ error: r.error }, 400);
+  return c.json({ quote: r.quote, pratica: await loadPratica(db(c), praticaId) });
 });
 
 /* ---------------------------------- Offerte ---------------------------------- */
@@ -589,10 +531,11 @@ app.post('/offerte/:id/accetta', async (c) => {
 /** Bozza in Gmail con il PDF (impaginato dal browser) già allegato. */
 app.post('/offerte/:id/bozza-gmail', async (c) => {
   const b = z.object({ to: EmailSchema, subject: z.string().min(1).max(300), body: z.string().max(20000), pdf: z.string().min(100).max(8_000_000).regex(/^[A-Za-z0-9+/=]+$/), nomeFile: z.string().max(120) }).parse(await c.req.json());
-  if (!gmailConfigured(c.env)) return c.json({ error: 'Gmail non è collegato: scarica la mail con allegato' }, 400);
+  const tutte = await caselle(c.env, db(c));
+  if (!tutte.length) return c.json({ error: 'Gmail non è collegato: scarica la mail con allegato' }, 400);
   const o = await offertaPerId(c);
   if (!o) return c.json({ error: 'Offerta non trovata' }, 404);
-  const casella = await creaBozzaGmail(c.env, o.dati.direzione, { to: b.to, subject: b.subject, body: b.body, allegato: { nome: b.nomeFile, base64: b.pdf } });
+  const casella = await creaBozzaGmail(c.env, tutte, o.dati.direzione, { to: b.to, subject: b.subject, body: b.body, allegato: { nome: b.nomeFile, base64: b.pdf } });
   return c.json({ ok: true, casella });
 });
 
@@ -655,7 +598,7 @@ app.post('/pratiche/:id/bozza', async (c) => {
     datiMancanti: p.rfq?.missingFields ?? [],
     documenti: data.documenti.map((d) => d.tipo),
   };
-  const res = await runTask(c, 'drafting', (cfg) => draftEmail(cfg, kind as DraftKind, context, p.rfq?.language ?? 'it'), p.id);
+  const res = await runTask(c.env, db(c), 'drafting', (cfg) => draftEmail(cfg, kind as DraftKind, context, p.rfq?.language ?? 'it'), p.id);
   return c.json({ ...res, context });
 });
 
@@ -664,7 +607,7 @@ app.post('/pratiche/:id/cross-check', async (c) => {
   const docs = await db(c).select().from(documenti).where(eq(documenti.praticaId, praticaId)).all();
   const usable = docs.filter((d) => d.estratto && ['commercial_invoice', 'packing_list', 'bl_draft', 'awb_draft', 'cmr'].includes(d.tipo));
   if (usable.length < 2) return c.json({ error: 'Servono almeno due documenti letti dall’AI (fattura, packing list, B/L, AWB o CMR)' }, 400);
-  const res = await runTask(c, 'cross_check', (cfg) => crossCheck(cfg, usable.map((d) => ({ name: `${d.tipo} – ${d.nomeFile}`, data: d.estratto }))), praticaId);
+  const res = await runTask(c.env, db(c), 'cross_check', (cfg) => crossCheck(cfg, usable.map((d) => ({ name: `${d.tipo} – ${d.nomeFile}`, data: d.estratto }))), praticaId);
   if (!res.clientSide) {
     // Senza LLM si confrontano i campi principali a regole
     if (res.provider === 'demo') res.data = confrontaDocumenti(usable.map((d) => ({ name: DOC_LABELS[d.tipo as DocType], data: d.estratto })));
@@ -713,7 +656,7 @@ app.get('/dashboard', async (c) => {
     .from(vociEconomiche)
     .where(eq(vociEconomiche.fase, 'preventivo'))
     .get();
-  const inbox = await d.select({ n: sql<number>`count(*)` }).from(emailInbox).where(eq(emailInbox.stato, 'nuova')).get();
+  const inbox = await d.select({ n: sql<number>`count(*)` }).from(emailInbox).where(inArray(emailInbox.stato, ['nuova', 'errore'])).get();
   const since = new Date(Date.now() - 864e5).toISOString();
   const llm = await d
     .select({ calls: sql<number>`count(*)`, tokens: sql<number>`coalesce(sum(input_tokens + output_tokens),0)` })
@@ -771,78 +714,72 @@ app.get('/dashboard', async (c) => {
 
 /* ---------------------------------- Inbox ----------------------------------- */
 
-app.get('/inbox', async (c) => c.json(await db(c).select().from(emailInbox).orderBy(desc(emailInbox.createdAt)).limit(100).all()));
+app.get('/inbox', async (c) => c.json(await elencoInbox(db(c))));
 
-/** Inserisce manualmente un'email (utile senza Gmail configurato, e per i test). */
+/** Inserisce manualmente un'email (utile senza Gmail collegato, e per le prove). */
 app.post('/inbox', async (c) => {
   const b = z.object({ mittente: z.string().optional(), oggetto: z.string().optional(), corpo: z.string().min(5), direzione: z.enum(['import', 'export']).nullish() }).parse(await c.req.json());
   const [row] = await db(c)
     .insert(emailInbox)
-    .values({ ...b, messageId: `manuale-${crypto.randomUUID()}`, ricevutaAt: new Date().toISOString(), classificazione: classify(b.corpo) })
+    .values({ ...b, messageId: `manuale-${crypto.randomUUID()}`, ricevutaAt: new Date().toISOString(), classificazione: classificaMail(b) })
     .returning();
   return c.json(row, 201);
 });
 
 app.post('/inbox/poll', async (c) => {
-  if (!gmailConfigured(c.env)) return c.json({ error: 'Gmail non configurato: imposta i secret GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET e almeno un GMAIL_REFRESH_TOKEN (anche _IMPORT o _EXPORT)' }, 400);
-  return c.json(await pollInbox(c.env));
+  const tutte = await caselle(c.env, db(c));
+  if (!tutte.length) return c.json({ error: 'Nessuna casella collegata: collega Gmail da Impostazioni' }, 400);
+  const r = await importaPosta(c.env, db(c), tutte);
+  if (r.errori.length === tutte.length) return c.json({ error: r.errori.join(' · ') }, 502);
+  return c.json(r);
 });
 
-/** Trasforma un'email in pratica: estrazione RFQ + scheda in bozza + email come documento. */
-app.post('/inbox/:id/convert', async (c) => {
+/** Avvia le procedure per la prossima mail in attesa: «Controlla ora» la chiama finché ne restano. */
+app.post('/inbox/prossima', async (c) => c.json(await elaboraProssima(c.env, db(c), new URL(c.req.url).origin)));
+
+/** Avvio chiesto dall'operatore per una mail precisa. */
+app.post('/inbox/:id/avvia', async (c) => {
   const d = db(c);
-  const mail = await d.select().from(emailInbox).where(eq(emailInbox.id, c.req.param('id'))).get();
-  if (!mail?.corpo) return c.json({ error: 'Email non trovata' }, 404);
-  const res = await runTask(c, 'rfq_extraction', (cfg) => extractRfq(cfg, mail.corpo!));
-  if (res.clientSide) return c.json(res);
-  const base = praticaFromRfq(res.data, mail.mittente ?? undefined, (await getAzienda(d)).paese);
-  const id = await createPratica(d, { ...base, direzione: mail.direzione ?? base.direzione, origineRichiesta: 'email' });
-  await d.insert(documenti).values({ praticaId: id, tipo: 'rfq_email', nomeFile: `${mail.oggetto ?? 'email'}.txt`, mime: 'text/plain', dimensione: mail.corpo.length, estratto: { testo: mail.corpo, mittente: mail.mittente } });
-  await d.update(emailInbox).set({ stato: 'elaborata', praticaId: id }).where(eq(emailInbox.id, mail.id));
-  return c.json({ id, extraction: res.data, provider: res.provider, fallback: res.fallback }, 201);
+  const livello = await getAutomazione(d);
+  const r = await elaboraMail({ env: c.env, d, livello: livello === 'proposta' ? 'pratica' : livello, origine: new URL(c.req.url).origin, da: c.get('utente').nome }, c.req.param('id'), true);
+  return r.ok ? c.json(r) : c.json({ error: r.error }, 409);
 });
 
-async function pollInbox(env: Env) {
-  const d = getDb(env.DB);
-  let nuove = 0;
-  let lette = 0;
-  const errori: string[] = [];
-  for (const casella of caselle(env)) {
-    // Una casella con l'accesso scaduto non deve fermare le altre
-    try {
-      const r = await pollCasella(env, d, casella);
-      nuove += r.nuove;
-      lette += r.lette;
-    } catch (e) {
-      console.error(`Casella ${casella.id}`, e);
-      errori.push(`casella ${casella.id}: ${(e as Error).message.slice(0, 200)}`);
-    }
-  }
-  if (errori.length && errori.length === caselle(env).length) throw new Error(errori.join(' · '));
-  return { lette, nuove, errori };
-}
+/* ------------------------------- Account Gmail ------------------------------- */
 
-async function pollCasella(env: Env, d: DB, casella: ReturnType<typeof caselle>[number]) {
-  const { token, emails } = await fetchUnread(env, casella);
-  let nuove = 0;
-  for (const m of emails) {
-    // Gli id Gmail valgono dentro una casella: il prefisso evita scambi tra caselle diverse
-    const messageId = casella.id === 'generale' ? m.messageId : `${casella.id}:${m.messageId}`;
-    const exists = await d.select({ id: emailInbox.id }).from(emailInbox).where(eq(emailInbox.messageId, messageId)).get();
-    if (exists) continue;
-    await d.insert(emailInbox).values({ messageId, direzione: m.direzione, mittente: m.from, oggetto: m.subject, corpo: m.body, ricevutaAt: m.date, classificazione: classify(`${m.subject}\n${m.body}`) });
-    await markProcessed(token, m.messageId);
-    nuove++;
-  }
-  return { lette: emails.length, nuove };
-}
+const COOKIE_STATO = 'cn_gmail';
+const cookieStato = (c: Context<App>, v: string, secondi: number) => `${COOKIE_STATO}=${v}; Path=/api/gmail; HttpOnly; SameSite=Lax; Max-Age=${secondi}${new URL(c.req.url).protocol === 'https:' ? '; Secure' : ''}`;
+
+/** Porta alla pagina di consenso di Google. Il cookie lega il ritorno a chi è partito da qui. */
+app.get('/gmail/collega', soloAdmin, (c) => {
+  if (!oauthPronto(c.env)) return c.redirect('/impostazioni?gmail=credenziali');
+  const stato = crypto.randomUUID();
+  c.header('set-cookie', cookieStato(c, stato, 600));
+  return c.redirect(urlConsenso(c.env, new URL(c.req.url).origin, stato));
+});
+
+app.get('/gmail/ritorno', soloAdmin, async (c) => {
+  const atteso = (c.req.header('cookie') ?? '').match(new RegExp(`(?:^|;\\s*)${COOKIE_STATO}=([\\w-]+)`))?.[1];
+  c.header('set-cookie', cookieStato(c, '', 0));
+  const { code, state, error } = c.req.query();
+  const esito = !atteso || state !== atteso ? 'scaduto' : error || !code ? 'negato' : await collega(c.env, db(c), code, new URL(c.req.url).origin);
+  return c.redirect(`/impostazioni?gmail=${esito}`);
+});
+
+app.delete('/gmail', soloAdmin, async (c) => {
+  await scollega(c.env, db(c));
+  return c.json({ ok: true });
+});
 
 app.get('/health', (c) => c.json({ ok: true, version: '2.0.0-poc' }));
 
 export default {
   fetch: app.fetch,
-  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
-    ctx.waitUntil(purgeExpired(getDb(env.DB)).catch(() => {}));
-    if (gmailConfigured(env)) ctx.waitUntil(pollInbox(env).catch((e) => console.error('Polling Gmail', e)));
+  async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext) {
+    const d = getDb(env.DB);
+    const minuto = new Date(event.scheduledTime).getUTCMinutes();
+    if (minuto === 0) ctx.waitUntil(purgeExpired(d).catch(() => {}));
+    if (minuto % 15 === 0) ctx.waitUntil(pulisciPosta(d).catch((e) => console.error('Pulizia posta', e)));
+    ctx.waitUntil(giroPosta(env, d, minuto).catch((e) => console.error('Posta', e)));
   },
 } satisfies ExportedHandler<Env>;

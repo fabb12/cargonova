@@ -27,29 +27,42 @@ Bastano quelle dei provider che usi. In *Impostazioni → Chi fa cosa* scegli il
 
 ## 3. Gmail (lettura automatica delle richieste)
 
-1. Google Cloud Console → nuovo progetto → abilita **Gmail API**.
-2. Schermata consenso OAuth (tipo «Esterno», aggiungi te stesso come utente di test).
-3. Credenziali → **ID client OAuth** di tipo «Applicazione desktop».
-4. Ottieni un refresh token con scope `https://www.googleapis.com/auth/gmail.modify` (ad esempio con OAuth Playground, usando il tuo client ID/secret).
-5. Salva i secret:
+**Una sola volta, su [Google Cloud Console](https://console.cloud.google.com/):**
+
+1. Crea un progetto e abilita la **Gmail API** (API e servizi → Libreria).
+2. Configura la **schermata di consenso OAuth**: tipo «Esterno», con il tuo indirizzo come contatto.
+3. Pubblica l'app: **stato di pubblicazione → In produzione**. In stato «Test» [il collegamento scade dopo 7 giorni](https://developers.google.com/identity/protocols/oauth2#expiration). Per un uso personale puoi non chiedere la verifica: al collegamento Google mostra l'avviso «app non verificata», si prosegue da *Avanzate*.
+4. Credenziali → **ID client OAuth** → tipo **Applicazione web**. In *URI di reindirizzamento autorizzati* incolla l'indirizzo mostrato in *Impostazioni → Posta in arrivo*: `https://cargonova.<tuo-account>.workers.dev/api/gmail/ritorno`.
+5. Salva ID e segreto nel Worker:
 
 ```bash
+cd apps/api
 npx wrangler secret put GMAIL_CLIENT_ID
 npx wrangler secret put GMAIL_CLIENT_SECRET
-npx wrangler secret put GMAIL_REFRESH_TOKEN
-# facoltativo: npx wrangler secret put GMAIL_QUERY   (default: in:inbox is:unread)
 ```
 
-**Caselle import ed export separate** (facoltativo): ripeti il punto 4 accedendo con ciascuna casella e salva i token dedicati. Le mail arrivano già classificate; con una sola casella la direzione si ricava dagli indirizzi `import`/`export` o dalla tratta.
+**Poi, nell'app:** *Impostazioni → Posta in arrivo → Collega Gmail*, scegli l'account e lascia entrambi i permessi, lettura e bozze.
 
-```bash
-npx wrangler secret put GMAIL_REFRESH_TOKEN_IMPORT
-npx wrangler secret put GMAIL_REFRESH_TOKEN_EXPORT
-```
+**Cosa succede.** Ogni minuto l'app controlla le mail arrivate dopo il collegamento:
+
+| Mail | Risultato |
+|---|---|
+| Richiesta di un cliente | Pratica in bozza, preventivo con il nolo più basso e offerta in PDF da controllare |
+| Richiesta incompleta o merce ADR | Pratica in bozza, con l'indicazione di cosa manca |
+| Risposta con numero di offerta o di pratica, o nella stessa conversazione | Collegata alla pratica |
+| Quotazione di un agente con quel riferimento | Collegata; se il preventivo usava noli simulati, lo aggiorna ed emette una nuova revisione |
+| Mail personali, newsletter, risposte automatiche | Restano in Gmail; qui non si salva alcun contenuto |
+
+- Nulla parte verso il cliente: l'offerta si controlla e si invia a mano. In *Quando arriva una richiesta* si può limitare l'automatismo alla sola pratica o alla sola lettura.
+- La casella non viene modificata: le mail non vengono segnate come lette né spostate.
+- Una richiesta non riconosciuta si recupera assegnandole in Gmail l'etichetta `cargonova`.
+- Gli allegati non vengono letti: nell'Inbox compare solo il loro nome.
+- Il token di accesso è cifrato nel database con una chiave derivata da `GMAIL_CLIENT_SECRET`. Se cambi il segreto o la password di Google, ricollega l'account.
+- Senza la chiave di un LLM (punto 2) le mail si leggono con il parser a regole, meno preciso sui testi liberi.
+
+**Caselle import ed export separate** (facoltativo): salva come secret `GMAIL_REFRESH_TOKEN_IMPORT` e `GMAIL_REFRESH_TOKEN_EXPORT`, ottenuti accedendo con ciascuna casella (ad esempio con OAuth Playground e lo stesso ID client). Le mail arrivano già classificate; con una sola casella la direzione si ricava dagli indirizzi `import`/`export` o dalla tratta. `GMAIL_QUERY` sostituisce la ricerca predefinita.
 
 Con Gmail collegato, «Prepara mail» crea una **bozza con il PDF allegato**; l'invio resta manuale. Senza Gmail si scarica un file `.eml` da aprire con Outlook, Apple Mail o Thunderbird.
-
-Il Cron Trigger controlla la casella ogni 5 minuti; dall'Inbox puoi anche forzare il controllo.
 
 ## 4. Proteggere l'accesso
 

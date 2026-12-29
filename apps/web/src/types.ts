@@ -5,6 +5,7 @@ export type {
   CostLine,
   Draft,
   EsitoFatture,
+  Automazione,
   OffertaDati,
   OffertaNolo,
   ProviderInfo,

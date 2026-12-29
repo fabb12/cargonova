@@ -1,5 +1,5 @@
 import { ArrowRight, Calculator, FilePlus2, MailPlus, RefreshCw } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { api, type InboxMail } from '../api';
 import { DirezioneTag, ErrorNote, PageHeader, Spinner, fmtDate, useAsync, useToast } from '../components/ui';
@@ -16,19 +16,43 @@ export function InboxPage() {
   const list = useAsync(() => api.inbox());
   const settings = useAsync(() => api.settings());
   const [busy, setBusy] = useState<string>();
-  const [sel, setSel] = useState<InboxMail>();
+  const [selId, setSelId] = useState<string>();
+  const sel = list.data?.find((m) => m.id === selId);
   const [adding, setAdding] = useState(false);
   const [dir, setDir] = useState<'' | 'import' | 'export'>('');
   const mails = list.data?.filter((m) => !dir || m.direzione === dir);
-  const caselle = settings.data?.gmail.caselle ?? [];
+  const gmail = settings.data?.gmail;
+  const caselle = gmail?.caselle ?? [];
+
+  // Le procedure partono da sole: l'elenco si aggiorna mentre la pagina è aperta
+  const { reload } = list;
+  useEffect(() => {
+    const t = setInterval(() => document.visibilityState === 'visible' && reload(), 60_000);
+    return () => clearInterval(t);
+  }, [reload]);
 
   async function poll() {
     setBusy('poll');
     try {
-      const r = await api.pollInbox();
-      toast(`${r.nuove} nuove email su ${r.lette} lette`);
-      if (r.errori?.length) toast(r.errori.join(' · '), 'error');
-      list.reload();
+      let nuove = 0;
+      let avviate = 0;
+      const errori = new Set<string>();
+      // Il server legge poche mail e avvia una procedura per volta
+      for (let i = 0, altre = true; altre && i < 10; i++) {
+        const r = await api.pollInbox();
+        nuove += r.nuove;
+        r.errori?.forEach((e) => errori.add(e));
+        altre = r.restano;
+      }
+      await reload();
+      for (let i = 0, restano = 1; restano > 0 && i < 20; i++) {
+        const r = await api.prossimaMail();
+        if (r.esito) avviate++;
+        restano = r.restano;
+        await reload();
+      }
+      toast(nuove || avviate ? `${nuove} nuove mail di lavoro, ${avviate} elaborate` : 'Nessuna nuova mail di lavoro');
+      if (errori.size) toast([...errori].join(' · '), 'error');
     } catch (e) {
       toast((e as Error).message, 'error');
     } finally {
@@ -36,14 +60,19 @@ export function InboxPage() {
     }
   }
 
-  async function convert(m: InboxMail) {
+  async function avvia(m: InboxMail) {
     setBusy(m.id);
     try {
-      const r = await api.convertInbox(m.id);
-      if ('clientSide' in r) toast('Estrazione assegnata al modello locale: usa Nuova richiesta', 'ai');
-      else nav(`/pratiche/${r.id}`);
+      const r = await api.avviaMail(m.id);
+      toast(r.esito, r.clientSide ? 'ai' : 'ok');
+      if (r.praticaId) nav(`/pratiche/${r.praticaId}${/^Offerta/.test(r.esito) ? '?tab=offerta' : ''}`);
+      else {
+        await reload();
+        setBusy(undefined);
+      }
     } catch (e) {
       toast((e as Error).message, 'error');
+      await reload();
       setBusy(undefined);
     }
   }
@@ -52,7 +81,7 @@ export function InboxPage() {
     <>
       <PageHeader
         title="Inbox"
-        subtitle={settings.data?.gmail.configured ? `Controllo ogni 5 minuti: ${caselle.map((c) => (c === 'generale' ? 'casella generale' : `casella ${c}`)).join(', ')}. Le email riconosciute diventano pratiche in un clic.` : 'Gmail non è ancora collegato: puoi incollare un’email a mano per provare il flusso.'}
+        subtitle={gmail?.configured ? `Controllo ogni minuto: ${caselle.map((c) => (c === 'generale' ? (gmail.account?.email ?? 'casella generale') : `casella ${c}`)).join(', ')}.` : 'Gmail non è ancora collegato: puoi incollare un’email a mano per provare il flusso.'}
         actions={
           <>
             <button className="btn-ghost" onClick={() => setAdding((x) => !x)}>
@@ -67,6 +96,14 @@ export function InboxPage() {
         }
       />
       <ErrorNote error={list.error} onRetry={list.reload} />
+      {gmail && (!gmail.configured || gmail.account?.errore) && (
+        <p className={`mb-4 rounded-md px-4 py-3 text-[14px] ${gmail.account?.errore ? 'bg-red-50 text-red-800' : 'bg-mint'}`}>
+          {gmail.account?.errore ?? 'Collega il tuo account Gmail: le richieste dei clienti avvieranno le pratiche da sole.'}{' '}
+          <Link to="/impostazioni" className="font-semibold underline">
+            Apri Impostazioni
+          </Link>
+        </p>
+      )}
       {adding && (
         <form
           className="panel mb-6 grid gap-3 p-4 md:grid-cols-2"
@@ -114,7 +151,7 @@ export function InboxPage() {
               const c = CLASS[m.classificazione ?? 'altro'];
               return (
                 <li key={m.id}>
-                  <button onClick={() => setSel(m)} className={`block w-full px-4 py-3 text-left hover:bg-mint/40 ${sel?.id === m.id ? 'bg-mint/50 shadow-[inset_3px_0_0_#0F5247]' : ''}`}>
+                  <button onClick={() => setSelId(m.id)} className={`block w-full px-4 py-3 text-left hover:bg-mint/40 ${sel?.id === m.id ? 'bg-mint/50 shadow-[inset_3px_0_0_#0F5247]' : ''}`}>
                     <div className="flex items-center justify-between gap-2">
                       <span className={`truncate font-semibold ${m.stato === 'nuova' ? '' : 'text-muted'}`}>{m.oggetto || '(senza oggetto)'}</span>
                       <span className="flex shrink-0 gap-1">
@@ -123,8 +160,9 @@ export function InboxPage() {
                       </span>
                     </div>
                     <div className="truncate text-[13px] text-muted">
-                      {m.mittente} · {fmtDate(m.ricevutaAt)} {m.stato === 'elaborata' ? '· pratica aperta' : ''}
+                      {m.mittente} · {fmtDate(m.ricevutaAt)}
                     </div>
+                    {(m.esito || m.stato === 'in_corso') && <div className={`mt-0.5 text-[13px] font-semibold ${m.stato === 'errore' ? 'text-red-700' : m.praticaId ? 'text-pine' : 'text-amber'}`}>{m.stato === 'in_corso' ? 'In lavorazione…' : m.esito}</div>}
                   </button>
                 </li>
               );
@@ -136,18 +174,21 @@ export function InboxPage() {
               <h2 className="text-[18px] font-bold">{sel.oggetto}</h2>
               <p className="mb-4 text-[13px] text-muted">{sel.mittente}</p>
               <pre className="code max-h-[420px] overflow-auto whitespace-pre-wrap rounded-md bg-mint/50 p-4 text-[13px] leading-6">{sel.corpo}</pre>
+              {sel.stato !== 'in_corso' && sel.esito && <p className={`mt-4 text-[14px] font-semibold ${sel.stato === 'errore' ? 'text-red-700' : ''}`}>{sel.esito}</p>}
               <div className="mt-4 flex flex-wrap gap-2">
-                {sel.praticaId ? (
-                  <Link to={`/pratiche/${sel.praticaId}`} className="btn-primary">
-                    Vai alla pratica <ArrowRight size={16} aria-hidden />
+                {sel.stato === 'in_corso' ? (
+                  <Spinner label="Leggo la mail e preparo la pratica" />
+                ) : sel.praticaId ? (
+                  <Link to={`/pratiche/${sel.praticaId}${/Offerta OFF/.test(sel.esito ?? '') ? '?tab=offerta' : ''}`} className="btn-primary">
+                    {/Offerta OFF/.test(sel.esito ?? '') ? 'Controlla l’offerta' : 'Vai alla pratica'} <ArrowRight size={16} aria-hidden />
                   </Link>
                 ) : sel.classificazione === 'quotazione_agente' ? (
                   <button className="btn-ai" onClick={() => nav('/preventivo', { state: { text: sel.corpo } })}>
                     <Calculator size={16} aria-hidden /> Usa nel preventivo
                   </button>
                 ) : (
-                  <button className="btn-ai" onClick={() => convert(sel)} disabled={busy === sel.id}>
-                    <FilePlus2 size={16} aria-hidden /> {busy === sel.id ? 'Leggo e apro la pratica…' : 'Apri pratica da questa email'}
+                  <button className="btn-ai" onClick={() => avvia(sel)} disabled={!!busy}>
+                    <FilePlus2 size={16} aria-hidden /> {busy === sel.id ? 'Leggo la mail…' : gmail?.automazione === 'offerta' ? 'Avvia pratica e offerta' : 'Apri pratica da questa email'}
                   </button>
                 )}
               </div>

@@ -8,6 +8,13 @@ import {
   DEFAULT_AZIENDA,
   DEFAULT_ROUTING,
   DOC_LABELS,
+  classificaMail,
+  inputAutomatico,
+  mancaPerQuotare,
+  noloMigliore,
+  riferimentiMail,
+  vociDaQuotazione,
+  type PraticaDaQuotare,
   EVENTI_CW,
   campiVuoti,
   confrontaDocumenti,
@@ -224,25 +231,10 @@ function creaOfferta(id: string, b: { validaFino?: string; transitTime?: string;
   return o;
 }
 
-function carrierLines(text: string, grossKg?: number, cbm?: number) {
+const carrierLines = (text: string, grossKg?: number, cbm?: number) => {
   const q = demoExtractCarrierQuote(text);
-  const mode = q.mode === 'unknown' ? 'air' : q.mode;
-  const kg = q.chargeableKg ?? chargeableWeight(mode, grossKg ?? q.grossKg ?? 0, cbm ?? q.cbm ?? 0);
-  const freight = q.charges.find((x) => x.category === 'freight' && x.basis === 'per_kg');
-  let lines: CostLine[];
-  if (mode === 'air' && /ZRH|ZUR/i.test(q.destination ?? q.routing ?? '') && freight) {
-    const pick = (re: RegExp) => q.charges.find((x) => re.test(x.label));
-    lines = buildAirExwZrhLines({ ratePerKg: freight.rate, currency: freight.currency, terminalPerKg: pick(/terminal/i)?.rate, docHandlingFlat: pick(/doc|handl/i)?.rate, truckingFlat: pick(/truck|trasporto/i)?.rate }, kg, db.settings.pricing.zrh);
-  } else lines = q.charges.map((x, i) => ({ code: `L${i + 1}`, label: x.label, category: x.category, basis: x.basis, rate: x.rate, currency: x.currency, minimum: x.minimum ?? undefined, source: 'llm' as const }));
-  return { q, mode, kg, lines };
-}
-
-function classify(text: string) {
-  const t = text.toUpperCase();
-  if (/\b(USD|EUR|CHF|GBP)\b/.test(t) && ['EXW', 'LOCAL CHARGES', 'TERMINAL', '/KG', '/CBM', 'TRANSIT TIME'].some((k) => t.includes(k))) return 'quotazione_agente';
-  if (/(QUOTAZION|PREVENTIV|OFFERTA|RFQ|QUOTE|SPEDIZION|SHIPMENT)/.test(t) || /\d+\s*(KG|CBM|PALLET|BANCAL)/.test(t)) return 'rfq_cliente';
-  return 'altro';
-}
+  return { q, ...vociDaQuotazione(q, db.settings.pricing.zrh, grossKg, cbm) };
+};
 
 function logRun(task: string, praticaId?: string) {
   db.runs.push({ id: uid(), task, provider: 'demo', model: 'regole-v1', inputTokens: 0, outputTokens: 0, latencyMs: 3, ok: true, praticaId, createdAt: now() });
@@ -324,7 +316,7 @@ function seed() {
     p.createdAt = new Date(Date.now() - (r.ageH ?? 6) * 3600e3).toISOString();
   }
   db.inbox.push(
-    { id: uid(), messageId: 'demo-1', mittente: 'rates@dongguan-forwarding.cn', oggetto: 'RE: rate request Dongguan - ZRH', corpo: LEGACY_QUOTE, ricevutaAt: now(), stato: 'nuova', direzione: 'import', classificazione: 'quotazione_agente', praticaId: null, createdAt: now() },
+    { id: uid(), messageId: 'demo-1', mittente: 'rates@dongguan-forwarding.cn', oggetto: 'RE: rate request Dongguan - ZRH', corpo: LEGACY_QUOTE, ricevutaAt: now(), stato: 'nuova', direzione: 'import', classificazione: 'quotazione_agente', praticaId: null, esito: null, createdAt: now() },
     {
       id: uid(), messageId: 'demo-2', mittente: 'acquisti@ottica-veneta.it', oggetto: 'Richiesta quotazione Verona → Amburgo',
       corpo: 'Buongiorno, ci servirebbe una quotazione camion da Verona a Amburgo, 3 bancali 120x80x120 cm, peso lordo totale 950 kg, resa DAP. Merce pronta il 15/01/2027.\nCordiali saluti\nLuca Bianchi\nOttica Veneta Srl\nacquisti@ottica-veneta.it',
@@ -346,7 +338,7 @@ on('GET', '/api/auth/status', () => ({ setupRequired: false }));
 on('GET', '/api/auth/me', () => ({ utente: DEMO_USER }));
 on('POST', '/api/auth/logout', () => ({ ok: true }));
 on('GET', '/api/utenti', () => [DEMO_USER]);
-on('GET', '/api/settings', () => ({ llm_routing: db.settings.llm_routing, pricing: db.settings.pricing, gmail: { configured: false, caselle: [] }, connettori: { ...db.settings.connettori, vettori: [] } }));
+on('GET', '/api/settings', () => ({ llm_routing: db.settings.llm_routing, pricing: db.settings.pricing, gmail: { configured: false, caselle: [], credenziali: false, ritorno: 'https://cargonova.example/api/gmail/ritorno', account: null, automazione: db.settings.automazione?.livello ?? 'offerta' }, connettori: { ...db.settings.connettori, vettori: [] } }));
 on('GET', '/api/azienda', () => db.settings.azienda);
 on('PUT', '/api/azienda', (_m, b) => (db.settings.azienda = b));
 on('GET', '/api/fx', (_m, _b, url) => {
@@ -577,27 +569,52 @@ on('POST', '/api/quote/calculate', (_m, b) => priceQuote(b));
 on('POST', '/api/quote/carrier-parse', (_m, b) => {
   logRun('carrier_quote');
   const r = carrierLines(b.text, b.grossKg, b.cbm);
-  return { clientSide: false, data: r.q, provider: 'demo', model: 'regole-v1', fallback: true, latencyMs: 3, mode: r.mode, chargeableKg: r.kg, lines: r.lines };
+  return { clientSide: false, data: r.q, provider: 'demo', model: 'regole-v1', fallback: true, latencyMs: 3, mode: r.mode, chargeableKg: r.chargeableKg, lines: r.lines };
 });
 on('GET', '/api/inbox', () => [...db.inbox].reverse());
 on('POST', '/api/inbox', (_m, b) => {
-  const row = { id: uid(), messageId: `manuale-${uid()}`, ricevutaAt: now(), stato: 'nuova', direzione: null, classificazione: classify(b.corpo), praticaId: null, createdAt: now(), ...b };
+  const row = { id: uid(), messageId: `manuale-${uid()}`, ricevutaAt: now(), stato: 'nuova', direzione: null, classificazione: classificaMail(b), praticaId: null, esito: null, createdAt: now(), ...b };
   db.inbox.push(row);
   return row;
 });
 on('POST', '/api/inbox/poll', () => {
   throw new HttpError(400, 'Gmail non è collegato nella demo online');
 });
-on('POST', '/api/inbox/:id/convert', (m) => {
+on('POST', '/api/inbox/prossima', () => ({ restano: 0 }));
+on('DELETE', '/api/gmail', () => ({ ok: true }));
+/* Stesso percorso di apps/api/src/posta.ts, con il parser a regole e i noli simulati */
+on('POST', '/api/inbox/:id/avvia', (m) => {
   const mail = db.inbox.find((x) => x.id === m[1]);
-  if (!mail) throw new HttpError(404, 'Email non trovata');
-  const rfq = demoExtractRfq(mail.corpo);
-  const base = fromRfq(rfq);
+  if (!mail || mail.praticaId) throw new HttpError(409, 'Questa mail è già stata elaborata: aggiorna la pagina');
+  const rif = riferimentiMail(`${mail.oggetto ?? ''}\n${mail.corpo}`);
+  const nota = db.offerte.find((o) => rif.offerte.includes(o.numero))?.praticaId ?? db.pratiche.find((p) => rif.pratiche.includes(p.numeroFile))?.id;
+  if (nota) {
+    addDoc(nota, 'altro', `Risposta - ${mail.oggetto || 'senza oggetto'}.txt`, { estratto: { testo: mail.corpo, mittente: mail.mittente } });
+    Object.assign(mail, { stato: 'elaborata', praticaId: nota, esito: 'Risposta collegata alla pratica' });
+    return { praticaId: nota, esito: mail.esito };
+  }
+  const base = fromRfq(demoExtractRfq(mail.corpo));
   const id = createPratica({ ...base, direzione: mail.direzione ?? base.direzione, origineRichiesta: 'email' });
-  addDoc(id, 'rfq_email', `${mail.oggetto ?? 'email'}.txt`, { estratto: { testo: mail.corpo, mittente: mail.mittente } });
-  Object.assign(mail, { stato: 'elaborata', praticaId: id });
+  addDoc(id, 'rfq_email', `${mail.oggetto || 'email'}.txt`, { estratto: { testo: mail.corpo, mittente: mail.mittente } });
   logRun('rfq_extraction', id);
-  return { id, extraction: rfq, provider: 'demo', fallback: true };
+  const p = db.pratiche.find((x) => x.id === id) as unknown as PraticaDaQuotare;
+  const manca = mancaPerQuotare(p);
+  let esito = 'Pratica aperta in bozza';
+  if ((db.settings.automazione?.livello ?? 'offerta') === 'offerta') {
+    if (p.adr) esito = 'Merce pericolosa: il preventivo va fatto a mano';
+    else if (manca.length) esito = `Per il preventivo mancano: ${manca.join(', ')}`;
+    else {
+      const input = inputAutomatico(p, db.settings.pricing, db.settings.pricing.fx, []);
+      const nolo = db.settings.connettori.noli === 'simulato' ? noloMigliore(simulaNoli({ mode: input.mode, grossKg: input.grossKg, cbm: input.cbm, origine: p.origine?.city, destinazione: p.destinazione?.city, oggi: giorno() }), input) : undefined;
+      if (!nolo) esito = 'Manca il nolo: chiedi una quotazione o inserisci le voci nel preventivo';
+      else {
+        savePreventivo(id, { ...input, lines: nolo.lines, vettore: nolo.vettore });
+        esito = `Offerta ${numeroOfferta(creaOfferta(id, {}) as unknown as { numero: string; revisione: number })} pronta da controllare (di prova: noli simulati)`;
+      }
+    }
+  }
+  Object.assign(mail, { stato: 'elaborata', praticaId: id, esito });
+  return { praticaId: id, esito };
 });
 
 export function resetDemo() {

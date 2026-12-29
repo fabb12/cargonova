@@ -4,8 +4,8 @@ OPENAI_API_KEY=
 GEMINI_API_KEY=
 GMAIL_CLIENT_ID=
 GMAIL_CLIENT_SECRET=
+# Facoltativi: l'account si collega da Impostazioni, questi servono solo per caselle dedicate
 GMAIL_REFRESH_TOKEN=
-# Facoltativi: caselle dedicate import ed export
 GMAIL_REFRESH_TOKEN_IMPORT=
 GMAIL_REFRESH_TOKEN_EXPORT=
 # Facoltativi: cambi XE (senza chiavi si usano i cambi BCE)
