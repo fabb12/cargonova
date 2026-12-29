@@ -24,6 +24,7 @@ Funzioni trasversali:
 
 - **Mare, aereo, terra**: Panoramica, Pratiche e Preventivo si dividono per macro area; le pratiche e le mail sono distinte in import ed export.
 - **Posta in arrivo**: si collega un account Gmail da Impostazioni; le richieste dei clienti aprono da sole pratica, preventivo e offerta da controllare. Al cliente non parte nulla senza conferma.
+- **Clienti**: ogni richiesta crea o aggiorna il profilo del cliente, riconosciuto da indirizzo, dominio aziendale e ragione sociale. Il profilo raccoglie contatti, note, mail, pratiche, offerte e storico; i doppioni si uniscono a mano. Le mail inviate da Gmail non vengono lette.
 - **Riquota**: margine in % più importo addizionale, sempre in evidenza e mai visibile al cliente. I costi in valuta estera usano il cambio del giorno più una maggiorazione (2% di partenza).
 - **Via aerea**: offerta in tre voci, A nolo, B sbarco, C consegna, con transit time precompilato «7/10 giorni door to door».
 - **Offerta in PDF su carta intestata**, numerata e con revisioni, pronta come allegato di una bozza Gmail o di un file `.eml`. Il comando «Accetta offerta» nel PDF apre una pagina di conferma: l'app mostra un pop-up, archivia la conferma e scrive nelle note documenti e contatti necessari.
@@ -34,7 +35,7 @@ Funzioni trasversali:
 ### Dopo l'accettazione dell'offerta
 
 1. Il cliente accetta: si chiudono gli step 1–3. **Non è ancora la conferma d'ordine.**
-2. CargoWise manda la **conferma d'ordine**, che apre la pratica e genera il numero file (step 4).
+2. CargoWise manda la **conferma d'ordine**, che apre la pratica e genera il numero file (step 4). Se arriva per mail o telefono la registra l'operatore con «Registra conferma e apri».
 3. Arrivano booking, ritiro, documenti, dogana, partenza, consegna e fatture: ogni evento compila i dati mancanti, senza sovrascrivere quelli inseriti a mano, e chiude il suo step.
 4. Restano sempre all'operatore il controllo incrociato (8), il controllo delle fatture passive (13) e il P&L (15).
 5. I documenti nati in Cargonova si allineano a CargoWise dalla scheda *CargoWise* della pratica.

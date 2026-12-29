@@ -12,7 +12,7 @@ npm run deploy
 
 L'app sarà su `https://cargonova.<tuo-account>.workers.dev`.
 
-**Aggiornamenti**: se una versione contiene nuove migrazioni, applica prima `npm run db:migrate:remote -w apps/api` e poi `npm run deploy`. La migrazione `0002` aggiunge offerte, direzione import/export e controllo fatture senza toccare i dati esistenti; la `0003` aggiunge il registro degli eventi CargoWise e i riferimenti sui documenti.
+**Aggiornamenti**: se una versione contiene nuove migrazioni, applica prima `npm run db:migrate:remote -w apps/api` e poi `npm run deploy`. La migrazione `0002` aggiunge offerte, direzione import/export e controllo fatture senza toccare i dati esistenti; la `0003` aggiunge il registro degli eventi CargoWise e i riferimenti sui documenti; la `0004` aggiunge l'anagrafica clienti e recupera la data di creazione delle pratiche. I profili delle pratiche esistenti si creano alla prima apertura della pagina *Clienti*.
 
 ## 2. Chiavi API (secret, mai nel codice)
 
@@ -51,6 +51,7 @@ npx wrangler secret put GMAIL_CLIENT_SECRET
 | Richiesta incompleta o merce ADR | Pratica in bozza, con l'indicazione di cosa manca |
 | Risposta con numero di offerta o di pratica, o nella stessa conversazione | Collegata alla pratica |
 | Quotazione di un agente con quel riferimento | Collegata; se il preventivo usava noli simulati, lo aggiorna ed emette una nuova revisione |
+| Altra mail di un cliente già in anagrafica (stesso indirizzo o dominio aziendale) | Archiviata nello storico del cliente, senza avviare procedure |
 | Mail personali, newsletter, risposte automatiche | Restano in Gmail; qui non si salva alcun contenuto |
 
 - Nulla parte verso il cliente: l'offerta si controlla e si invia a mano. In *Quando arriva una richiesta* si può limitare l'automatismo alla sola pratica o alla sola lettura.
