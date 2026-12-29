@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { arco, coordinate, srotola, type DatiTracking, type Punto } from '@cargonova/core';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -48,8 +49,8 @@ export default function MappaTracking({ dati, pratica: p }: { dati: DatiTracking
       L.circleMarker(punto, { radius: 6, color: '#fff', weight: 2, fillColor: COLORE.luogo, fillOpacity: 1 }).bindTooltip(nome).addTo(m.strato);
       return punto;
     };
-    const da = luogo(p.origine, 'Origine');
-    const a = luogo(p.destinazione, 'Destino');
+    const da = luogo(p.origine, t('Origine'));
+    const a = luogo(p.destinazione, t('Destino'));
     if (percorso.length > 1) L.polyline(percorso, { color: COLORE.percorso, weight: 3 }).addTo(m.strato);
     // Per mare la linea retta passerebbe sulla terraferma
     if (a && dati.mezzo.tipo === 'aereo' && dati.stato === 'in_viaggio') L.polyline(srotola(arco(qui, a), qui[1]), { color: COLORE.percorso, weight: 2, dashArray: '4 7', opacity: 0.7 }).addTo(m.strato);
@@ -60,7 +61,7 @@ export default function MappaTracking({ dati, pratica: p }: { dati: DatiTracking
         html: `<svg viewBox="0 0 24 24" width="34" height="34" style="transform:rotate(${Math.round(ultima.rotta ?? 0)}deg);filter:drop-shadow(0 1px 2px rgba(11,37,69,.5))"><path d="${SAGOMA[dati.mezzo.tipo]}" fill="${COLORE.mezzo}" stroke="#fff" stroke-width="1.2"/></svg>`,
       }),
       title: dati.mezzo.nome,
-      alt: `Posizione di ${dati.mezzo.nome}`,
+      alt: t('Posizione di {0}', dati.mezzo.nome),
       zIndexOffset: 1000,
     }).addTo(m.strato);
 
@@ -73,5 +74,5 @@ export default function MappaTracking({ dati, pratica: p }: { dati: DatiTracking
   }, [dati, p]);
 
   // isolate: i livelli interni di Leaflet restano sotto finestre e avvisi
-  return <div ref={div} className="isolate h-[300px] w-full bg-mint md:h-[380px]" role="region" aria-label={`Mappa con la posizione di ${dati.mezzo?.nome ?? 'trasporto'}`} />;
+  return <div ref={div} className="isolate h-[300px] w-full bg-mint md:h-[380px]" role="region" aria-label={t('Mappa con la posizione di {0}', dati.mezzo?.nome ?? t('trasporto'))} />;
 }

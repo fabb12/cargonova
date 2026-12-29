@@ -1,3 +1,4 @@
+import { t, ts } from '../i18n';
 import { costoNolo, type OffertaNolo, type QuoteInput } from '@cargonova/core';
 import { Search } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -29,12 +30,12 @@ export function NoliVettori({ input, tratta, scelto, onScegli }: { input: Omit<Q
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 id="noli" className="flex items-center gap-2 text-[15px] font-bold">
-            Noli dei vettori {esito?.simulati && <SimulatoTag />}
+            {t('Noli dei vettori')} {esito?.simulati && <SimulatoTag />}
           </h2>
-          <p className="text-[12px] text-muted">{esito?.simulati ? 'Le API dei vettori non sono ancora collegate: tariffe finte, solo per prova.' : 'Confronta le tariffe per tratta, peso e volume.'}</p>
+          <p className="text-[12px] text-muted">{esito?.simulati ? t('Le API dei vettori non sono ancora collegate: tariffe finte, solo per prova.') : t('Confronta le tariffe per tratta, peso e volume.')}</p>
         </div>
         <button className="btn-ghost" onClick={cerca} disabled={busy || !(input.grossKg || input.cbm)}>
-          <Search size={15} aria-hidden /> {busy ? 'Cerco…' : 'Cerca noli'}
+          <Search size={15} aria-hidden /> {busy ? t('Cerco…') : t('Cerca noli')}
         </button>
       </div>
       {esito && (
@@ -43,20 +44,20 @@ export function NoliVettori({ input, tratta, scelto, onScegli }: { input: Omit<Q
             <p key={e} className="mt-2 text-[13px] text-red-700">{e}</p>
           ))}
           {righe.length === 0 ? (
-            <p className="mt-3 text-[13px] text-muted">Nessun nolo disponibile. Incolla la quotazione di un agente o aggiungi le voci a mano.</p>
+            <p className="mt-3 text-[13px] text-muted">{t('Nessun nolo disponibile. Incolla la quotazione di un agente o aggiungi le voci a mano.')}</p>
           ) : (
             <ul className="mt-3 divide-y divide-rule border-t border-rule">
               {righe.map(({ o, costo }) => (
                 <li key={o.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
                   <div className="min-w-0 flex-1 basis-44">
-                    <div className="font-semibold">{o.vettore}</div>
+                    <div className="font-semibold">{ts(o.vettore)}</div>
                     <div className="text-[13px] text-muted">
-                      {o.servizio} · {o.transitGiorni[0] === o.transitGiorni[1] ? o.transitGiorni[0] : o.transitGiorni.join('/')} giorni · valido fino al {fmtDate(o.validaFino)}
+                      {t('{0} · {1} giorni · valido fino al {2}', o.servizio, o.transitGiorni[0] === o.transitGiorni[1] ? o.transitGiorni[0] : o.transitGiorni.join('/'), fmtDate(o.validaFino))}
                     </div>
                   </div>
-                  <div className="num text-[16px] font-semibold">{costo === null ? 'manca il cambio' : money(costo, input.quoteCurrency)}</div>
+                  <div className="num text-[16px] font-semibold">{costo === null ? t('manca il cambio') : money(costo, input.quoteCurrency)}</div>
                   <button className={scelto === o.vettore ? 'btn-primary' : 'btn-ghost'} aria-pressed={scelto === o.vettore} onClick={() => onScegli(o)}>
-                    {scelto === o.vettore ? 'Scelto' : 'Usa'}
+                    {scelto === o.vettore ? t('Scelto') : t('Usa')}
                   </button>
                 </li>
               ))}

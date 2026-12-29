@@ -1,3 +1,5 @@
+import { t, ts } from '../i18n';
+import { VaiAlManuale } from '../components/Aiuto';
 import { ArrowRight, Calculator, Contact, FilePlus2, MailPlus, RefreshCw } from 'lucide-react';
 import { Fragment, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
@@ -5,9 +7,9 @@ import { api, type InboxMail } from '../api';
 import { DirezioneTag, ErrorNote, PageHeader, Spinner, fmtDate, useAsync, useToast } from '../components/ui';
 
 const CLASS: Record<string, { label: string; cls: string }> = {
-  rfq_cliente: { label: 'Richiesta cliente', cls: 'bg-mint text-pine' },
-  quotazione_agente: { label: 'Quotazione agente', cls: 'bg-peach text-amber' },
-  altro: { label: 'Altro', cls: 'bg-stone-100 text-stone-600' },
+  rfq_cliente: { label: t('Richiesta cliente'), cls: 'bg-mint text-pine' },
+  quotazione_agente: { label: t('Quotazione agente'), cls: 'bg-peach text-amber' },
+  altro: { label: t('Altro'), cls: 'bg-stone-100 text-stone-600' },
 };
 
 export function InboxPage() {
@@ -28,7 +30,7 @@ export function InboxPage() {
     const id = perCliente ? (m.clienteId ?? '') : 'tutte';
     const g = gruppi.find((x) => x.id === id);
     if (g) g.mails.push(m);
-    else gruppi.push({ id, nome: m.clienteNome ?? 'Mittenti senza profilo cliente', mails: [m] });
+    else gruppi.push({ id, nome: m.clienteNome ?? t('Mittenti senza profilo cliente'), mails: [m] });
   }
   gruppi.sort((a, b) => Number(!a.id) - Number(!b.id));
   const gmail = settings.data?.gmail;
@@ -61,7 +63,7 @@ export function InboxPage() {
         restano = r.restano;
         await reload();
       }
-      toast(nuove || avviate ? `${nuove} nuove mail di lavoro, ${avviate} elaborate` : 'Nessuna nuova mail di lavoro');
+      toast(nuove || avviate ? t('{0} nuove mail di lavoro, {1} elaborate', nuove, avviate) : t('Nessuna nuova mail di lavoro'));
       if (errori.size) toast([...errori].join(' · '), 'error');
     } catch (e) {
       toast((e as Error).message, 'error');
@@ -91,15 +93,16 @@ export function InboxPage() {
     <>
       <PageHeader
         title="Inbox"
-        subtitle={gmail?.configured ? `Controllo ogni minuto: ${caselle.map((c) => (c === 'generale' ? (gmail.account?.email ?? 'casella generale') : `casella ${c}`)).join(', ')}.` : 'Gmail non è ancora collegato: puoi incollare un’email a mano per provare il flusso.'}
+        subtitle={gmail?.configured ? t('Controllo ogni minuto: {0}.', caselle.map((c) => (c === 'generale' ? (gmail.account?.email ?? t('casella generale')) : t('casella {0}', c))).join(', ')) : t('Gmail non è ancora collegato: puoi incollare un’email a mano per provare il flusso.')}
         actions={
           <>
+            <VaiAlManuale sezione="mail" />
             <button className="btn-ghost" onClick={() => setAdding((x) => !x)}>
-              <MailPlus size={16} aria-hidden /> Incolla email
+              <MailPlus size={16} aria-hidden /> {t('Incolla email')}
             </button>
             {settings.data?.gmail.configured && (
               <button className="btn-primary" onClick={poll} disabled={busy === 'poll'}>
-                <RefreshCw size={16} className={busy === 'poll' ? 'animate-spin' : ''} aria-hidden /> Controlla ora
+                <RefreshCw size={16} className={busy === 'poll' ? 'animate-spin' : ''} aria-hidden /> {t('Controlla ora')}
               </button>
             )}
           </>
@@ -108,9 +111,9 @@ export function InboxPage() {
       <ErrorNote error={list.error} onRetry={list.reload} />
       {gmail && (!gmail.configured || gmail.account?.errore) && (
         <p className={`mb-4 rounded-md px-4 py-3 text-[14px] ${gmail.account?.errore ? 'bg-red-50 text-red-800' : 'bg-mint'}`}>
-          {gmail.account?.errore ?? 'Collega il tuo account Gmail: le richieste dei clienti avvieranno le pratiche da sole.'}{' '}
+          {gmail.account?.errore ?? t('Collega il tuo account Gmail: le richieste dei clienti avvieranno le pratiche da sole.')}{' '}
           <Link to="/impostazioni" className="font-semibold underline">
-            Apri Impostazioni
+            {t('Apri Impostazioni')}
           </Link>
         </p>
       )}
@@ -125,22 +128,22 @@ export function InboxPage() {
             list.reload();
           }}
         >
-          <input name="m" className="field" placeholder="Mittente" />
-          <input name="o" className="field" placeholder="Oggetto" />
-          <textarea name="c" className="field code min-h-40 text-[13px] md:col-span-2" placeholder="Testo dell'email" required />
-          <select name="d" className="field" aria-label="Direzione" defaultValue={dir}>
-            <option value="">Import o export: ricava dalla tratta</option>
+          <input name="m" className="field" placeholder={t('Mittente')} />
+          <input name="o" className="field" placeholder={t('Oggetto')} />
+          <textarea name="c" className="field code min-h-40 text-[13px] md:col-span-2" placeholder={t("Testo dell'email")} required />
+          <select name="d" className="field" aria-label={t('Direzione')} defaultValue={dir}>
+            <option value="">{t('Import o export: ricava dalla tratta')}</option>
             <option value="import">Import</option>
             <option value="export">Export</option>
           </select>
-          <button className="btn-primary">Aggiungi all'inbox</button>
+          <button className="btn-primary">{t("Aggiungi all'inbox")}</button>
         </form>
       )}
 
-      <div role="group" aria-label="Direzione" className="mb-4 inline-grid grid-cols-3 gap-1 rounded-xl bg-mint p-1">
+      <div role="group" aria-label={t('Direzione')} className="mb-4 inline-grid grid-cols-3 gap-1 rounded-xl bg-mint p-1">
         {(
           [
-            ['', 'Tutte'],
+            ['', t('Tutte')],
             ['import', 'Import'],
             ['export', 'Export'],
           ] as const
@@ -150,20 +153,20 @@ export function InboxPage() {
           </button>
         ))}
       </div>
-      <div role="group" aria-label="Ordine" className="mb-4 inline-grid grid-cols-2 gap-1 rounded-xl bg-mint p-1 sm:ml-3">
+      <div role="group" aria-label={t('Ordine')} className="mb-4 inline-grid grid-cols-2 gap-1 rounded-xl bg-mint p-1 sm:ml-3">
         {[false, true].map((x) => (
           <button key={String(x)} type="button" aria-pressed={perCliente === x} onClick={() => setPerCliente(x)} className={`rounded-lg px-4 py-2 text-[14px] font-semibold ${perCliente === x ? 'bg-white shadow-sm' : 'text-muted hover:text-ink'}`}>
-            {x ? 'Per cliente' : 'Per data'}
+            {x ? t('Per cliente') : t('Per data')}
           </button>
         ))}
       </div>
 
       {list.loading && !list.data ? (
-        <Spinner label="Carico" />
+        <Spinner label={t('Carico')} />
       ) : (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
           <ul className="panel divide-y divide-rule self-start">
-            {mails?.length === 0 && <li className="px-4 py-8 text-center text-muted">Nessuna email.</li>}
+            {mails?.length === 0 && <li className="px-4 py-8 text-center text-muted">{t('Nessuna email.')}</li>}
             {gruppi.map((g) => (
               <Fragment key={g.id}>
                 {perCliente && (
@@ -173,7 +176,7 @@ export function InboxPage() {
                     </span>
                     {g.id && (
                       <Link to={`/clienti/${g.id}`} className="shrink-0 text-pine hover:underline">
-                        Storico
+                        {t('Storico')}
                       </Link>
                     )}
                   </li>
@@ -184,7 +187,7 @@ export function InboxPage() {
                     <li key={m.id}>
                       <button onClick={() => setSelId(m.id)} className={`block w-full px-4 py-3 text-left hover:bg-mint/40 ${sel?.id === m.id ? 'bg-mint/50 shadow-[inset_3px_0_0_#0F5247]' : ''}`}>
                         <div className="flex items-center justify-between gap-2">
-                          <span className={`truncate font-semibold ${m.stato === 'nuova' ? '' : 'text-muted'}`}>{m.oggetto || '(senza oggetto)'}</span>
+                          <span className={`truncate font-semibold ${m.stato === 'nuova' ? '' : 'text-muted'}`}>{m.oggetto || t('(senza oggetto)')}</span>
                           <span className="flex shrink-0 gap-1">
                             <DirezioneTag direzione={m.direzione} />
                             <span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${c.cls}`}>{c.label}</span>
@@ -194,7 +197,7 @@ export function InboxPage() {
                           {!perCliente && m.clienteNome ? <span className="font-semibold text-ink">{m.clienteNome} · </span> : null}
                           {m.mittente} · {fmtDate(m.ricevutaAt)}
                         </div>
-                        {(m.esito || m.stato === 'in_corso') && <div className={`mt-0.5 text-[13px] font-semibold ${m.stato === 'errore' ? 'text-red-700' : m.praticaId ? 'text-pine' : 'text-amber'}`}>{m.stato === 'in_corso' ? 'In lavorazione…' : m.esito}</div>}
+                        {(m.esito || m.stato === 'in_corso') && <div className={`mt-0.5 text-[13px] font-semibold ${m.stato === 'errore' ? 'text-red-700' : m.praticaId ? 'text-pine' : 'text-amber'}`}>{m.stato === 'in_corso' ? t('In lavorazione…') : ts(m.esito)}</div>}
                       </button>
                     </li>
                   );
@@ -215,27 +218,27 @@ export function InboxPage() {
                 )}
               </p>
               <pre className="code max-h-[420px] overflow-auto whitespace-pre-wrap rounded-md bg-mint/50 p-4 text-[13px] leading-6">{sel.corpo}</pre>
-              {sel.stato !== 'in_corso' && sel.esito && <p className={`mt-4 text-[14px] font-semibold ${sel.stato === 'errore' ? 'text-red-700' : ''}`}>{sel.esito}</p>}
+              {sel.stato !== 'in_corso' && sel.esito && <p className={`mt-4 text-[14px] font-semibold ${sel.stato === 'errore' ? 'text-red-700' : ''}`}>{ts(sel.esito)}</p>}
               <div className="mt-4 flex flex-wrap gap-2">
                 {sel.stato === 'in_corso' ? (
-                  <Spinner label="Leggo la mail e preparo la pratica" />
+                  <Spinner label={t('Leggo la mail e preparo la pratica')} />
                 ) : sel.praticaId ? (
                   <Link to={`/pratiche/${sel.praticaId}${/Offerta OFF/.test(sel.esito ?? '') ? '?tab=offerta' : ''}`} className="btn-primary">
-                    {/Offerta OFF/.test(sel.esito ?? '') ? 'Controlla l’offerta' : 'Vai alla pratica'} <ArrowRight size={16} aria-hidden />
+                    {/Offerta OFF/.test(sel.esito ?? '') ? t('Controlla l’offerta') : t('Vai alla pratica')} <ArrowRight size={16} aria-hidden />
                   </Link>
                 ) : sel.classificazione === 'quotazione_agente' ? (
                   <button className="btn-ai" onClick={() => nav('/preventivo', { state: { text: sel.corpo } })}>
-                    <Calculator size={16} aria-hidden /> Usa nel preventivo
+                    <Calculator size={16} aria-hidden /> {t('Usa nel preventivo')}
                   </button>
                 ) : (
                   <button className="btn-ai" onClick={() => avvia(sel)} disabled={!!busy}>
-                    <FilePlus2 size={16} aria-hidden /> {busy === sel.id ? 'Leggo la mail…' : gmail?.automazione === 'offerta' ? 'Avvia pratica e offerta' : 'Apri pratica da questa email'}
+                    <FilePlus2 size={16} aria-hidden /> {busy === sel.id ? t('Leggo la mail…') : gmail?.automazione === 'offerta' ? t('Avvia pratica e offerta') : t('Apri pratica da questa email')}
                   </button>
                 )}
               </div>
             </article>
           ) : (
-            <div className="hidden items-center justify-center rounded-lg border border-dashed border-rule p-8 text-muted lg:flex">Seleziona un’email per leggerla.</div>
+            <div className="hidden items-center justify-center rounded-lg border border-dashed border-rule p-8 text-muted lg:flex">{t('Seleziona un’email per leggerla.')}</div>
           )}
         </div>
       )}

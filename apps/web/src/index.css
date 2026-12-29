@@ -89,3 +89,19 @@ body {
 @utility panel {
   @apply rounded-xl border border-rule bg-white shadow-[0_1px_2px_rgba(11,37,69,0.04),0_4px_16px_-8px_rgba(11,37,69,0.08)];
 }
+
+/* Manuale: testo scritto in Markdown */
+.manuale {
+  h2 { @apply mb-3 mt-10 border-t border-rule pt-6 text-[22px] font-bold; }
+  h3 { @apply mb-2 mt-6 text-[17px] font-bold; }
+  p { @apply mb-3; }
+  ul { @apply mb-4 list-disc space-y-1 pl-5; }
+  ol { @apply mb-4 list-decimal space-y-1 pl-5; }
+  code { @apply rounded bg-mint px-1 text-[13px]; }
+  .tabella { @apply mb-4 overflow-x-auto rounded-lg border border-rule bg-white; }
+  table { @apply w-full text-[14px]; }
+  th { @apply bg-mint/60 px-3 py-2 text-left font-semibold; }
+  td { @apply border-t border-rule px-3 py-2 align-top; }
+  h2, h3 { break-after: avoid; }
+  tr, li { break-inside: avoid; }
+}

@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import type { DatiTracking } from '@cargonova/core';
 import type { Azienda, VoceStorico, Blocker, EsitoFatture, Automazione, OffertaDati, OffertaNolo, CarrierQuote, CostLine, Draft, LevelDef, ProviderInfo, QuoteInput, QuoteResult, RfqExtraction, TaskRouting } from './types';
 
@@ -22,7 +23,7 @@ async function req<T>(method: string, path: string, body?: unknown): Promise<T> 
   });
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && !path.startsWith('/auth/')) window.dispatchEvent(new Event('cn:unauthorized'));
-  if (!res.ok) throw new ApiError(data.error ?? `Errore ${res.status}`, res.status, data);
+  if (!res.ok) throw new ApiError(data.error ?? t('Errore {0}', res.status), res.status, data);
   return data as T;
 }
 

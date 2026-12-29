@@ -5,6 +5,7 @@
  *
  * Ollama: avviare con OLLAMA_ORIGINS=<origine della PWA> perché accetti richieste dal browser.
  */
+import { t } from './i18n';
 import { extractRfq, extractCarrierQuote, type ProviderConfig } from '@cargonova/core';
 
 export const LOCAL_DEFAULT_URL = 'http://localhost:11434/v1';
@@ -19,7 +20,7 @@ export function localCfg(model: string): ProviderConfig {
 
 export async function listLocalModels(baseUrl = localBaseUrl()): Promise<string[]> {
   const res = await fetch(`${baseUrl.replace(/\/$/, '')}/models`);
-  if (!res.ok) throw new Error(`Il server locale ha risposto ${res.status}`);
+  if (!res.ok) throw new Error(t('Il server locale ha risposto {0}', res.status));
   const data = (await res.json()) as { data?: { id: string }[] };
   return (data.data ?? []).map((m) => m.id);
 }

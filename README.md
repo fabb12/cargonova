@@ -8,6 +8,8 @@ Web app (PWA) che porta una pratica di spedizione internazionale dalla richiesta
 
 **Demo con dati di esempio:** https://fabb12.github.io/cargonova/demo/ (nessun account, LLM simulati).
 
+**Manuale:** [italiano](docs/MANUALE.md) · [English](docs/MANUAL.md), anche dentro l'app alla voce *Manuale*.
+
 ## Cosa fa
 
 | Fase | Step | Cosa succede |
@@ -29,6 +31,7 @@ Funzioni trasversali:
 - **Via aerea**: offerta in tre voci, A nolo, B sbarco, C consegna, con transit time precompilato «7/10 giorni door to door».
 - **Offerta in PDF su carta intestata**, numerata e con revisioni, pronta come allegato di una bozza Gmail o di un file `.eml`. Il comando «Accetta offerta» nel PDF apre una pagina di conferma: l'app mostra un pop-up, archivia la conferma e scrive nelle note documenti e contatti necessari.
 - **Tracking in tempo reale** sulla mappa della pratica: posizione reale dell'aereo (dal numero di volo) o della nave (dall'MMSI), con percorso registrato ogni mezz'ora anche a pagina chiusa. Volo, nave e AWB letti nei documenti vengono proposti. Restano i collegamenti a Flightradar24, FlightAware, Track-Trace e VesselFinder. I trasporti su strada non hanno una fonte pubblica.
+- **Italiano e inglese**: l'app segue la lingua del dispositivo o quella scelta a mano. I testi inglesi stanno in `apps/web/src/lingue`: `en.ts` per quelli scritti nell'app (il controllo dei tipi segnala quelli mancanti), `en-server.ts` per quelli che arrivano da server e core. L'offerta e le mail al cliente restano in italiano.
 - **Controllo fatture passive**: doppioni, costi non previsti e scostamenti dal preventivo; lo step 13 si chiude solo dopo la verifica.
 - **Noli dei vettori e CargoWise (simulati)**: le API non sono ancora collegate. Al loro posto due simulatori producono dati finti, riconoscibili dal prefisso `SIM-` ed eliminabili, per provare l'iter fino alla chiusura.
 

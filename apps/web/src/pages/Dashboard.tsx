@@ -1,3 +1,5 @@
+import { LOCALE, t, ts } from '../i18n';
+import { Aiuto } from '../components/Aiuto';
 import { AlertTriangle, ArrowDownLeft, ArrowUpRight, CircleCheck, FilePlus2, Inbox } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
@@ -6,7 +8,7 @@ import { Manifest } from '../components/Manifest';
 import { Pipeline } from '../components/Phases';
 import { ErrorNote, Lane, MacroTabs, ModeIcon, Spinner, fmtDate, money, useAsync } from '../components/ui';
 
-const raw = new Date().toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+const raw = new Date().toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 const today = raw.charAt(0).toUpperCase() + raw.slice(1);
 
 export function DashboardPage() {
@@ -27,8 +29,8 @@ export function DashboardPage() {
         <div className="relative flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
           <div>
             <p className="text-[14px] font-medium text-sky">{today}</p>
-            <h1 className="mt-1 text-[30px] font-extrabold leading-tight tracking-tight md:text-[38px]">Panoramica operativa</h1>
-            <p className="mt-1 max-w-[60ch] text-[15px] text-sky-100/80">Pratiche, scadenze e margini di tutte le spedizioni aperte.</p>
+            <h1 className="mt-1 text-[30px] font-extrabold leading-tight tracking-tight md:text-[38px]">{t('Panoramica operativa')}</h1>
+            <p className="mt-1 max-w-[60ch] text-[15px] text-sky-100/80">{t('Pratiche, scadenze e margini di tutte le spedizioni aperte.')}</p>
           </div>
           <div className="flex flex-wrap gap-2">
             <Link to="/inbox" className="btn border border-white/25 bg-white/10 text-white backdrop-blur hover:bg-white/20">
@@ -36,7 +38,7 @@ export function DashboardPage() {
               {d?.kpi.emailDaGestire ? <span className="num rounded-full bg-ember px-1.5 text-[12px] text-white">{d.kpi.emailDaGestire}</span> : null}
             </Link>
             <Link to="/nuova" className="btn bg-white text-ink shadow-lg shadow-ink/20 hover:bg-sky-50">
-              <FilePlus2 size={16} aria-hidden /> Nuova richiesta
+              <FilePlus2 size={16} aria-hidden /> {t('Nuova richiesta')}
             </Link>
           </div>
         </div>
@@ -44,13 +46,13 @@ export function DashboardPage() {
       </section>
       <ErrorNote error={dash.error} onRetry={dash.reload} />
       {!d ? (
-        <Spinner label="Carico la panoramica" />
+        <Spinner label={t('Carico la panoramica')} />
       ) : (
         <>
           <section className="mb-8" aria-labelledby="pipeline">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
               <h2 id="pipeline" className="text-[17px] font-bold">
-                Pratiche aperte per fase
+                {t('Pratiche aperte per fase')}
               </h2>
               <MacroTabs value={macro} onChange={setMacro} counts={d.macro} />
             </div>
@@ -69,14 +71,14 @@ export function DashboardPage() {
 
         <section className="min-w-0 3xl:col-start-2">
           <div className="mb-3 flex items-baseline justify-between">
-            <h2 className="text-[17px] font-bold">{phase ? `Spedizioni in fase ${phase.area}` : 'Tutte le spedizioni'}</h2>
+            <h2 className="text-[17px] font-bold">{phase ? t('Spedizioni in fase {0}', ts(phase.area)) : t('Tutte le spedizioni')}</h2>
             {level && (
               <button className="text-sm font-semibold text-pine underline" onClick={() => setLevel(undefined)}>
-                Mostra tutte
+                {t('Mostra tutte')}
               </button>
             )}
           </div>
-          {list.loading && !list.data ? <Spinner label="Carico le spedizioni" /> : <Manifest rows={list.data ?? []} />}
+          {list.loading && !list.data ? <Spinner label={t('Carico le spedizioni')} /> : <Manifest rows={list.data ?? []} />}
         </section>
       </div>
     </>
@@ -84,18 +86,18 @@ export function DashboardPage() {
 }
 
 function Kpis({ d }: { d: Dashboard }) {
-  const t = d.kpi.tempoRispostaRfqOre;
+  const ore = d.kpi.tempoRispostaRfqOre;
   const items = [
-    { label: 'Pratiche aperte', value: String(d.kpi.attive), note: `${d.stati.chiusa ?? 0} chiuse` },
-    { label: 'Offerte in preparazione', value: String(d.kpi.inQuotazione), note: t === null ? 'Tempo di risposta da misurare' : `Risposta media ${t < 1 ? '< 1 h' : `${t} h`}` },
-    { label: 'Merce in viaggio', value: String(d.kpi.inViaggio), note: `${d.kpi.arrivi} arrivi in calendario` },
-    { label: 'Margine preventivato', value: money(d.kpi.marginePreventivato), note: d.kpi.winRate === null ? 'Nessuna offerta chiusa' : `Offerte accettate ${d.kpi.winRate}%` },
+    { label: t('Pratiche aperte'), value: String(d.kpi.attive), note: t('{0} chiuse', d.stati.chiusa ?? 0), aiuto: t('Pratiche in bozza o attive, cioè non ancora chiuse.') },
+    { label: t('Offerte in preparazione'), value: String(d.kpi.inQuotazione), note: ore === null ? t('Tempo di risposta da misurare') : t('Risposta media {0}', ore < 1 ? '< 1 h' : `${ore} h`), aiuto: t('Pratiche ancora in fase 1. Sotto, il tempo medio tra l’apertura della pratica e la chiusura dello step 3.') },
+    { label: t('Merce in viaggio'), value: String(d.kpi.inViaggio), note: t('{0} arrivi in calendario', d.kpi.arrivi), aiuto: t('Pratiche in fase 4. Sotto, quelle con un arrivo previsto e non ancora registrato.') },
+    { label: t('Margine preventivato'), value: money(d.kpi.marginePreventivato), note: d.kpi.winRate === null ? t('Nessuna offerta chiusa') : t('Offerte accettate {0}%', d.kpi.winRate), aiuto: t('Prezzo offerto meno costi previsti, sommati su tutte le pratiche con un preventivo.') },
   ];
   return (
-    <dl className="relative mt-7 grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Indicatori">
+    <dl className="relative mt-7 grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label={t('Indicatori')}>
       {items.map((k) => (
         <div key={k.label} className="rounded-2xl bg-white/10 px-4 py-3.5 ring-1 ring-white/15 backdrop-blur-sm md:px-5 md:py-4">
-          <dt className="text-[13px] font-medium text-sky-100/80">{k.label}</dt>
+          <dt className="text-[13px] font-medium text-sky-100/80">{k.label} <Aiuto chiaro su={k.label}>{k.aiuto}</Aiuto></dt>
           <dd className="num mt-1 text-[24px] font-bold leading-tight md:text-[28px]">{k.value}</dd>
           <dd className="mt-0.5 text-[12px] text-sky-100/70">{k.note}</dd>
         </div>
@@ -109,24 +111,24 @@ function Attention({ items }: { items: Dashboard['attenzione'] }) {
     <section className="panel min-w-0" aria-labelledby="todo">
       <header className="flex flex-wrap items-baseline justify-between gap-x-3 border-b border-rule px-5 py-3">
         <h2 id="todo" className="text-[17px] font-bold">
-          Da gestire
+          {t('Da gestire')} <Aiuto su={t('Da gestire')}>{t('Il prossimo passo di ogni pratica aperta. Punto arancione: manca un dato o un documento. Punto azzurro: puoi completare lo step.')}</Aiuto>
         </h2>
-        <span className="text-[13px] text-muted">{items.filter((i) => i.bloccata).length} in attesa di dati o documenti</span>
+        <span className="text-[13px] text-muted">{t('{0} in attesa di dati o documenti', items.filter((i) => i.bloccata).length)}</span>
       </header>
       {items.length === 0 ? (
         <p className="flex items-center gap-2 px-5 py-6 text-muted">
-          <CircleCheck size={18} className="text-pine" aria-hidden /> Nessuna attività in sospeso.
+          <CircleCheck size={18} className="text-pine" aria-hidden /> {t('Nessuna attività in sospeso.')}
         </p>
       ) : (
         <ul className="divide-y divide-rule">
           {items.map((a) => (
             <li key={a.praticaId}>
               <Link to={`/pratiche/${a.praticaId}`} className="flex items-start gap-3 px-5 py-3 hover:bg-mint/40">
-                <span className={`mt-2 h-2 w-2 shrink-0 rounded-full ${a.bloccata ? 'bg-ember' : 'bg-teal'}`} aria-label={a.bloccata ? 'In attesa' : 'Pronta'} />
+                <span className={`mt-2 h-2 w-2 shrink-0 rounded-full ${a.bloccata ? 'bg-ember' : 'bg-teal'}`} aria-label={a.bloccata ? t('In attesa') : t('Pronta')} />
                 <span className="min-w-0 flex-1">
                   <span className="flex flex-wrap items-baseline gap-x-2">
-                    <span className="font-semibold">{a.cliente ?? 'Cliente da definire'}</span>
-                    <span className="code text-[12px] text-muted">{a.numeroFile ?? 'nuova'}</span>
+                    <span className="font-semibold">{a.cliente ?? t('Cliente da definire')}</span>
+                    <span className="code text-[12px] text-muted">{a.numeroFile ?? t('bozza')}</span>
                     {a.adr && (
                       <span className="inline-flex items-center gap-1 text-[11px] font-bold text-red-700">
                         <AlertTriangle size={11} aria-hidden /> ADR
@@ -134,8 +136,8 @@ function Attention({ items }: { items: Dashboard['attenzione'] }) {
                     )}
                   </span>
                   <span className="block text-[14px]">
-                    {a.step.title}
-                    <span className="text-muted">{a.motivo ? ` · ${a.motivo}` : ' · pronto per essere completato'}</span>
+                    {ts(a.step.title)}
+                    <span className="text-muted">{a.motivo ? ` · ${ts(a.motivo)}` : t(' · pronto per essere completato')}</span>
                   </span>
                 </span>
                 <span className="hidden shrink-0 items-center gap-2 text-muted sm:flex">
@@ -156,23 +158,23 @@ function Agenda({ items }: { items: Dashboard['agenda'] }) {
     <section className="panel min-w-0" aria-labelledby="agenda">
       <header className="border-b border-rule px-5 py-3">
         <h2 id="agenda" className="text-[17px] font-bold">
-          Partenze e arrivi
+          {t('Partenze e arrivi')}
         </h2>
       </header>
       {items.length === 0 ? (
-        <p className="px-5 py-6 text-muted">Nessuna partenza o arrivo in programma. Le date compaiono qui dopo il booking.</p>
+        <p className="px-5 py-6 text-muted">{t('Nessuna partenza o arrivo in programma. Le date compaiono qui dopo il booking.')}</p>
       ) : (
         <ul className="divide-y divide-rule">
           {items.map((a) => (
             <li key={a.praticaId + a.tipo}>
               <Link to={`/pratiche/${a.praticaId}`} className="flex items-center gap-3 px-5 py-3 hover:bg-mint/40">
                 <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-md ${a.tipo === 'partenza' ? 'bg-mint text-pine' : 'bg-orange-50 text-ember'}`}>
-                  {a.tipo === 'partenza' ? <ArrowUpRight size={18} aria-label="Partenza" /> : <ArrowDownLeft size={18} aria-label="Arrivo" />}
+                  {a.tipo === 'partenza' ? <ArrowUpRight size={18} aria-label={t('Partenza')} /> : <ArrowDownLeft size={18} aria-label={t('Arrivo')} />}
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold">{a.cliente ?? '—'}</span>
                   <span className="block truncate text-[13px] text-muted">
-                    {a.tipo === 'partenza' ? 'Partenza' : 'Arrivo'} · {a.vettore ?? 'vettore da definire'}
+                    {a.tipo === 'partenza' ? t('Partenza') : t('Arrivo')} · {ts(a.vettore) ?? t('vettore da definire')}
                   </span>
                 </span>
                 <span className="shrink-0 text-right">

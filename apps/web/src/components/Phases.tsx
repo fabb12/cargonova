@@ -1,3 +1,4 @@
+import { t, ts } from '../i18n';
 import { LEVELS, STEPS } from '@cargonova/core';
 import type { Dashboard } from '../api';
 
@@ -7,7 +8,7 @@ export function PhaseProgress({ done, showLabel = true }: { done: number; showLa
   const phase = LEVELS.find((l) => l.n === current?.level);
   return (
     <div className="min-w-[150px]">
-      <div className="flex gap-1" role="img" aria-label={`${done} step su 15 completati`}>
+      <div className="flex gap-1" role="img" aria-label={t('{0} step su 15 completati', done)}>
         {LEVELS.map((l) => {
           const steps = STEPS.filter((s) => s.level === l.n);
           const filled = steps.filter((s) => s.n <= done).length / steps.length;
@@ -20,7 +21,7 @@ export function PhaseProgress({ done, showLabel = true }: { done: number; showLa
       </div>
       {showLabel && (
         <div className="mt-1.5 flex justify-between text-[12px] text-muted">
-          <span>{phase ? phase.area : 'Completata'}</span>
+          <span>{phase ? ts(phase.area) : t('Completata')}</span>
           <span className="num">{done}/15</span>
         </div>
       )}
@@ -46,10 +47,10 @@ export function Pipeline({ levels, selected, onSelect }: { levels: Dashboard['li
             >
               <span className="flex items-center gap-2 text-[13px] font-semibold text-muted">
                 <span className={`num flex h-5 w-5 items-center justify-center rounded-full text-[11px] ${active ? 'bg-pine text-paper' : 'bg-stone-100 text-stone-600'}`}>{l.n}</span>
-                {l.area}
+                {ts(l.area)}
               </span>
               <span className="num mt-2 block text-[30px] font-semibold leading-none text-ink">{l.pratiche}</span>
-              <span className="mt-1 block text-[12px] text-muted">{l.name}</span>
+              <span className="mt-1 block text-[12px] text-muted">{ts(l.name)}</span>
               <span className="absolute inset-x-0 bottom-0 h-1 bg-stone-100">
                 <span className={`block h-full ${active ? 'bg-pine' : 'bg-teal/60'}`} style={{ width: `${(l.pratiche / total) * 100}%` }} />
               </span>
