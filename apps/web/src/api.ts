@@ -1,4 +1,4 @@
-import type { Azienda, Blocker, EsitoFatture, Automazione, OffertaDati, OffertaNolo, CarrierQuote, CostLine, Draft, LevelDef, ProviderInfo, QuoteInput, QuoteResult, RfqExtraction, TaskRouting } from './types';
+import type { Azienda, VoceStorico, Blocker, EsitoFatture, Automazione, OffertaDati, OffertaNolo, CarrierQuote, CostLine, Draft, LevelDef, ProviderInfo, QuoteInput, QuoteResult, RfqExtraction, TaskRouting } from './types';
 
 export class ApiError extends Error {
   constructor(message: string, public status: number, public data: any) {
@@ -39,6 +39,7 @@ export interface Utente {
 export interface Pratica {
   id: string;
   numeroFile: string | null;
+  clienteId: string | null;
   stato: 'bozza' | 'attiva' | 'chiusa' | 'persa';
   livello: number;
   clienteNome: string | null;
@@ -228,7 +229,39 @@ export interface InboxMail {
   direzione: 'import' | 'export' | null;
   classificazione: 'quotazione_agente' | 'rfq_cliente' | 'altro' | null;
   praticaId: string | null;
+  clienteId: string | null;
+  clienteNome?: string | null;
   esito: string | null;
+}
+
+export interface Cliente {
+  id: string;
+  nome: string;
+  telefono: string | null;
+  indirizzo: string | null;
+  piva: string | null;
+  note: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ClienteRiga extends Cliente {
+  email: string | null;
+  pratiche: number;
+  aperte: number;
+  mail: number;
+  ultima: string;
+  /** Offerte accettate, per valuta */
+  valore: Record<string, number>;
+}
+
+export interface ClienteScheda {
+  cliente: Cliente;
+  contatti: { id: string; email: string; nome: string | null }[];
+  mail: InboxMail[];
+  valore: Record<string, number>;
+  offerte: { emesse: number; accettate: number };
+  storico: VoceStorico[];
 }
 
 export interface Settings {
@@ -266,7 +299,7 @@ export const api = {
   createPratica: (body: { rfq?: RfqExtraction; rfqText?: string; origine?: string }) => req<{ id: string }>('POST', '/pratiche', body),
   updatePratica: (id: string, body: Partial<Pratica>) => req<PraticaFull>('PATCH', `/pratiche/${id}`, body),
   deletePratica: (id: string) => req<{ ok: true }>('DELETE', `/pratiche/${id}`),
-  numeroFile: (id: string) => req<PraticaFull>('POST', `/pratiche/${id}/numero-file`),
+  apriPratica: (id: string, b: { riferimento?: string; note?: string }) => req<PraticaFull>('POST', `/pratiche/${id}/apri`, b),
   completeStep: (id: string, n: number) => req<PraticaFull>('POST', `/pratiche/${id}/steps/${n}/complete`),
   reopenStep: (id: string, n: number) => req<PraticaFull>('POST', `/pratiche/${id}/steps/${n}/reopen`),
   upload: (id: string, file: File, tipo: string, estrai: boolean) => {
@@ -298,6 +331,13 @@ export const api = {
   parseRfq: (text: string) => req<TaskRun<RfqExtraction>>('POST', '/rfq/parse', { text }),
   parseCarrier: (text: string, grossKg?: number, cbm?: number) =>
     req<TaskRun<CarrierQuote> & { lines?: CostLine[]; chargeableKg?: number; mode?: string }>('POST', '/quote/carrier-parse', { text, grossKg, cbm }),
+  clienti: (q = '') => req<{ clienti: ClienteRiga[]; daCollegare: boolean }>('GET', `/clienti${q ? `?${new URLSearchParams({ q })}` : ''}`),
+  allineaClienti: () => req<{ restano: boolean }>('POST', '/clienti/allinea'),
+  cliente: (id: string) => req<ClienteScheda>('GET', `/clienti/${id}`),
+  updateCliente: (id: string, b: Partial<Cliente>) => req<{ ok: true }>('PATCH', `/clienti/${id}`, b),
+  addContatto: (id: string, b: { email: string; nome?: string }) => req<{ ok: true }>('POST', `/clienti/${id}/contatti`, b),
+  deleteContatto: (id: string, contatto: string) => req<{ ok: true }>('DELETE', `/clienti/${id}/contatti/${contatto}`),
+  unisciCliente: (id: string, con: string) => req<{ id: string }>('POST', `/clienti/${id}/unisci`, { con }),
   settings: () => req<Settings>('GET', '/settings'),
   saveSetting: (key: string, value: unknown) => req<{ ok: true }>('PUT', `/settings/${key}`, value),
   models: (provider: string) => req<{ live: boolean; models: { id: string; label: string }[]; error?: string }>('GET', `/llm/models/${provider}`),

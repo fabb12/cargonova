@@ -3,10 +3,11 @@ import {
   classificaMail, eRichiesta, extractCarrierQuote, extractRfq, haNoliSimulati, inputAutomatico, mancaPerQuotare, noloMigliore, numeroOfferta, priceQuote, riferimentiMail, vociDaQuotazione,
   type Automazione, type CostLine, type QuoteInput,
 } from '@cargonova/core';
-import { and, desc, eq, inArray, isNull, like, lt, or, sql } from 'drizzle-orm';
+import { and, desc, eq, getTableColumns, inArray, isNull, like, lt, sql } from 'drizzle-orm';
+import { clienteDaMittente, clienteDellaPratica } from './clienti';
 import { cercaNoli } from './connettori/noli';
 import type { DB } from './db/client';
-import { documenti, emailInbox, offerte, pratiche, vociEconomiche } from './db/schema';
+import { clienti, documenti, emailInbox, offerte, pratiche, vociEconomiche } from './db/schema';
 import type { Env } from './env';
 import { cambi } from './fx';
 import { ETICHETTA, accesso, caselle, elencoMail, getAccount, leggiMail, segnaControllo, type Casella } from './gmail';
@@ -66,14 +67,17 @@ async function importaCasella(env: Env, d: DB, c: Casella, max: number) {
     const forzata = forzate.has(m.id);
     const classe = mail ? classificaMail({ oggetto: mail.subject, corpo: mail.body, massiva: mail.massiva && !forzata }) : 'altro';
     const rif = riferimentiMail(mail ? `${mail.subject}\n${mail.body}` : '');
-    const interessa = mail && (forzata || classe !== 'altro' || rif.offerte.length > 0 || rif.pratiche.length > 0 || (await praticaDelThread(d, messageId)));
+    const daElaborare = mail && (forzata || classe !== 'altro' || rif.offerte.length > 0 || rif.pratiche.length > 0 || !!(await praticaDelThread(d, messageId)));
+    const cliente = mail && !mail.massiva ? await clienteDaMittente(d, mail.from) : undefined;
+    // Di un cliente noto si conserva tutta la corrispondenza, anche quella che non apre procedure
+    const interessa = mail && (daElaborare || cliente);
     if (!interessa) {
       // Mail personali o pubblicità: si ricorda solo il codice, per non rileggerle. Nessun contenuto salvato.
       await d.insert(emailInbox).values({ messageId, stato: 'ignorata' }).onConflictDoNothing();
       continue;
     }
     const corpo = (mail.body.slice(0, 100_000) || '(mail senza testo)') + (mail.allegati.length ? `\n\n[Allegati, da aprire in Gmail: ${mail.allegati.join(', ')}]` : '');
-    const riga = { direzione: mail.direzione, mittente: mail.from, oggetto: mail.subject, corpo, ricevutaAt: mail.date, classificazione: forzata && classe === 'altro' ? 'rfq_cliente' : classe, stato: 'nuova' as const };
+    const riga = { direzione: mail.direzione, mittente: mail.from, oggetto: mail.subject, corpo, ricevutaAt: mail.date, classificazione: forzata && classe === 'altro' ? 'rfq_cliente' : classe, clienteId: cliente?.id ?? null, ...(daElaborare ? { stato: 'nuova' as const, esito: null } : { stato: 'elaborata' as const, esito: `Archiviata nello storico di ${cliente!.nome}` }) };
     const messe = await d.insert(emailInbox).values({ messageId, ...riga }).onConflictDoUpdate({ target: emailInbox.messageId, set: riga, setWhere: eq(emailInbox.stato, 'ignorata') }).returning({ id: emailInbox.id });
     nuove += messe.length;
   }
@@ -157,7 +161,7 @@ async function risposta(k: Contesto, m: Mail, praticaId: string): Promise<Esito>
   const nome = m.classificazione === 'quotazione_agente' ? 'Quotazione' : 'Risposta';
   await k.d.batch([
     k.d.insert(documenti).values({ praticaId, tipo: 'altro', nomeFile: `${nome} - ${(m.oggetto || 'senza oggetto').slice(0, 120)}.txt`, mime: 'text/plain', dimensione: m.corpo!.length, estratto: { testo: m.corpo, mittente: m.mittente } }),
-    k.d.update(emailInbox).set({ praticaId }).where(eq(emailInbox.id, m.id)),
+    k.d.update(emailInbox).set({ praticaId, clienteId: clienteDellaPratica(praticaId) }).where(eq(emailInbox.id, m.id)),
   ]);
   const collegata = `${nome} collegata alla pratica`;
   if (m.classificazione !== 'quotazione_agente' || k.livello !== 'offerta') return { praticaId, esito: collegata };
@@ -185,7 +189,7 @@ async function procedi(k: Contesto, m: Mail, manuale: boolean): Promise<Esito> {
   const praticaId = await createPratica(k.d, { ...base, direzione: m.direzione ?? base.direzione, origineRichiesta: 'email' });
   await k.d.batch([
     // Subito il collegamento: se il resto non riesce la mail non apre una seconda pratica
-    k.d.update(emailInbox).set({ praticaId }).where(eq(emailInbox.id, m.id)),
+    k.d.update(emailInbox).set({ praticaId, clienteId: clienteDellaPratica(praticaId) }).where(eq(emailInbox.id, m.id)),
     k.d.insert(documenti).values({ praticaId, tipo: 'rfq_email', nomeFile: `${m.oggetto || 'email'}.txt`, mime: 'text/plain', dimensione: m.corpo!.length, estratto: { testo: m.corpo, mittente: m.mittente } }),
   ]);
   if (k.livello !== 'offerta') return { praticaId, esito: 'Pratica aperta in bozza' };
@@ -200,7 +204,7 @@ async function procedi(k: Contesto, m: Mail, manuale: boolean): Promise<Esito> {
 
 /** Prende in carico la mail (una sola esecuzione per volta), avvia le procedure e registra l'esito. */
 export async function elaboraMail(k: Contesto, id: string, manuale: boolean): Promise<(Esito & { ok: true }) | { ok: false; error: string }> {
-  const libera = manuale ? inArray(emailInbox.stato, ['nuova', 'errore']) : and(eq(emailInbox.stato, 'nuova'), isNull(emailInbox.esito));
+  const libera = manuale ? inArray(emailInbox.stato, ['nuova', 'errore', 'elaborata']) : and(eq(emailInbox.stato, 'nuova'), isNull(emailInbox.esito));
   const [m] = await k.d.update(emailInbox).set({ stato: 'in_corso', esito: new Date().toISOString() }).where(and(eq(emailInbox.id, id), libera, isNull(emailInbox.praticaId))).returning();
   if (!m?.corpo) return { ok: false, error: 'Questa mail è già stata elaborata: aggiorna la pagina' };
   try {
@@ -251,4 +255,4 @@ export async function pulisciPosta(d: DB) {
   ]);
 }
 
-export const elencoInbox = (d: DB) => d.select().from(emailInbox).where(or(inArray(emailInbox.stato, ['nuova', 'elaborata', 'errore', 'in_corso']))).orderBy(desc(emailInbox.createdAt)).limit(100).all();
+export const elencoInbox = (d: DB) => d.select({ ...getTableColumns(emailInbox), clienteNome: clienti.nome }).from(emailInbox).leftJoin(clienti, eq(clienti.id, emailInbox.clienteId)).where(inArray(emailInbox.stato, ['nuova', 'elaborata', 'errore', 'in_corso'])).orderBy(desc(emailInbox.createdAt)).limit(100).all();

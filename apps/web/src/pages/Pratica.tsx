@@ -1,12 +1,12 @@
 import { CATEGORY_LABELS, DOC_LABELS, LEVELS, MODE_LABELS, STEPS, isSimulato, macroOf, parseAwb, stepsOfLevel, trackingAereo, type DocType } from '@cargonova/core';
-import { AlertTriangle, ArrowLeft, Bot, Check, CircleAlert, Copy, Download, ExternalLink, FileText, Hash, Mail, Paperclip, Plane, RotateCcw, ShieldCheck, Trash2, Upload } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ArrowUp, Bot, Check, CircleAlert, Contact, Copy, Download, ExternalLink, FileText, FolderOpen, Mail, Paperclip, Plane, RotateCcw, Save, ShieldCheck, Trash2, Upload } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { api, ApiError, type PraticaFull } from '../api';
 import { CargoWisePanel, prossimoDa } from '../components/CargoWisePanel';
 import { AnteprimaPdf, OffertaPanel } from '../components/OffertaPanel';
 import { PhaseProgress } from '../components/Phases';
-import { ActorTag, ask, DirezioneTag, EngineNote, ErrorNote, Lane, ModeIcon, SimulatoTag, Spinner, fmtDate, fmtNum, modeLabel, money, useAsync, useToast } from '../components/ui';
+import { ActorTag, ask, DirezioneTag, EngineNote, ErrorNote, Lane, ModeIcon, Modal, SimulatoTag, Spinner, fmtDate, fmtNum, modeLabel, money, useAsync, useToast } from '../components/ui';
 
 type Tab = 'dati' | 'offerta' | 'cargowise' | 'documenti' | 'economia' | 'bozze';
 
@@ -22,7 +22,20 @@ export function PraticaPage() {
   }, [reload]);
   const [sp] = useSearchParams();
   const [tab, setTab] = useState<Tab>(sp.get('tab') === 'offerta' ? 'offerta' : 'dati');
-  const [docIntent, setDocIntent] = useState<DocType | undefined>();
+  // Oggetto e non stringa: chiedere due volte lo stesso documento deve riselezionarlo
+  const [docIntent, setDocIntent] = useState<{ tipo: DocType }>();
+  const [apertura, setApertura] = useState(false);
+  const pannelli = useRef<HTMLElement>(null);
+  /** Su telefono e tablet i pannelli sono sotto la checklist: senza scorrere sembrerebbe non succedere nulla. */
+  const mostra = (t: Tab) => {
+    setTab(t);
+    if (window.matchMedia('(max-width: 1279px)').matches) requestAnimationFrame(() => pannelli.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+  };
+  const caricata = !!q.data;
+  useEffect(() => {
+    if (caricata && sp.get('tab') === 'offerta') mostra('offerta');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [caricata]);
   const [busy, setBusy] = useState<string | undefined>();
 
   const set = (d: PraticaFull) => q.setData(d);
@@ -57,7 +70,13 @@ export function PraticaPage() {
         <div className="mb-2 flex flex-wrap items-center gap-2 text-[14px]">
           <span className="code font-semibold">{p.numeroFile ?? 'Bozza senza numero file'}</span>
           <span className="text-muted">·</span>
-          <span className="font-semibold">{p.clienteAzienda ?? p.clienteNome ?? 'Cliente da definire'}</span>
+          {p.clienteId ? (
+            <Link to={`/clienti/${p.clienteId}`} className="inline-flex items-center gap-1 font-semibold text-pine hover:underline" title="Apri il profilo e lo storico del cliente">
+              <Contact size={15} aria-hidden /> {p.clienteAzienda ?? p.clienteNome ?? p.clienteEmail ?? 'Cliente'}
+            </Link>
+          ) : (
+            <span className="font-semibold">{p.clienteAzienda ?? p.clienteNome ?? 'Cliente da definire'}</span>
+          )}
           {p.cargowiseId && (
             <span className="code text-[13px] text-muted" title="Numero CargoWise">
               {p.cargowiseId}
@@ -153,14 +172,14 @@ export function PraticaPage() {
                                   <button
                                     className="inline-flex items-center gap-1 rounded border border-amber/40 bg-white px-2 py-1 text-[13px] font-semibold text-amber hover:border-amber"
                                     onClick={() => {
-                                      setDocIntent(b.ref as DocType);
-                                      setTab('documenti');
+                                      setDocIntent({ tipo: b.ref as DocType });
+                                      mostra('documenti');
                                     }}
                                   >
                                     <Paperclip size={13} aria-hidden /> {b.message}
                                   </button>
                                 ) : b.kind === 'field' ? (
-                                  <button className="inline-flex items-center gap-1 rounded border border-amber/40 bg-white px-2 py-1 text-[13px] font-semibold text-amber hover:border-amber" onClick={() => setTab(b.ref === 'fatture_verificate' ? 'economia' : 'dati')}>
+                                  <button className="inline-flex items-center gap-1 rounded border border-amber/40 bg-white px-2 py-1 text-[13px] font-semibold text-amber hover:border-amber" onClick={() => mostra(b.ref === 'fatture_verificate' ? 'economia' : 'dati')}>
                                     {b.message}
                                   </button>
                                 ) : (
@@ -181,15 +200,21 @@ export function PraticaPage() {
                             </>
                           ) : isNext ? (
                             <>
-                              <button className="btn-primary" disabled={bl.length > 0 || busy === `c${s.n}`} onClick={() => act(`c${s.n}`, () => api.completeStep(id, s.n), `Step ${s.n} completato`)}>
-                                <Check size={16} aria-hidden /> Completa step
-                              </button>
+                              {s.n === 4 && bl.length > 0 ? (
+                                <button className="btn-primary" onClick={() => setApertura(true)}>
+                                  <FolderOpen size={16} aria-hidden /> Registra conferma e apri
+                                </button>
+                              ) : (
+                                <button className="btn-primary" disabled={bl.length > 0 || busy === `c${s.n}`} onClick={() => act(`c${s.n}`, () => api.completeStep(id, s.n), `Step ${s.n} completato`)}>
+                                  <Check size={16} aria-hidden /> Completa step
+                                </button>
+                              )}
                               {prossimoDa(q.data!).evento?.step === s.n && (
-                                <button className="btn-ghost" onClick={() => setTab('cargowise')}>
+                                <button className="btn-ghost" onClick={() => mostra('cargowise')}>
                                   <Download size={15} aria-hidden /> Ricevi da CargoWise
                                 </button>
                               )}
-                              <StepHelpers stepN={s.n} data={q.data!} busy={busy} act={act} go={(t) => setTab(t)} onPreventivo={() => nav(`/preventivo?pratica=${id}`)} />
+                              <StepHelpers stepN={s.n} data={q.data!} busy={busy} act={act} go={mostra} onPreventivo={() => nav(`/preventivo?pratica=${id}`)} />
                             </>
                           ) : null}
                         </div>
@@ -203,7 +228,10 @@ export function PraticaPage() {
         </section>
 
         {/* ------------------------------ Pannelli ------------------------------ */}
-        <aside className="xl:sticky xl:top-6 xl:self-start">
+        <aside ref={pannelli} className="scroll-mt-4 xl:sticky xl:top-6 xl:self-start">
+          <button className="mb-3 inline-flex items-center gap-1 text-[13px] font-semibold text-muted hover:text-ink xl:hidden" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>
+            <ArrowUp size={14} aria-hidden /> Torna agli step
+          </button>
           <div role="tablist" className="mb-3 flex gap-0.5 overflow-x-auto rounded-md bg-mint p-1">
             {(
               [
@@ -226,7 +254,7 @@ export function PraticaPage() {
           {tab === 'cargowise' && <CargoWisePanel data={q.data} onChanged={set} />}
           {tab === 'documenti' && <DocumentiPanel data={q.data} intent={docIntent} onChanged={q.reload} />}
           {tab === 'economia' && <EconomiaPanel data={q.data} onChanged={set} reload={q.reload} />}
-          {tab === 'bozze' && <BozzePanel praticaId={id} email={p.clienteEmail} />}
+          {tab === 'bozze' && <BozzePanel praticaId={id} email={p.clienteEmail} onChanged={q.reload} />}
           <button
             className="mt-6 inline-flex items-center gap-1 text-[13px] font-semibold text-red-700 hover:underline"
             onClick={async () => {
@@ -240,7 +268,62 @@ export function PraticaPage() {
           </button>
         </aside>
       </div>
+      {apertura && (
+        <AperturaModal
+          numeroFile={p.numeroFile}
+          onClose={() => setApertura(false)}
+          onConferma={async (b) => {
+            const r = await api.apriPratica(id, b);
+            set(r);
+            setApertura(false);
+            toast(`Pratica ${r.pratica.numeroFile} aperta`);
+          }}
+        />
+      )}
     </>
+  );
+}
+
+/** Step 4 senza CargoWise: basta sapere che il cliente ha confermato l'ordine. */
+function AperturaModal({ numeroFile, onClose, onConferma }: { numeroFile: string | null; onClose: () => void; onConferma: (b: { riferimento?: string; note?: string }) => Promise<void> }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  return (
+    <Modal title="Apri la pratica" onClose={onClose}>
+      <form
+        className="space-y-3"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.currentTarget);
+          setBusy(true);
+          try {
+            await onConferma({ riferimento: String(fd.get('riferimento') || ''), note: String(fd.get('note') || '') });
+          } catch (err) {
+            toast((err as Error).message, 'error');
+            setBusy(false);
+          }
+        }}
+      >
+        <p className="text-[14px] text-muted">
+          Registri la conferma d’ordine arrivata per mail o telefono. {numeroFile ? <>Il numero file resta <span className="code font-semibold text-ink">{numeroFile}</span>.</> : 'Il numero file si genera da solo.'}
+        </p>
+        <div>
+          <label className="label" htmlFor="rif-ordine">
+            Riferimento ordine del cliente (facoltativo)
+          </label>
+          <input id="rif-ordine" name="riferimento" className="field" maxLength={80} placeholder="Es. PO 4711" />
+        </div>
+        <div>
+          <label className="label" htmlFor="nota-ordine">
+            Nota (facoltativa)
+          </label>
+          <input id="nota-ordine" name="note" className="field" maxLength={1000} placeholder="Es. confermato al telefono da Marco Rossi" />
+        </div>
+        <button className="btn-primary w-full" disabled={busy}>
+          <FolderOpen size={16} aria-hidden /> {busy ? 'Apro…' : 'Conferma e apri'}
+        </button>
+      </form>
+    </Modal>
   );
 }
 
@@ -270,12 +353,6 @@ function StepHelpers({ stepN, data, busy, act, go, onPreventivo }: { stepN: numb
     return (
       <button className="btn-ghost" onClick={() => go('economia')}>
         <ShieldCheck size={15} aria-hidden /> Controllo fatture
-      </button>
-    );
-  if (stepN === 4 && !data.pratica.numeroFile)
-    return (
-      <button className="btn-ghost" disabled={busy === 'nf'} onClick={() => act('nf', () => api.numeroFile(id), 'Numero file generato')}>
-        <Hash size={15} aria-hidden /> Genera numero file
       </button>
     );
   if ([1, 6, 10].includes(stepN))
@@ -339,6 +416,7 @@ function DatiPanel({ data, onSaved }: { data: PraticaFull; onSaved: (d: PraticaF
   const p = data.pratica;
   const toast = useToast();
   const [saving, setSaving] = useState(false);
+  const clienti = useAsync(() => api.clienti());
   const fields: { k: string; l: string; type?: string; v: unknown; col?: number }[] = [
     { k: 'clienteAzienda', l: 'Azienda', v: p.clienteAzienda, col: 2 },
     { k: 'clienteNome', l: 'Referente', v: p.clienteNome },
@@ -370,6 +448,7 @@ function DatiPanel({ data, onSaved }: { data: PraticaFull; onSaved: (d: PraticaF
         body[a][b] = val;
       } else body[f.k] = val;
     }
+    body.clienteId = fd.get('clienteId') || null;
     body.modalita = fd.get('modalita') || null;
     body.direzione = fd.get('direzione') || null;
     body.incoterm = String(fd.get('incoterm') ?? '').trim().toUpperCase() || null;
@@ -388,6 +467,21 @@ function DatiPanel({ data, onSaved }: { data: PraticaFull; onSaved: (d: PraticaF
 
   return (
     <form onSubmit={submit} className="panel grid grid-cols-2 gap-3 p-4" key={p.updatedAt}>
+      {!!clienti.data?.clienti.length && (
+        <div className="col-span-2">
+          <label className="label" htmlFor="clienteId">
+            Profilo cliente
+          </label>
+          <select id="clienteId" name="clienteId" className="field" defaultValue={p.clienteId ?? ''} key={p.clienteId}>
+            {!clienti.data.clienti.some((c) => c.id === p.clienteId) && <option value={p.clienteId ?? ''}>Assegna in automatico</option>}
+            {[...clienti.data.clienti].sort((a, b) => a.nome.localeCompare(b.nome)).map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.nome}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
       <div>
         <label className="label" htmlFor="modalita">
           Modalità
@@ -446,10 +540,13 @@ function DatiPanel({ data, onSaved }: { data: PraticaFull; onSaved: (d: PraticaF
 
 /* ------------------------------- Documenti ------------------------------- */
 
-function DocumentiPanel({ data, intent, onChanged }: { data: PraticaFull; intent?: DocType; onChanged: () => void }) {
+function DocumentiPanel({ data, intent, onChanged }: { data: PraticaFull; intent?: { tipo: DocType }; onChanged: () => void }) {
   const toast = useToast();
   const fileRef = useRef<HTMLInputElement>(null);
-  const [tipo, setTipo] = useState<DocType>(intent ?? 'commercial_invoice');
+  const [tipo, setTipo] = useState<DocType>(intent?.tipo ?? 'commercial_invoice');
+  useEffect(() => {
+    if (intent) setTipo(intent.tipo);
+  }, [intent]);
   const [estrai, setEstrai] = useState(true);
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState<string | undefined>();
@@ -745,17 +842,20 @@ const KINDS: [string, string][] = [
   ['avviso_cliente', 'Aggiornamento al cliente'],
 ];
 
-function BozzePanel({ praticaId, email }: { praticaId: string; email: string | null }) {
+/** Bozze che coincidono con il documento richiesto da uno step. */
+const BOZZA_DOC: Record<string, { tipo: DocType; file: string }> = { pickup: { tipo: 'pickup_order', file: 'ordine-di-ritiro.txt' }, pre_alert: { tipo: 'pre_alert', file: 'pre-alert.txt' } };
+
+function BozzePanel({ praticaId, email, onChanged }: { praticaId: string; email: string | null; onChanged: () => void }) {
   const toast = useToast();
   const [busy, setBusy] = useState<string>();
-  const [draft, setDraft] = useState<{ subject: string; body: string; provider: string; model: string; fallback: boolean }>();
+  const [draft, setDraft] = useState<{ kind: string; subject: string; body: string; provider: string; model: string; fallback: boolean }>();
 
   async function gen(kind: string) {
     setBusy(kind);
     try {
       const r = await api.bozza(praticaId, kind);
       if (r.clientSide) toast('Le bozze sono assegnate al modello locale: esecuzione dal browser in arrivo nel prossimo sprint', 'ai');
-      else setDraft({ ...r.data, provider: r.provider, model: r.model, fallback: r.fallback });
+      else setDraft({ ...r.data, kind, provider: r.provider, model: r.model, fallback: r.fallback });
     } catch (e) {
       toast((e as Error).message, 'error');
     } finally {
@@ -786,7 +886,24 @@ function BozzePanel({ praticaId, email }: { praticaId: string; email: string | n
             Testo
           </label>
           <textarea id="body" className="field min-h-64 text-[14px]" value={draft.body} onChange={(e) => setDraft({ ...draft, body: e.target.value })} />
-          <div className="mt-3 flex gap-2">
+          <div className="mt-3 flex flex-wrap gap-2">
+            {BOZZA_DOC[draft.kind] && (
+              <button
+                className="btn-primary"
+                onClick={async () => {
+                  const d = BOZZA_DOC[draft.kind];
+                  try {
+                    await api.upload(praticaId, new File([`${draft.subject}\n\n${draft.body}`], d.file, { type: 'text/plain' }), d.tipo, false);
+                    toast(`${DOC_LABELS[d.tipo]} salvato nella pratica: ora puoi completare lo step`);
+                    onChanged();
+                  } catch (e) {
+                    toast((e as Error).message, 'error');
+                  }
+                }}
+              >
+                <Save size={15} aria-hidden /> Salva nella pratica
+              </button>
+            )}
             <button
               className="btn-ghost"
               onClick={async () => {
@@ -796,7 +913,7 @@ function BozzePanel({ praticaId, email }: { praticaId: string; email: string | n
             >
               <Copy size={15} aria-hidden /> Copia
             </button>
-            <a className="btn-primary" href={`mailto:${email ?? ''}?subject=${encodeURIComponent(draft.subject)}&body=${encodeURIComponent(draft.body)}`}>
+            <a className={BOZZA_DOC[draft.kind] ? 'btn-ghost' : 'btn-primary'} href={`mailto:${email ?? ''}?subject=${encodeURIComponent(draft.subject)}&body=${encodeURIComponent(draft.body)}`}>
               <Mail size={15} aria-hidden /> Apri nel client email
             </a>
           </div>

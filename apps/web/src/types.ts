@@ -13,5 +13,6 @@ export type {
   QuoteResult,
   RfqExtraction,
   TaskRouting,
+  VoceStorico,
   Level as LevelDef,
 } from '@cargonova/core';

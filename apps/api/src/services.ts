@@ -1,5 +1,6 @@
-import { STEPS, checkFatturePassive, stepAutomatici, currentLevel, direzioneDi, fxRate, stepBlockers, type DocType, type PraticaField, type RfqExtraction } from '@cargonova/core';
+import { STEPS, checkFatturePassive, stepAutomatici, currentLevel, direzioneDi, fxRate, leggiMittente, stepBlockers, type DocType, type PraticaField, type RfqExtraction } from '@cargonova/core';
 import { and, desc, eq, like, sql } from 'drizzle-orm';
+import { assegnaCliente } from './clienti';
 import type { DB } from './db/client';
 import { cargowiseEventi, checklistStep, documenti, offerte, pratiche, vociEconomiche } from './db/schema';
 
@@ -17,22 +18,24 @@ export async function nextNumeroFile(db: DB): Promise<string> {
   return `${prefix}${String((row?.n ?? 0) + 1).padStart(4, '0')}`;
 }
 
-/** Crea pratica + 15 righe di checklist (una per step). */
+/** Crea pratica + 15 righe di checklist (una per step) e la assegna al suo cliente. */
 export async function createPratica(db: DB, data: Partial<typeof pratiche.$inferInsert>): Promise<string> {
   const id = crypto.randomUUID();
+  const clienteId = await assegnaCliente(db, { azienda: data.clienteAzienda, nome: data.clienteNome, email: data.clienteEmail, telefono: data.rfq?.customer.phone });
   await db.batch([
-    db.insert(pratiche).values({ ...data, id }),
+    db.insert(pratiche).values({ ...data, id, clienteId }),
     db.insert(checklistStep).values(STEPS.map((s) => ({ praticaId: id, step: s.n }))),
   ]);
   return id;
 }
 
 export function praticaFromRfq(rfq: RfqExtraction, sourceEmail?: string, paese?: string): Partial<typeof pratiche.$inferInsert> {
+  const mittente = leggiMittente(sourceEmail);
   return {
     stato: 'bozza',
-    clienteNome: rfq.customer.name,
+    clienteNome: rfq.customer.name ?? mittente.nome,
     clienteAzienda: rfq.customer.company,
-    clienteEmail: rfq.customer.email ?? sourceEmail ?? null,
+    clienteEmail: rfq.customer.email ?? mittente.email,
     modalita: rfq.mode === 'unknown' ? null : rfq.mode,
     direzione: direzioneDi(rfq.origin.country, rfq.destination.country, paese),
     incoterm: rfq.incoterm,
@@ -115,6 +118,26 @@ export async function completeStep(db: DB, praticaId: string, stepN: number, by:
       .where(eq(pratiche.id, praticaId)),
   ]);
   return { ok: true as const };
+}
+
+/**
+ * Step 4 senza CargoWise: l'operatore registra la conferma d'ordine arrivata per mail o telefono.
+ * Documento, numero file e chiusura dello step in un solo passaggio.
+ */
+export async function apriPratica(db: DB, praticaId: string, o: { riferimento?: string; note?: string }, by: string) {
+  const data = await loadPratica(db, praticaId);
+  if (!data) return { ok: false as const, status: 404 as const, error: 'Pratica non trovata' };
+  const { pratica: p } = data;
+  if (['chiusa', 'persa'].includes(p.stato)) return { ok: false as const, status: 409 as const, error: `La pratica è ${p.stato}` };
+  const prima = data.blockers[4]?.find((b) => b.kind === 'previous_step');
+  if (prima) return { ok: false as const, status: 409 as const, error: prima.message };
+  const nomeFile = `Conferma d'ordine${o.riferimento ? ` ${o.riferimento}` : ''} (registrata a mano)`;
+  if (!data.documenti.some((x) => x.tipo === 'conferma_ordine'))
+    await db.insert(documenti).values({ praticaId, tipo: 'conferma_ordine', nomeFile, mime: 'text/plain', estratto: { riferimento: o.riferimento, note: o.note, registrataDa: by } });
+  if (!p.numeroFile) await db.update(pratiche).set({ numeroFile: await nextNumeroFile(db) }).where(eq(pratiche.id, praticaId));
+  const r = await completeStep(db, praticaId, 4, by);
+  if (!r.ok) return { ok: false as const, status: 409 as const, error: r.error };
+  return { ok: true as const, pratica: await avanza(db, praticaId) };
 }
 
 /** Istruzioni per chiudere più step insieme, da eseguire in un unico batch. */

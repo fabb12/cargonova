@@ -7,6 +7,12 @@
 import {
   DEFAULT_AZIENDA,
   DEFAULT_ROUTING,
+  abbinaCliente,
+  chiaveAzienda,
+  dominioAziendale,
+  identitaCliente,
+  storicoCliente,
+  valoreAccettato,
   DOC_LABELS,
   classificaMail,
   inputAutomatico,
@@ -45,7 +51,9 @@ import {
   rfqMissingFields,
   stepBlockers,
   type Azienda,
+  type Candidato,
   type CostLine,
+  type DatiStorico,
   type DocType,
   type QuoteInput,
   type RfqExtraction,
@@ -54,6 +62,7 @@ import { DEMO_RFQS, GENERIC_LINES, LEGACY_QUOTE } from './seed-data';
 
 type Row = Record<string, any>;
 interface Store {
+  clienti: Row[];
   pratiche: Row[];
   steps: Row[];
   documenti: Row[];
@@ -65,7 +74,7 @@ interface Store {
   settings: Row;
 }
 
-const KEY = 'cn.demo.v3';
+const KEY = 'cn.demo.v4';
 const now = () => new Date().toISOString();
 const uid = () => crypto.randomUUID();
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -86,6 +95,7 @@ const DEMO_AZIENDA: Azienda = {
 
 function fresh(): Store {
   return {
+    clienti: [],
     pratiche: [],
     steps: [],
     documenti: [],
@@ -100,9 +110,32 @@ function fresh(): Store {
 
 /* ------------------------------- logica ---------------------------------- */
 
+/** Come assegnaCliente nell'API: trova il cliente o lo crea. Nella demo i contatti stanno dentro al cliente. */
+function assegnaCliente(chi: { azienda?: string | null; nome?: string | null; email?: string | null }): string | null {
+  const id = identitaCliente(chi);
+  if (!id) return null;
+  let c = abbinaCliente(db.clienti as (Candidato & Row)[], id);
+  if (!c) {
+    c = { id: uid(), nome: id.nome, chiave: id.chiave, telefono: null, indirizzo: null, piva: null, note: null, contatti: [], createdAt: now(), updatedAt: now() };
+    db.clienti.push(c);
+  } else if (!c.chiave && id.chiave) Object.assign(c, { nome: id.nome, chiave: id.chiave });
+  if (id.email && !contattoDi(id.email)) c.contatti.push({ id: uid(), email: id.email, dominio: id.dominio, nome: id.referente } as Candidato['contatti'][number]);
+  return c.id;
+}
+const contattoDi = (email: string) => db.clienti.find((c) => c.contatti.some((k: Row) => k.email === email));
+const clienteDaMittente = (m?: string | null) => {
+  const id = identitaCliente({ email: m });
+  return id ? (abbinaCliente(db.clienti as (Candidato & Row)[], id)?.id ?? null) : null;
+};
+function spostaPratica(id: string, clienteId: string | null) {
+  db.pratiche.find((p) => p.id === id)!.clienteId = clienteId;
+  for (const m of db.inbox) if (m.praticaId === id) m.clienteId = clienteId;
+}
+
 function createPratica(data: Row): string {
   const id = uid();
   db.pratiche.push({
+    clienteId: assegnaCliente({ azienda: data.clienteAzienda, nome: data.clienteNome, email: data.clienteEmail }),
     id, numeroFile: null, stato: 'bozza', livello: 1, clienteNome: null, clienteAzienda: null, clienteEmail: null, modalita: null, direzione: null, incoterm: null,
     origine: null, destinazione: null, merce: null, pesoKg: null, cbm: null, adr: false, vettore: null, bookingRef: null, volo: null, awb: null, preventivo: null, fattureVerificateAt: null, fattureVerificateDa: null, etd: null, atd: null, eta: null, ata: null,
     valuta: 'CHF', totaleOfferta: null, rfq: null, origineRichiesta: 'manuale', note: null, cargowiseId: null, createdAt: now(), updatedAt: now(), ...data,
@@ -269,7 +302,8 @@ function seed() {
   for (const r of DEMO_RFQS) {
     const rfq = demoExtractRfq(r.text);
     const id = createPratica({ ...fromRfq(rfq), origineRichiesta: 'email' });
-    addDoc(id, 'rfq_email', 'richiesta-cliente.txt', { estratto: { testo: r.text } });
+    addDoc(id, 'rfq_email', 'richiesta-cliente.txt', { estratto: { testo: r.text, mittente: rfq.customer.email } });
+    db.inbox.push({ id: uid(), messageId: `demo-rfq-${id}`, mittente: rfq.customer.email, oggetto: `Richiesta quotazione ${rfq.origin.city} → ${rfq.destination.city}`, corpo: r.text, ricevutaAt: new Date(Date.now() - (r.ageH ?? 6) * 3600e3).toISOString(), stato: 'elaborata', direzione: null, classificazione: 'rfq_cliente', praticaId: id, clienteId: db.pratiche.find((x) => x.id === id)!.clienteId, esito: 'Pratica aperta', createdAt: now() });
     const done = (n: number) => completeStep(id, n);
     if (r.upTo >= 1) done(1);
     if (r.upTo >= 2) {
@@ -315,6 +349,7 @@ function seed() {
     // date di creazione distribuite negli ultimi giorni, per KPI realistici
     p.createdAt = new Date(Date.now() - (r.ageH ?? 6) * 3600e3).toISOString();
   }
+  for (const c of db.clienti) c.createdAt = db.pratiche.find((p) => p.clienteId === c.id)?.createdAt ?? c.createdAt;
   db.inbox.push(
     { id: uid(), messageId: 'demo-1', mittente: 'rates@dongguan-forwarding.cn', oggetto: 'RE: rate request Dongguan - ZRH', corpo: LEGACY_QUOTE, ricevutaAt: now(), stato: 'nuova', direzione: 'import', classificazione: 'quotazione_agente', praticaId: null, esito: null, createdAt: now() },
     {
@@ -416,7 +451,7 @@ on('GET', '/api/dashboard', (_m, _b, url) => {
 on('GET', '/api/pratiche', (_m, _b, url) => {
   const q = url.searchParams;
   return db.pratiche
-    .filter((p) => (!q.get('livello') || p.livello === Number(q.get('livello'))) && (!q.get('stato') || p.stato === q.get('stato')) && (!q.get('macro') || macroOf(p.modalita) === q.get('macro')) && (!q.get('direzione') || p.direzione === q.get('direzione')))
+    .filter((p) => (!q.get('cliente') || p.clienteId === q.get('cliente')) && (!q.get('livello') || p.livello === Number(q.get('livello'))) && (!q.get('stato') || p.stato === q.get('stato')) && (!q.get('macro') || macroOf(p.modalita) === q.get('macro')) && (!q.get('direzione') || p.direzione === q.get('direzione')))
     .filter((p) => !q.get('q') || [p.clienteAzienda, p.clienteNome, p.numeroFile].some((x) => x?.toLowerCase().includes(q.get('q')!.toLowerCase())))
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
     .map((p) => {
@@ -437,10 +472,14 @@ on('GET', '/api/pratiche/:id', (m) => full(m[1]) ?? (() => { throw new HttpError
 on('PATCH', '/api/pratiche/:id', (m, b) => {
   const p = db.pratiche.find((x) => x.id === m[1]);
   if (!p) throw new HttpError(404, 'Pratica non trovata');
-  Object.assign(p, b, { updatedAt: now() });
+  const prima = { ...p };
+  Object.assign(p, b, { clienteId: p.clienteId, updatedAt: now() });
+  if (b.clienteId && b.clienteId !== prima.clienteId) spostaPratica(p.id, b.clienteId);
+  else if (!prima.clienteId || (p.clienteEmail && (p.clienteEmail !== prima.clienteEmail || (p.clienteAzienda && !prima.clienteAzienda)))) spostaPratica(p.id, assegnaCliente({ azienda: p.clienteAzienda, nome: p.clienteNome, email: p.clienteEmail }));
   return full(m[1]);
 });
 on('DELETE', '/api/pratiche/:id', (m) => {
+  for (const x of db.inbox) if (x.praticaId === m[1]) Object.assign(x, { praticaId: null, esito: 'La pratica collegata è stata eliminata' });
   db.pratiche = db.pratiche.filter((p) => p.id !== m[1]);
   db.steps = db.steps.filter((s) => s.praticaId !== m[1]);
   db.documenti = db.documenti.filter((s) => s.praticaId !== m[1]);
@@ -449,7 +488,16 @@ on('DELETE', '/api/pratiche/:id', (m) => {
   db.eventi = db.eventi.filter((s) => s.praticaId !== m[1]);
   return { ok: true };
 });
-on('POST', '/api/pratiche/:id/numero-file', (m) => (numeroFile(m[1]), full(m[1])));
+on('POST', '/api/pratiche/:id/apri', (m, b) => {
+  const f = full(m[1])!;
+  const prima = f.blockers[4]?.find((x) => x.kind === 'previous_step');
+  if (prima) throw new HttpError(409, prima.message);
+  if (!f.documenti.some((d) => d.tipo === 'conferma_ordine')) addDoc(m[1], 'conferma_ordine', `Conferma d'ordine${b.riferimento ? ` ${b.riferimento}` : ''} (registrata a mano)`, { estratto: { riferimento: b.riferimento, note: b.note, registrataDa: 'Utente demo' } });
+  numeroFile(m[1]);
+  completeStep(m[1], 4, 'Utente demo');
+  avanza(m[1]);
+  return full(m[1]);
+});
 on('POST', '/api/pratiche/:id/steps/:n/complete', (m) => (completeStep(m[1], Number(m[2])), avanza(m[1]), full(m[1])));
 on('POST', '/api/pratiche/:id/steps/:n/reopen', (m) => {
   riapriDa(m[1], Number(m[2]));
@@ -571,9 +619,60 @@ on('POST', '/api/quote/carrier-parse', (_m, b) => {
   const r = carrierLines(b.text, b.grossKg, b.cbm);
   return { clientSide: false, data: r.q, provider: 'demo', model: 'regole-v1', fallback: true, latencyMs: 3, mode: r.mode, chargeableKg: r.chargeableKg, lines: r.lines };
 });
-on('GET', '/api/inbox', () => [...db.inbox].reverse());
+on('GET', '/api/clienti', (_m, _b, url) => {
+  const q = url.searchParams.get('q')?.toLowerCase();
+  return {
+    daCollegare: false,
+    clienti: db.clienti
+      .filter((c) => !q || [c.nome, ...c.contatti.flatMap((k: Row) => [k.email, k.nome])].some((x) => x?.toLowerCase().includes(q)))
+      .map((c) => {
+        const sue = db.pratiche.filter((p) => p.clienteId === c.id);
+        const mail = db.inbox.filter((x) => x.clienteId === c.id);
+        return {
+          ...c, email: c.contatti[0]?.email ?? null, pratiche: sue.length, aperte: sue.filter((p) => ['bozza', 'attiva'].includes(p.stato)).length, mail: mail.length,
+          ultima: [c.createdAt, ...sue.map((p) => p.updatedAt), ...mail.map((x) => x.ricevutaAt)].sort().at(-1),
+          valore: valoreAccettato(db.offerte.filter((o) => sue.some((p) => p.id === o.praticaId)) as Parameters<typeof valoreAccettato>[0]),
+        };
+      })
+      .sort((a, b) => b.ultima.localeCompare(a.ultima)),
+  };
+});
+const clienteDi = (id: string) => db.clienti.find((c) => c.id === id) ?? (() => { throw new HttpError(404, 'Cliente non trovato'); })();
+on('GET', '/api/clienti/:id', (m) => {
+  const c = clienteDi(m[1]);
+  const pratiche = db.pratiche.filter((p) => p.clienteId === c.id);
+  const sue = (r: Row) => pratiche.some((p) => p.id === r.praticaId);
+  const mail = db.inbox.filter((x) => x.clienteId === c.id).sort((a, b) => b.ricevutaAt.localeCompare(a.ricevutaAt));
+  const offerte = db.offerte.filter(sue);
+  const dati = { mail, pratiche, offerte, documenti: db.documenti.filter((d) => sue(d) && !d.estratto?.mittente), passi: db.steps.filter((s) => sue(s) && s.stato === 'completato'), eventi: db.eventi.filter(sue) } as unknown as DatiStorico;
+  return { cliente: c, contatti: c.contatti, mail, valore: valoreAccettato(dati.offerte), offerte: { emesse: new Set(offerte.map((o) => o.numero)).size, accettate: offerte.filter((o) => o.accettataAt).length }, storico: storicoCliente(dati) };
+});
+on('PATCH', '/api/clienti/:id', (m, b) => (Object.assign(clienteDi(m[1]), b, b.nome ? { chiave: chiaveAzienda(b.nome) } : {}, { updatedAt: now() }), { ok: true }));
+on('POST', '/api/clienti/:id/contatti', (m, b) => {
+  const email = String(b.email).trim().toLowerCase();
+  const altro = contattoDi(email);
+  if (altro) throw new HttpError(409, `${email} è già tra i contatti di ${altro.nome}`);
+  clienteDi(m[1]).contatti.push({ id: uid(), email, nome: b.nome || null, dominio: dominioAziendale(email) });
+  return { ok: true };
+});
+on('DELETE', '/api/clienti/:id/contatti/:contatto', (m) => {
+  const c = clienteDi(m[1]);
+  c.contatti = c.contatti.filter((k: Row) => k.id !== m[2]);
+  return { ok: true };
+});
+on('POST', '/api/clienti/:id/unisci', (m, b) => {
+  const [da, verso] = [clienteDi(m[1]), clienteDi(b.con)];
+  if (da === verso) throw new HttpError(400, 'Scegli un altro cliente');
+  for (const r of [...db.pratiche, ...db.inbox]) if (r.clienteId === da.id) r.clienteId = verso.id;
+  verso.contatti.push(...da.contatti);
+  for (const k of ['chiave', 'telefono', 'indirizzo', 'piva']) verso[k] ??= da[k];
+  verso.note = [verso.note, da.note].filter(Boolean).join('\n\n') || null;
+  db.clienti = db.clienti.filter((c) => c !== da);
+  return { id: verso.id };
+});
+on('GET', '/api/inbox', () => [...db.inbox].sort((a, b) => b.ricevutaAt.localeCompare(a.ricevutaAt)).map((m) => ({ ...m, clienteNome: db.clienti.find((c) => c.id === m.clienteId)?.nome ?? null })));
 on('POST', '/api/inbox', (_m, b) => {
-  const row = { id: uid(), messageId: `manuale-${uid()}`, ricevutaAt: now(), stato: 'nuova', direzione: null, classificazione: classificaMail(b), praticaId: null, esito: null, createdAt: now(), ...b };
+  const row = { id: uid(), clienteId: clienteDaMittente(b.mittente), messageId: `manuale-${uid()}`, ricevutaAt: now(), stato: 'nuova', direzione: null, classificazione: classificaMail(b), praticaId: null, esito: null, createdAt: now(), ...b };
   db.inbox.push(row);
   return row;
 });
@@ -590,7 +689,7 @@ on('POST', '/api/inbox/:id/avvia', (m) => {
   const nota = db.offerte.find((o) => rif.offerte.includes(o.numero))?.praticaId ?? db.pratiche.find((p) => rif.pratiche.includes(p.numeroFile))?.id;
   if (nota) {
     addDoc(nota, 'altro', `Risposta - ${mail.oggetto || 'senza oggetto'}.txt`, { estratto: { testo: mail.corpo, mittente: mail.mittente } });
-    Object.assign(mail, { stato: 'elaborata', praticaId: nota, esito: 'Risposta collegata alla pratica' });
+    Object.assign(mail, { stato: 'elaborata', praticaId: nota, clienteId: db.pratiche.find((x) => x.id === nota)!.clienteId, esito: 'Risposta collegata alla pratica' });
     return { praticaId: nota, esito: mail.esito };
   }
   const base = fromRfq(demoExtractRfq(mail.corpo));
@@ -613,7 +712,7 @@ on('POST', '/api/inbox/:id/avvia', (m) => {
       }
     }
   }
-  Object.assign(mail, { stato: 'elaborata', praticaId: id, esito });
+  Object.assign(mail, { stato: 'elaborata', praticaId: id, clienteId: db.pratiche.find((x) => x.id === id)!.clienteId, esito });
   return { praticaId: id, esito };
 });
 
