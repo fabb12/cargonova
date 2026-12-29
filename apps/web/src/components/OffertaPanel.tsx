@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { api, type Offerta, type PraticaFull } from '../api';
 import { base64, pdfOfferta, scarica, scaricaEml } from '../offerta-pdf';
+import { PdfPagine } from './PdfPagine';
 import { Modal, Spinner, ask, fmtDate, money, useAsync, useToast } from './ui';
 
 const STATO: Record<Offerta['stato'], { label: string; cls: string }> = {
@@ -186,13 +187,6 @@ function usePdf(offerta: Pick<Offerta, 'dati'>) {
 
 export function AnteprimaPdf({ offerta, onClose, onMail }: { offerta: Offerta; onClose: () => void; onMail?: () => void }) {
   const pdf = usePdf(offerta);
-  const [url, setUrl] = useState<string>();
-  useEffect(() => {
-    if (!pdf.data) return;
-    const u = URL.createObjectURL(new Blob([pdf.data.bytes], { type: 'application/pdf' }));
-    setUrl(u);
-    return () => URL.revokeObjectURL(u);
-  }, [pdf.data]);
   return (
     <Modal title={`Offerta ${numeroOfferta(offerta)}`} onClose={onClose} wide>
       <div className="mb-3 flex flex-wrap gap-2">
@@ -205,7 +199,7 @@ export function AnteprimaPdf({ offerta, onClose, onMail }: { offerta: Offerta; o
           </button>
         )}
       </div>
-      {pdf.error ? <p className="text-red-700">{pdf.error}</p> : url ? <iframe title="Anteprima PDF" src={url} className="h-[68dvh] w-full rounded-lg border border-rule" /> : <Spinner label="Impagino il PDF" />}
+      {pdf.error ? <p className="text-red-700">{pdf.error}</p> : pdf.data ? <PdfPagine bytes={pdf.data.bytes} label="Anteprima PDF" /> : <Spinner label="Impagino il PDF" />}
     </Modal>
   );
 }
