@@ -7,6 +7,7 @@ export * from './confronto';
 export * from './offerta';
 export * from './passive';
 export * from './tracking';
+export * from './luoghi';
 export * from './posta';
 export * from './clienti';
 export * from './schemas';

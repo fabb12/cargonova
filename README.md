@@ -28,7 +28,7 @@ Funzioni trasversali:
 - **Riquota**: margine in % più importo addizionale, sempre in evidenza e mai visibile al cliente. I costi in valuta estera usano il cambio del giorno più una maggiorazione (2% di partenza).
 - **Via aerea**: offerta in tre voci, A nolo, B sbarco, C consegna, con transit time precompilato «7/10 giorni door to door».
 - **Offerta in PDF su carta intestata**, numerata e con revisioni, pronta come allegato di una bozza Gmail o di un file `.eml`. Il comando «Accetta offerta» nel PDF apre una pagina di conferma: l'app mostra un pop-up, archivia la conferma e scrive nelle note documenti e contatti necessari.
-- **Tracking aereo** da numero di volo e AWB (con controllo della cifra finale), con collegamenti a Flightradar24, FlightAware e Track-Trace.
+- **Tracking in tempo reale** sulla mappa della pratica: posizione reale dell'aereo (dal numero di volo) o della nave (dall'MMSI), con percorso registrato ogni mezz'ora anche a pagina chiusa. Volo, nave e AWB letti nei documenti vengono proposti. Restano i collegamenti a Flightradar24, FlightAware, Track-Trace e VesselFinder. I trasporti su strada non hanno una fonte pubblica.
 - **Controllo fatture passive**: doppioni, costi non previsti e scostamenti dal preventivo; lo step 13 si chiude solo dopo la verifica.
 - **Noli dei vettori e CargoWise (simulati)**: le API non sono ancora collegate. Al loro posto due simulatori producono dati finti, riconoscibili dal prefisso `SIM-` ed eliminabili, per provare l'iter fino alla chiusura.
 

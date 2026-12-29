@@ -1,4 +1,4 @@
-import { Plug } from 'lucide-react';
+import { Check, Plug } from 'lucide-react';
 import { useState } from 'react';
 import { api, type Settings } from '../api';
 import { useToast } from './ui';
@@ -48,7 +48,78 @@ export function Connettori({ iniziali, isAdmin }: { iniziali: Settings['connetto
             </label>
           </div>
         ))}
+        <ChiaviTracking iniziali={iniziali.tracking} isAdmin={isAdmin} />
       </div>
     </section>
+  );
+}
+
+const SERVIZI = [
+  { k: 'ais' as const, nome: 'Navi · Open Waters', url: 'https://openwaters.io/ais/pricing/', senza: 'Necessaria per vedere le navi. Per l’uso in azienda serve un piano, da 14 $ al mese con 30 giorni di prova.' },
+  { k: 'adsb' as const, nome: 'Aerei · adsb.lol', url: 'https://www.adsb.lol/docs/open-data/free-adsb-api', senza: 'Consigliata: senza chiave il limite giornaliero è condiviso con altri e può esaurirsi. È gratuita.' },
+];
+
+/** Qui i dati sono veri: servono solo le chiavi. */
+function ChiaviTracking({ iniziali, isAdmin }: { iniziali: Settings['connettori']['tracking']; isAdmin: boolean }) {
+  const toast = useToast();
+  const [presenti, setPresenti] = useState(iniziali);
+  const [testo, setTesto] = useState({ ais: '', adsb: '' });
+
+  async function salva(k: 'ais' | 'adsb', valore: string) {
+    try {
+      await api.saveSetting('tracking', { [k]: valore });
+      setPresenti((x) => ({ ...x, [k]: !!valore }));
+      setTesto((x) => ({ ...x, [k]: '' }));
+      toast(valore ? 'Chiave salvata' : 'Chiave tolta');
+    } catch (e) {
+      toast((e as Error).message, 'error');
+    }
+  }
+
+  return (
+    <div className="panel p-4 md:col-span-2">
+      <h3 className="font-bold">Tracking in tempo reale</h3>
+      <p className="mb-3 mt-1 text-[13px] text-muted">Posizione reale di aerei e navi sulla mappa della pratica. Le chiavi restano sul server e non si possono rileggere.</p>
+      <div className="grid gap-4 md:grid-cols-2">
+        {SERVIZI.map((s) => (
+          <form
+            key={s.k}
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (testo[s.k].trim()) salva(s.k, testo[s.k].trim());
+            }}
+          >
+            <label className="label" htmlFor={`chiave-${s.k}`}>
+              {s.nome}
+            </label>
+            <div className="flex gap-2">
+              <input id={`chiave-${s.k}`} type="password" autoComplete="off" className="field" disabled={!isAdmin} value={testo[s.k]} placeholder={presenti[s.k] ? 'Chiave salvata' : 'Incolla la chiave'} onChange={(e) => setTesto((x) => ({ ...x, [s.k]: e.target.value }))} />
+              <button className="btn-primary" disabled={!isAdmin || !testo[s.k].trim()}>
+                Salva
+              </button>
+            </div>
+            <p className="mt-1 text-[13px] text-muted">
+              {presenti[s.k] ? (
+                <>
+                  <Check size={13} className="inline text-pine" aria-hidden /> Collegato.{' '}
+                  {isAdmin && (
+                    <button type="button" className="font-semibold text-pine underline" onClick={() => salva(s.k, '')}>
+                      Togli la chiave
+                    </button>
+                  )}
+                </>
+              ) : (
+                <>
+                  {s.senza}{' '}
+                  <a className="font-semibold text-pine underline" href={s.url} target="_blank" rel="noreferrer">
+                    Richiedi la chiave
+                  </a>
+                </>
+              )}
+            </p>
+          </form>
+        ))}
+      </div>
+    </div>
   );
 }
