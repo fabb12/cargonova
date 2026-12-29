@@ -19,8 +19,8 @@ export function PratichePage() {
       <div className="mb-4">
         <MacroTabs value={macro} onChange={setMacro} />
       </div>
-      <div className="mb-4 grid gap-3 md:grid-cols-[1fr_170px_170px_220px]">
-        <label className="relative">
+      <div className="mb-4 grid gap-3 md:grid-cols-3 xl:grid-cols-[1fr_170px_170px_220px]">
+        <label className="relative md:col-span-3 xl:col-span-1">
           <span className="sr-only">Cerca</span>
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" aria-hidden />
           <input className="field pl-9" placeholder="Cliente o numero file" value={q} onChange={(e) => setQ(e.target.value)} />

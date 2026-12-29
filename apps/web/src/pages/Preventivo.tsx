@@ -150,7 +150,7 @@ export function PreventivoPage() {
         subtitle={p ? `Per la pratica ${p.numeroFile ?? 'in bozza'} di ${p.clienteAzienda ?? 'cliente'}. Il calcolo si aggiorna mentre modifichi.` : 'Incolla la quotazione di un agente o costruisci le voci a mano. Il calcolo si aggiorna mentre modifichi.'}
       />
 
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_360px] 3xl:grid-cols-[minmax(0,1fr)_480px]">
         <div className="min-w-0 space-y-6">
           <MacroTabs value={macroOf(mode) ?? ''} onChange={(m) => macroOf(mode) !== m && setMode(modesOf(m)[0])} tutte={false} />
 

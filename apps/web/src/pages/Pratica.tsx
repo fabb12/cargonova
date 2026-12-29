@@ -96,11 +96,11 @@ export function PraticaPage() {
         </div>
       </header>
 
-      <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1fr)_440px]">
+      <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1fr)_440px] 3xl:grid-cols-[minmax(0,1fr)_600px]">
         {/* ----------------------------- Checklist ----------------------------- */}
-        <section aria-label="Checklist 15 step">
+        <section aria-label="Checklist 15 step" className="3xl:grid 3xl:grid-cols-2 3xl:content-start 3xl:gap-x-6">
           {LEVELS.map((lv) => (
-            <div key={lv.n} className="mb-6">
+            <div key={lv.n} className="mb-6 min-w-0">
               <div className="mb-2 flex items-baseline justify-between gap-3">
                 <h2 className="flex items-center gap-2 text-[16px] font-bold">
                   <span className="num flex h-6 w-6 items-center justify-center rounded-full bg-ink text-[12px] text-paper">{lv.n}</span>

@@ -24,7 +24,7 @@ export function Manifest({ rows }: { rows: Pratica[] }) {
   return (
     <div className="panel overflow-hidden">
       <table className="w-full text-left text-[14px]">
-        <thead className="hidden bg-mint/50 text-[12px] font-semibold text-muted md:table-header-group">
+        <thead className="hidden bg-mint/50 text-[12px] font-semibold text-muted xl:table-header-group">
           <tr>
             <th className="px-4 py-2.5 font-semibold">File</th>
             <th className="px-4 py-2.5 font-semibold">Cliente</th>
@@ -40,17 +40,17 @@ export function Manifest({ rows }: { rows: Pratica[] }) {
             const done = p.stepCompletati ?? 0;
             const next = STEPS.find((s) => s.n === done + 1);
             return (
-              <tr key={p.id} className="group relative block hover:bg-mint/40 md:table-row">
-                <td className="block px-4 pt-3 md:table-cell md:py-3">
+              <tr key={p.id} className="group relative block hover:bg-mint/40 xl:table-row">
+                <td className="block px-4 pt-3 xl:table-cell xl:py-3">
                   <Link to={`/pratiche/${p.id}`} className={`${p.numeroFile ? 'code font-semibold text-ink' : 'text-[13px] font-medium text-muted'} after:absolute after:inset-0 group-hover:text-pine`}>
                     {p.numeroFile ?? 'Nuova pratica'}
                   </Link>
                   <span className={`ml-2 rounded px-1.5 py-0.5 text-[11px] font-semibold ${STATO[p.stato]}`}>{p.stato}</span>
                 </td>
-                <td className="block px-4 md:table-cell md:py-3">
+                <td className="block px-4 xl:table-cell xl:py-3">
                   <div className="font-semibold">{p.clienteAzienda ?? p.clienteNome ?? p.clienteEmail ?? 'Cliente da definire'}</div>
                 </td>
-                <td className="block px-4 md:table-cell md:py-3">
+                <td className="block px-4 xl:table-cell xl:py-3">
                   <span className="inline-flex items-center gap-2">
                     <ModeIcon mode={p.modalita} className="text-stone-500" />
                     <Lane from={p.origine} to={p.destinazione} />
@@ -59,7 +59,7 @@ export function Manifest({ rows }: { rows: Pratica[] }) {
                     <DirezioneTag direzione={p.direzione} /> {modeLabel(p.modalita)} · {p.incoterm ?? 'Incoterm ?'}
                   </div>
                 </td>
-                <td className="block px-4 md:table-cell md:py-3">
+                <td className="block px-4 xl:table-cell xl:py-3">
                   <span className="num">{fmtNum(p.pesoKg, 0)} kg</span>
                   <span className="num text-muted"> · {fmtNum(p.cbm, 2)} m³</span>
                   {p.adr && (
@@ -68,19 +68,19 @@ export function Manifest({ rows }: { rows: Pratica[] }) {
                     </span>
                   )}
                 </td>
-                <td className="block px-4 md:table-cell md:py-3">
+                <td className="block px-4 xl:table-cell xl:py-3">
                   <PhaseProgress done={done} />
                   <div className="mt-0.5 text-[12px] text-muted">{next ? `Prossimo: ${next.title}` : 'Pratica chiusa'}</div>
                 </td>
-                <td className="num block px-4 md:table-cell md:py-3 md:text-right">
-                  <span className="mr-1 text-[12px] text-muted md:hidden">Costo</span>
+                <td className="num block px-4 xl:table-cell xl:py-3 xl:text-right">
+                  <span className="mr-1 text-[12px] text-muted xl:hidden">Costo</span>
                   {money(p.costoPreventivo, p.valuta)}
                   {p.costoConsuntivo != null && (
                     <div className={`text-[12px] ${p.costoPreventivo != null && p.costoConsuntivo > p.costoPreventivo ? 'text-red-700' : 'text-muted'}`}>fatture {money(p.costoConsuntivo, p.valuta)}</div>
                   )}
                 </td>
-                <td className="num block px-4 pb-3 md:table-cell md:py-3 md:text-right">
-                  <span className="mr-1 text-[12px] text-muted md:hidden">Offerta</span>
+                <td className="num block px-4 pb-3 xl:table-cell xl:py-3 xl:text-right">
+                  <span className="mr-1 text-[12px] text-muted xl:hidden">Offerta</span>
                   <span className="font-semibold">{money(p.totaleOfferta, p.valuta)}</span>
                   {p.totaleOfferta != null && p.costoPreventivo != null && <div className={`text-[12px] ${p.totaleOfferta < p.costoPreventivo ? 'text-red-700' : 'text-pine'}`}>margine {money(p.totaleOfferta - p.costoPreventivo, p.valuta)}</div>}
                 </td>

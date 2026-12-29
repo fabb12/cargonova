@@ -5,6 +5,9 @@
  * Il colore porta informazione: verde = database/codice deterministico, ambra = motore LLM.
  */
 @theme {
+  /* Schermi molto larghi: i blocchi si affiancano invece di stirarsi */
+  --breakpoint-3xl: 137.5rem;
+
   --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
 
