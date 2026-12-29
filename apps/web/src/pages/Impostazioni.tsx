@@ -1,4 +1,4 @@
-import { PROVIDERS, TASKS, type ProviderId, type TaskRouting } from '@cargonova/core';
+import { PROVIDERS, rottaConChiave, TASKS, type ProviderId, type TaskRouting } from '@cargonova/core';
 import { Check, CircleAlert, Cpu, KeyRound, Save, Server } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
@@ -149,7 +149,7 @@ export function ImpostazioniPage() {
             <div className="mb-3 flex items-end justify-between gap-4">
               <div>
                 <h2 className="text-[19px] font-bold">Chi fa cosa</h2>
-                <p className="text-[14px] text-muted">Ogni compito del workflow può usare un modello diverso. Senza chiave si passa al parser a regole.</p>
+                <p className="text-[14px] text-muted">Ogni compito del workflow può usare un modello diverso. Se manca la chiave del provider scelto si usa un altro provider configurato; senza alcuna chiave, il parser a regole.</p>
               </div>
               <button
                 className="btn-primary"
@@ -165,7 +165,8 @@ export function ImpostazioniPage() {
             <div className="panel divide-y divide-rule">
               {TASKS.map((t) => {
                 const r = routing[t.id];
-                const warn = r.provider !== 'local' && r.provider !== 'demo' && !configured(r.provider);
+                const warn = !!providers.data && r.provider !== 'local' && r.provider !== 'demo' && !configured(r.provider);
+                const altro = warn ? rottaConChiave(r, (id) => PROVIDERS.some((p) => p.id === id && p.secretName) && !!configured(id)) : undefined;
                 return (
                   <div key={t.id} className="grid grid-cols-1 items-center gap-3 px-4 py-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_190px_minmax(0,280px)]">
                     <div className="sm:col-span-2 xl:col-span-1">
@@ -174,7 +175,7 @@ export function ImpostazioniPage() {
                         Step {t.steps.join(', ')} · {t.hint}
                         {warn && (
                           <span className="ml-1 inline-flex items-center gap-1 text-amber">
-                            <CircleAlert size={12} aria-hidden /> {import.meta.env.VITE_DEMO === '1' ? 'nella demo si usa il parser a regole' : 'userà il parser a regole finché manca la chiave'}
+                            <CircleAlert size={12} aria-hidden /> {import.meta.env.VITE_DEMO === '1' ? 'nella demo si usa il parser a regole' : altro ? `chiave mancante: userà ${altro.model}` : 'userà il parser a regole finché manca la chiave'}
                           </span>
                         )}
                       </div>

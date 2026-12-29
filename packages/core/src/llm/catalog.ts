@@ -99,3 +99,15 @@ export const DEFAULT_ROUTING: TaskRouting = {
   drafting: { provider: 'anthropic', model: 'claude-haiku-5-5' },
   pod_vision: { provider: 'gemini', model: 'gemini-3.8-flash' },
 };
+
+/**
+ * Se manca la chiave del provider scelto passa a un altro provider con la chiave, con un modello
+ * dello stesso livello. undefined: nessuna chiave disponibile.
+ */
+export function rottaConChiave(route: { provider: ProviderId; model: string }, attivo: (p: ProviderId) => boolean): { provider: ProviderId; model: string } | undefined {
+  if (attivo(route.provider)) return route;
+  const altro = PROVIDERS.find((p) => p.secretName && attivo(p.id));
+  if (!altro) return undefined;
+  const tier = PROVIDERS.find((p) => p.id === route.provider)?.models.find((m) => m.id === route.model)?.tier ?? 'bilanciato';
+  return { provider: altro.id, model: (altro.models.find((m) => m.tier === tier) ?? altro.models[0]).id };
+}

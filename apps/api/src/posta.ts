@@ -109,6 +109,9 @@ async function trovaPratica(d: DB, m: Mail): Promise<string | null> {
   return praticaDelThread(d, m.messageId);
 }
 
+/** Senza chiave la mail è letta dal parser a regole: va detto, perché i dati possono essere incompleti. */
+const SENZA_AI = '. Letta senza AI: manca la chiave API';
+
 type Esito = { praticaId?: string; esito: string; clientSide?: true; model?: string };
 interface Contesto {
   env: Env;
@@ -173,8 +176,9 @@ async function risposta(k: Contesto, m: Mail, praticaId: string): Promise<Esito>
   const q = await runTask(k.env, k.d, 'carrier_quote', (cfg) => extractCarrierQuote(cfg, m.corpo!), praticaId);
   if (q.clientSide) return { praticaId, esito: `${collegata}. Importala dal preventivo: la lettura è affidata al modello locale` };
   const { lines, mode } = vociDaQuotazione(q.data, (await getSetting(k.d, 'pricing', DEFAULT_PRICING)).zrh, p.pesoKg ?? undefined, p.cbm ?? undefined);
-  if (!lines.some((l) => l.category === 'freight') || (p.modalita && q.data.mode !== 'unknown' && mode !== p.modalita)) return { praticaId, esito: `${collegata}. Voci da controllare a mano nel preventivo` };
-  return { praticaId, esito: `${collegata}. ${await preparaOfferta(k, p, { lines, vettore: q.data.carrier ?? q.data.agent ?? undefined })}` };
+  const nota = q.fallback ? SENZA_AI : '';
+  if (!lines.some((l) => l.category === 'freight') || (p.modalita && q.data.mode !== 'unknown' && mode !== p.modalita)) return { praticaId, esito: `${collegata}. Voci da controllare a mano nel preventivo${nota}` };
+  return { praticaId, esito: `${collegata}. ${await preparaOfferta(k, p, { lines, vettore: q.data.carrier ?? q.data.agent ?? undefined })}${nota}` };
 }
 
 /** Avvia le procedure per una mail. `manuale`: l'ha chiesto l'operatore, quindi la pratica si apre comunque. */
@@ -184,7 +188,8 @@ async function procedi(k: Contesto, m: Mail, manuale: boolean): Promise<Esito> {
   if (m.classificazione === 'quotazione_agente' && !manuale) return { esito: 'Quotazione senza numero di offerta o pratica: usala nel preventivo giusto' };
   const res = await runTask(k.env, k.d, 'rfq_extraction', (cfg) => extractRfq(cfg, m.corpo!));
   if (res.clientSide) return { clientSide: true, model: res.model, esito: 'Lettura affidata al modello locale: apri la pratica da Nuova richiesta' };
-  if (!manuale && !eRichiesta(res.data)) return { esito: 'Pochi dati su tratta e merce: controlla e, se serve, apri tu la pratica' };
+  const nota = res.fallback ? SENZA_AI : '';
+  if (!manuale && !eRichiesta(res.data)) return { esito: `Pochi dati su tratta e merce: controlla e, se serve, apri tu la pratica${nota}` };
   const base = praticaFromRfq(res.data, m.mittente ?? undefined, (await getAzienda(k.d)).paese);
   const praticaId = await createPratica(k.d, { ...base, direzione: m.direzione ?? base.direzione, origineRichiesta: 'email' });
   await k.d.batch([
@@ -192,13 +197,13 @@ async function procedi(k: Contesto, m: Mail, manuale: boolean): Promise<Esito> {
     k.d.update(emailInbox).set({ praticaId, clienteId: clienteDellaPratica(praticaId) }).where(eq(emailInbox.id, m.id)),
     k.d.insert(documenti).values({ praticaId, tipo: 'rfq_email', nomeFile: `${m.oggetto || 'email'}.txt`, mime: 'text/plain', dimensione: m.corpo!.length, estratto: { testo: m.corpo, mittente: m.mittente } }),
   ]);
-  if (k.livello !== 'offerta') return { praticaId, esito: 'Pratica aperta in bozza' };
+  if (k.livello !== 'offerta') return { praticaId, esito: `Pratica aperta in bozza${nota}` };
   const p = (await k.d.select().from(pratiche).where(eq(pratiche.id, praticaId)).get())!;
   try {
-    return { praticaId, esito: await preparaOfferta(k, p) };
+    return { praticaId, esito: (await preparaOfferta(k, p)) + nota };
   } catch (e) {
     console.error('Offerta automatica', e);
-    return { praticaId, esito: `Pratica aperta in bozza. Preventivo non riuscito: ${(e as Error).message.slice(0, 150)}` };
+    return { praticaId, esito: `Pratica aperta in bozza. Preventivo non riuscito: ${(e as Error).message.slice(0, 150)}${nota}` };
   }
 }
 

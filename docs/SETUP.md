@@ -23,7 +23,7 @@ npx wrangler secret put OPENAI_API_KEY
 npx wrangler secret put GEMINI_API_KEY
 ```
 
-Bastano quelle dei provider che usi. In *Impostazioni → Chi fa cosa* scegli il modello per ogni compito; se manca la chiave del provider scelto l'app usa il parser a regole e lo segnala.
+Bastano quelle dei provider che usi. In *Impostazioni → Chi fa cosa* scegli il modello per ogni compito; se manca la chiave del provider scelto l'app usa un altro provider configurato, con un modello dello stesso livello. Senza alcuna chiave usa il parser a regole e lo segnala, anche nell'esito delle mail.
 
 ## 3. Gmail (lettura automatica delle richieste)
 
