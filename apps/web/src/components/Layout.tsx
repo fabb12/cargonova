@@ -117,7 +117,7 @@ export function Layout() {
             {utente.nome.charAt(0).toUpperCase() || <UserRound size={16} />}
           </NavLink>
         </header>
-        <main className="mx-auto max-w-[1240px] px-4 pb-28 pt-6 md:px-8 md:pb-12 md:pt-10">
+        <main className="px-4 pb-28 pt-6 md:px-8 md:pb-12 md:pt-10 2xl:px-10">
           <Outlet />
         </main>
         <OffertaAccettata />

@@ -19,7 +19,7 @@ export function DashboardPage() {
 
   return (
     <>
-      <section className="sea relative -mx-4 -mt-6 mb-8 overflow-hidden px-4 pb-8 pt-7 text-white md:-mx-8 md:-mt-10 md:rounded-b-[28px] md:px-8 md:pt-10">
+      <section className="sea relative -mx-4 -mt-6 mb-8 overflow-hidden px-4 pb-8 pt-7 text-white md:-mx-8 md:-mt-10 md:rounded-b-[28px] md:px-8 md:pt-10 2xl:-mx-10 2xl:px-10">
         <svg className="pointer-events-none absolute inset-x-0 bottom-0 h-16 w-full opacity-25" viewBox="0 0 1200 80" preserveAspectRatio="none" aria-hidden>
           <path d="M0 50 C150 20 300 80 450 50 S750 20 900 50 S1100 70 1200 45 V80 H0Z" fill="#7CC8EF" />
           <path d="M0 62 C200 40 350 85 520 60 S820 38 1000 62 S1150 70 1200 60 V80 H0Z" fill="#fff" opacity="0.35" />
@@ -56,25 +56,29 @@ export function DashboardPage() {
             </div>
             <Pipeline levels={d.livelli} selected={level} onSelect={setLevel} />
           </section>
-
-          <div className="mb-10 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
-            <Attention items={d.attenzione} />
-            <Agenda items={d.agenda} />
-          </div>
         </>
       )}
 
-      <section>
-        <div className="mb-3 flex items-baseline justify-between">
-          <h2 className="text-[17px] font-bold">{phase ? `Spedizioni in fase ${phase.area}` : 'Tutte le spedizioni'}</h2>
-          {level && (
-            <button className="text-sm font-semibold text-pine underline" onClick={() => setLevel(undefined)}>
-              Mostra tutte
-            </button>
-          )}
-        </div>
-        {list.loading && !list.data ? <Spinner label="Carico le spedizioni" /> : <Manifest rows={list.data ?? []} />}
-      </section>
+      <div className="3xl:grid 3xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] 3xl:items-start 3xl:gap-8">
+        {d && (
+          <div className="mb-10 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] 3xl:mb-0 3xl:mt-[38px] 3xl:grid-cols-1">
+            <Attention items={d.attenzione} />
+            <Agenda items={d.agenda} />
+          </div>
+        )}
+
+        <section className="min-w-0 3xl:col-start-2">
+          <div className="mb-3 flex items-baseline justify-between">
+            <h2 className="text-[17px] font-bold">{phase ? `Spedizioni in fase ${phase.area}` : 'Tutte le spedizioni'}</h2>
+            {level && (
+              <button className="text-sm font-semibold text-pine underline" onClick={() => setLevel(undefined)}>
+                Mostra tutte
+              </button>
+            )}
+          </div>
+          {list.loading && !list.data ? <Spinner label="Carico le spedizioni" /> : <Manifest rows={list.data ?? []} />}
+        </section>
+      </div>
     </>
   );
 }
