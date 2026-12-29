@@ -281,7 +281,14 @@ export interface Settings {
     /** L'AI valuta anche le mail dubbie di chi non è in anagrafica */
     valutaTutti: boolean;
   };
-  connettori: { noli: 'simulato' | 'off'; cargowise: 'simulato' | 'off'; vettori: { id: string; nome: string }[]; /** Chiavi presenti: il valore non lascia il server */ tracking: { adsb: boolean; ais: boolean } };
+  connettori: { noli: 'simulato' | 'off'; cargowise: 'simulato' | 'off'; vettori: { id: string; nome: string }[]; /** Chiavi presenti: il valore non lascia il server */ tracking: { adsb: boolean; ais: boolean }; credenziali: Credenziali };
+}
+
+/** Password, chiavi e segreti: si sa solo se ci sono */
+export interface Credenziali {
+  cifrate: boolean;
+  cargowise: { url: string; utente: string; password: boolean; enterprise: string; server: string; company: string } | null;
+  vettori: { id: string; nome: string; url: string; chiave: boolean; segreto: boolean }[];
 }
 
 export type TaskRun<T> =
@@ -346,6 +353,11 @@ export const api = {
   unisciCliente: (id: string, con: string) => req<{ id: string }>('POST', `/clienti/${id}/unisci`, { con }),
   settings: () => req<Settings>('GET', '/settings'),
   saveSetting: (key: string, value: unknown) => req<{ ok: true }>('PUT', `/settings/${key}`, value),
+  salvaCargoWise: (b: Record<string, string | undefined>) => req<Credenziali>('PUT', '/credenziali/cargowise', b),
+  togliCargoWise: () => req<Credenziali>('DELETE', '/credenziali/cargowise'),
+  provaCargoWise: () => req<{ ok: boolean; messaggio: string }>('POST', '/credenziali/cargowise/prova'),
+  salvaVettore: (b: Record<string, string | undefined>, id?: string) => req<Credenziali>(id ? 'PUT' : 'POST', `/credenziali/vettori${id ? `/${id}` : ''}`, b),
+  togliVettore: (id: string) => req<Credenziali>('DELETE', `/credenziali/vettori/${id}`),
   models: (provider: string) => req<{ live: boolean; models: { id: string; label: string }[]; error?: string }>('GET', `/llm/models/${provider}`),
   providers: () => req<(ProviderInfo & { configured: boolean })[]>('GET', '/llm/providers'),
   testLlm: (provider: string, model: string) => req<{ ok: boolean; text?: string; latencyMs?: number; error?: string }>('POST', '/llm/test', { provider, model }),

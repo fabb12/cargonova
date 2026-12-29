@@ -1,6 +1,7 @@
 import { Check, Plug } from 'lucide-react';
 import { useState } from 'react';
 import { api, type Settings } from '../api';
+import { CredenzialiCargoWise, CredenzialiVettori } from './CredenzialiApi';
 import { useToast } from './ui';
 
 type Modo = 'simulato' | 'off';
@@ -10,6 +11,7 @@ export function Connettori({ iniziali, isAdmin }: { iniziali: Settings['connetto
   const toast = useToast();
   const [v, setV] = useState({ noli: iniziali.noli, cargowise: iniziali.cargowise });
   const collegati = iniziali.vettori;
+  const [cred, setCred] = useState(iniziali.credenziali);
 
   async function cambia(k: 'noli' | 'cargowise', modo: Modo) {
     const prima = v;
@@ -25,13 +27,17 @@ export function Connettori({ iniziali, isAdmin }: { iniziali: Settings['connetto
   }
 
   const schede = [
-    { k: 'noli' as const, titolo: 'Noli dei vettori', testo: 'Tariffe per il preventivo (step 2). I prezzi finti marcano l’offerta in PDF come «di prova».', stato: collegati.length ? `Collegati: ${collegati.map((x) => x.nome).join(', ')}` : 'API da collegare', bloccato: collegati.length > 0 },
-    { k: 'cargowise' as const, titolo: 'CargoWise', testo: "Conferma d'ordine, booking, documenti e fatture dopo l'accettazione dell'offerta (step 4-14).", stato: 'API da collegare', bloccato: false },
+    { k: 'noli' as const, titolo: 'Noli dei vettori', testo: 'Tariffe per il preventivo (step 2). I prezzi finti marcano l’offerta in PDF come «di prova».', stato: collegati.length ? `Collegati: ${collegati.map((x) => x.nome).join(', ')}` : cred.vettori.length ? 'Credenziali salvate, collegamento da attivare' : 'API da collegare', bloccato: collegati.length > 0 },
+    { k: 'cargowise' as const, titolo: 'CargoWise', testo: "Conferma d'ordine, booking, documenti e fatture dopo l'accettazione dell'offerta (step 4-14).", stato: cred.cargowise ? 'Credenziali salvate, collegamento da attivare' : 'API da collegare', bloccato: false },
   ];
   return (
     <section className="mb-10">
       <h2 className="text-[19px] font-bold">Collegamenti esterni</h2>
       <p className="mb-3 text-[14px] text-muted">Finché le API non sono collegate puoi provare tutto l’iter con dati finti, sempre riconoscibili ed eliminabili.</p>
+      <p className="mb-3 text-[13px] text-muted">
+        Qui puoi già salvare le credenziali di CargoWise e dei vettori: da sole non attivano lo scambio dei dati, che parte quando il collegamento è pronto.{' '}
+        {cred.cifrate ? 'Password e chiavi sono cifrate e non si possono rileggere.' : 'Password e chiavi non si possono rileggere dall’app, ma nel database non sono ancora cifrate: per cifrarle aggiungi il secret CREDENZIALI_SECRET al Worker e salvale di nuovo.'}
+      </p>
       <div className="grid gap-3 md:grid-cols-2">
         {schede.map((s) => (
           <div key={s.k} className="panel flex flex-col p-4">
@@ -42,6 +48,7 @@ export function Connettori({ iniziali, isAdmin }: { iniziali: Settings['connetto
               </span>
             </div>
             <p className="mb-3 mt-1 text-[13px] text-muted">{s.testo}</p>
+            {s.k === 'noli' ? <CredenzialiVettori cred={cred} onChanged={setCred} isAdmin={isAdmin} /> : <CredenzialiCargoWise cred={cred} onChanged={setCred} isAdmin={isAdmin} />}
             <label className="mt-auto flex items-center gap-2 text-sm font-semibold">
               <input type="checkbox" className="h-4 w-4 accent-pine" checked={v[s.k] === 'simulato' && !s.bloccato} disabled={!isAdmin || s.bloccato} onChange={(e) => cambia(s.k, e.target.checked ? 'simulato' : 'off')} />
               Usa dati simulati

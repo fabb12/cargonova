@@ -4,6 +4,7 @@
  * da Google. In alternativa valgono i refresh token salvati come secret (caselle import ed export).
  * La posta non viene mai modificata: si legge e, su richiesta dell'operatore, si creano bozze.
  */
+import { cifra as cifraCon, decifra as decifraCon } from './cifra';
 import { creaMime, type Direzione, type Part } from '@cargonova/core';
 import { eq, sql } from 'drizzle-orm';
 import type { DB } from './db/client';
@@ -64,22 +65,9 @@ export const oauthPronto = (env: Env) => Boolean(env.GMAIL_CLIENT_ID && env.GMAI
 
 /* ------------------------------- token cifrato ------------------------------- */
 
-const b64 = (b: Uint8Array) => btoa(String.fromCharCode(...b));
-const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
-
 /** La chiave deriva da un secret del Worker: chi legge solo il database non può usare il token. */
-async function chiaveAes(env: Env) {
-  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(env.GMAIL_CLIENT_SECRET!), 'HKDF', false, ['deriveKey']);
-  return crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(), info: new TextEncoder().encode('cargonova/gmail') }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
-}
-async function cifra(env: Env, testo: string) {
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  return `${b64(iv)}.${b64(new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await chiaveAes(env), new TextEncoder().encode(testo))))}`;
-}
-async function decifra(env: Env, s: string) {
-  const [iv, dati] = s.split('.');
-  return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(iv) }, await chiaveAes(env), unb64(dati)));
-}
+const cifra = (env: Env, testo: string) => cifraCon(env.GMAIL_CLIENT_SECRET!, 'gmail', testo);
+const decifra = (env: Env, s: string) => decifraCon(env.GMAIL_CLIENT_SECRET!, 'gmail', s);
 
 /* ---------------------------------- account ---------------------------------- */
 

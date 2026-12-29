@@ -11,4 +11,6 @@ GMAIL_REFRESH_TOKEN_EXPORT=
 # Facoltativi: cambi XE (senza chiavi si usano i cambi BCE)
 XE_ACCOUNT_ID=
 XE_API_KEY=
+# Facoltativo: cifra le credenziali di CargoWise e dei vettori (altrimenti si usa GMAIL_CLIENT_SECRET)
+CREDENZIALI_SECRET=
 # APP_TOKEN=una-stringa-lunga-casuale
