@@ -31,7 +31,10 @@ export function chargeableWeight(mode: TransportMode, grossKg: number, cbm: numb
 
 export type Basis = 'per_kg' | 'per_cbm' | 'per_unit' | 'flat' | 'percent_of_value' | 'percent_of_freight';
 export type CostCategory = 'freight' | 'origin' | 'destination' | 'customs' | 'insurance' | 'transport' | 'other';
-export type CostSource = 'api' | 'listino' | 'manuale' | 'llm' | 'griglia';
+export const CATEGORY_LABELS: Record<CostCategory, string> = { freight: 'Nolo', origin: 'Origine', destination: 'Destino', customs: 'Dogana', insurance: 'Assicurazione', transport: 'Trasporto', other: 'Altro' };
+/** Voci con cui l'offerta aerea viene presentata al cliente: A nolo, B sbarco, C consegna (+ eventuali servizi). */
+export type GruppoAereo = 'nolo' | 'sbarco' | 'consegna' | 'altro';
+export type CostSource = 'api' | 'listino' | 'manuale' | 'llm' | 'griglia' | 'simulato';
 
 export interface CostLine {
   code: string;
@@ -46,6 +49,8 @@ export interface CostLine {
   source: CostSource;
   /** Se false la voce è un costo passante non soggetto a margine (es. dazi). */
   marginable?: boolean;
+  /** Solo aereo: voce dell'offerta in cui confluisce il costo. Se assente si deduce dalla categoria. */
+  gruppo?: GruppoAereo;
 }
 
 export interface QuoteInput {
@@ -59,7 +64,13 @@ export interface QuoteInput {
   fx: Record<Currency, number>;
   marginPct: number;
   minMargin?: number;
+  /** Importo addizionale fisso, in quoteCurrency, sommato al margine percentuale. */
+  marginFixed?: number;
+  /** Maggiorazione prudenziale sul cambio, in % (es. 2 → tasso × 1,02). Vale solo per i costi in valuta estera. */
+  fxMarkupPct?: number;
   lines: CostLine[];
+  /** Vettore scelto tra i noli proposti: ritorna nel booking */
+  vettore?: string;
 }
 
 export interface PricedLine extends CostLine {
@@ -75,6 +86,9 @@ export interface QuoteResult {
   costTotal: number;
   marginableTotal: number;
   margin: number;
+  /** Margine totale in % sui costi e sul prezzo di vendita */
+  marginOnCostPct: number;
+  marginOnSellPct: number;
   sellTotal: number;
   currency: Currency;
   warnings: string[];
@@ -87,9 +101,22 @@ export function round(n: number, d = 2): number {
 
 export function fxRate(from: Currency, to: Currency, fx: Record<Currency, number>): number {
   if (from === to) return 1;
-  if (fx[from] !== undefined) return fx[from];
-  if (fx[to] !== undefined) return 1 / fx[to];
+  // Entrambe le valute sono quotate contro la stessa base: tasso incrociato
+  // (un tasso a zero vale come mancante: altrimenti il costo sparirebbe dal totale)
+  if (fx[from] && fx[to]) return fx[from] / fx[to];
+  if (fx[from]) return fx[from];
+  if (fx[to]) return 1 / fx[to];
   throw new Error(`Tasso di cambio mancante ${from}→${to}`);
+}
+
+/** Riesprime i tassi (valore di 1 unità in `base`) rispetto a una nuova valuta base. Vuoto se manca il tasso. */
+export function rebaseFx(fx: Record<Currency, number>, base: Currency, nuova: Currency): Record<Currency, number> {
+  if (base === nuova) return fx;
+  const k = fx[nuova];
+  if (!k) return {};
+  const out: Record<Currency, number> = { [base]: round(1 / k, 6) };
+  for (const [c, r] of Object.entries(fx)) if (c !== nuova) out[c] = round(r / k, 6);
+  return out;
 }
 
 export function priceQuote(input: QuoteInput): QuoteResult {
@@ -97,6 +124,7 @@ export function priceQuote(input: QuoteInput): QuoteResult {
   const kg = chargeableWeight(input.mode, input.grossKg, input.cbm);
   const priced: PricedLine[] = [];
   let freightQuote = 0;
+  const markup = 1 + (input.fxMarkupPct ?? 0) / 100;
 
   // Prima i noli (servono per le percentuali sul nolo)
   const ordered = [...input.lines].sort((a, b) => Number(a.basis === 'percent_of_freight') - Number(b.basis === 'percent_of_freight'));
@@ -104,7 +132,7 @@ export function priceQuote(input: QuoteInput): QuoteResult {
   for (const l of ordered) {
     let rate: number;
     try {
-      rate = fxRate(l.currency, input.quoteCurrency, input.fx);
+      rate = l.currency === input.quoteCurrency ? 1 : fxRate(l.currency, input.quoteCurrency, input.fx) * markup;
     } catch (e) {
       warnings.push(`${l.label}: ${(e as Error).message}`);
       continue;
@@ -162,6 +190,8 @@ export function priceQuote(input: QuoteInput): QuoteResult {
   }
   let margin = (marginableTotal * input.marginPct) / 100;
   if (input.minMargin !== undefined && margin < input.minMargin) margin = input.minMargin;
+  margin += input.marginFixed ?? 0;
+  const sell = costTotal + margin;
 
   return {
     chargeableKg: kg,
@@ -170,7 +200,9 @@ export function priceQuote(input: QuoteInput): QuoteResult {
     costTotal: round(costTotal),
     marginableTotal: round(marginableTotal),
     margin: round(margin),
-    sellTotal: round(costTotal + margin),
+    marginOnCostPct: costTotal ? round((margin / costTotal) * 100, 1) : 0,
+    marginOnSellPct: sell ? round((margin / sell) * 100, 1) : 0,
+    sellTotal: round(sell),
     currency: input.quoteCurrency,
     warnings,
   };

@@ -12,6 +12,8 @@ npm run deploy
 
 L'app sarà su `https://cargonova.<tuo-account>.workers.dev`.
 
+**Aggiornamenti**: se una versione contiene nuove migrazioni, applica prima `npm run db:migrate:remote -w apps/api` e poi `npm run deploy`. La migrazione `0002` aggiunge offerte, direzione import/export e controllo fatture senza toccare i dati esistenti; la `0003` aggiunge il registro degli eventi CargoWise e i riferimenti sui documenti.
+
 ## 2. Chiavi API (secret, mai nel codice)
 
 ```bash
@@ -38,14 +40,47 @@ npx wrangler secret put GMAIL_REFRESH_TOKEN
 # facoltativo: npx wrangler secret put GMAIL_QUERY   (default: in:inbox is:unread)
 ```
 
+**Caselle import ed export separate** (facoltativo): ripeti il punto 4 accedendo con ciascuna casella e salva i token dedicati. Le mail arrivano già classificate; con una sola casella la direzione si ricava dagli indirizzi `import`/`export` o dalla tratta.
+
+```bash
+npx wrangler secret put GMAIL_REFRESH_TOKEN_IMPORT
+npx wrangler secret put GMAIL_REFRESH_TOKEN_EXPORT
+```
+
+Con Gmail collegato, «Prepara mail» crea una **bozza con il PDF allegato**; l'invio resta manuale. Senza Gmail si scarica un file `.eml` da aprire con Outlook, Apple Mail o Thunderbird.
+
 Il Cron Trigger controlla la casella ogni 5 minuti; dall'Inbox puoi anche forzare il controllo.
 
 ## 4. Proteggere l'accesso
 
 - **Consigliato**: Cloudflare Zero Trust → Access → applicazione self-hosted sul dominio del Worker, con login via email o Google.
+- **Importante per «Accetta offerta»**: i clienti non hanno un account, quindi il percorso `/api/public/*` deve restare raggiungibile. In Access crea una seconda applicazione self-hosted sullo stesso dominio con percorso `api/public` e criterio **Bypass → Everyone**. La pagina mostra solo l'offerta del link ricevuto, che contiene un codice casuale.
 - **Per la PoC**: `npx wrangler secret put APP_TOKEN` e nella PWA salva lo stesso valore in `localStorage['cn.appToken']`.
 
-## 5. Modelli locali
+## 5. Carta intestata e offerte
+
+In *Impostazioni → Carta intestata e offerte* inserisci logo e dati dell'azienda, oppure carica la carta intestata completa in A4 (PDF, PNG o JPG fino a 1 MB) e regola i margini in alto e in basso. Lì si modificano anche condizioni, validità e transit time predefinito. «Anteprima» mostra il risultato.
+
+## 6. Cambi
+
+Senza configurazione si usano i cambi di riferimento BCE (servizio Frankfurter). Con un account XE Currency Data:
+
+```bash
+npx wrangler secret put XE_ACCOUNT_ID
+npx wrangler secret put XE_API_KEY
+```
+
+Se il servizio non risponde valgono gli ultimi cambi letti o quelli scritti in Impostazioni. La fonte è sempre indicata nel preventivo e ogni cambio si può correggere a mano, per esempio con il valore OANDA.
+
+## 7. Noli dei vettori e CargoWise
+
+In *Impostazioni → Collegamenti esterni* si accendono o spengono i due simulatori (accesi di partenza). Le offerte calcolate con noli finti riportano «OFFERTA DI PROVA» nel PDF e nella pagina di accettazione e `[PROVA]` nell'oggetto della mail. In una pratica, *CargoWise → Azzera la simulazione* elimina solo i dati finti.
+
+**Collegare un vettore**: in `apps/api/src/connettori/noli.ts` scrivi un `FornitoreNoli` che traduce la risposta dell'API in `OffertaNolo`, leggi le credenziali da un secret e aggiungilo a `VETTORI`. Da quel momento il simulatore non viene più usato: tariffe vere e finte non si mescolano.
+
+**Collegare CargoWise**: resta da scrivere la ricezione dei messaggi e l'invio dei documenti. Il messaggio ricevuto va tradotto in `AggiornamentoCw` e passato ad `applicaAggiornamento` (`apps/api/src/connettori/cargowise.ts`), che scrive dati, documenti e fatture, scarta i doppioni e fa avanzare gli step. Servono da CargoWise: modulo di integrazione attivo (eAdaptor), indirizzo e credenziali, specifiche dei messaggi, codici azienda e corrispondenza dei tipi di documento e delle voci di costo.
+
+## 8. Modelli locali
 
 Esempio con Ollama:
 

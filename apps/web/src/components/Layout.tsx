@@ -1,5 +1,6 @@
 import { Calculator, FilePlus2, Inbox, LayoutDashboard, ListChecks, LogOut, Settings, UserRound, Users, WifiOff } from 'lucide-react';
 import { useAuth } from '../auth';
+import { OffertaAccettata } from './OffertaAccettata';
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet } from 'react-router';
 
@@ -119,6 +120,7 @@ export function Layout() {
         <main className="mx-auto max-w-[1240px] px-4 pb-28 pt-6 md:px-8 md:pb-12 md:pt-10">
           <Outlet />
         </main>
+        <OffertaAccettata />
       </div>
 
       <nav

@@ -1,5 +1,5 @@
-import { ACTOR_LABELS, MODE_LABELS, type Actor, type TransportMode } from '@cargonova/core';
-import { Bot, Database, Eye, Plane, Plug, Ship, Truck, User, Zap, Container, LoaderCircle } from 'lucide-react';
+import { ACTOR_LABELS, DIREZIONE_LABELS, MACROS, MODE_LABELS, type Actor, type TransportMode } from '@cargonova/core';
+import { Bot, Database, Eye, Plane, Plug, Ship, Truck, User, X, Zap, Container, LoaderCircle } from 'lucide-react';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 
 /* ------------------------------ dati asincroni ------------------------------ */
@@ -184,4 +184,65 @@ export function EngineNote({ provider, model, fallback }: { provider?: string; m
 export function ask(msg: string): boolean {
   if (import.meta.env.VITE_DEMO === '1') return true;
   return window.confirm(msg);
+}
+
+/* ------------------------------ macro divisione ----------------------------- */
+
+const MACRO_ICON = { mare: Ship, aereo: Plane, terra: Truck };
+
+/** Mare / Aereo / Terra, con conteggi facoltativi. Stringa vuota = tutte. */
+export function MacroTabs({ value, onChange, counts, tutte = true }: { value: string; onChange: (v: string) => void; counts?: Record<string, number>; tutte?: boolean }) {
+  return (
+    <div role="group" aria-label="Divisione" className={`grid w-full gap-1 rounded-xl bg-mint p-1 sm:inline-grid sm:w-auto ${tutte ? 'grid-cols-4' : 'grid-cols-3'}`}>
+      {[...(tutte ? [{ id: '', label: 'Tutte' }] : []), ...MACROS].map((m) => {
+        const Icon = MACRO_ICON[m.id as keyof typeof MACRO_ICON];
+        const on = value === m.id;
+        return (
+          <button key={m.id} type="button" aria-pressed={on} onClick={() => onChange(m.id)} className={`inline-flex items-center justify-center gap-2 rounded-lg px-2 py-2 text-[14px] font-semibold sm:px-4 ${on ? 'bg-white text-ink shadow-sm' : 'text-muted hover:text-ink'}`}>
+            {Icon && <Icon size={16} aria-hidden />}
+            {m.label}
+            {counts && m.id && <span className="num text-[12px] text-muted">{counts[m.id] ?? 0}</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function DirezioneTag({ direzione }: { direzione?: 'import' | 'export' | null }) {
+  if (!direzione) return null;
+  return <span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${direzione === 'import' ? 'bg-sky-50 text-harbor' : 'bg-orange-50 text-orange-800'}`}>{DIREZIONE_LABELS[direzione]}</span>;
+}
+
+/** Segnala i dati finti prodotti dai simulatori. */
+export function SimulatoTag() {
+  return <span className="rounded bg-orange-100 px-1.5 py-0.5 text-[11px] font-bold text-orange-800">Dati simulati</span>;
+}
+
+/** Finestra modale nativa: gestisce da sola focus, Esc e sfondo. */
+export function Modal({ title, onClose, children, wide = false }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = ref.current;
+    if (d && !d.open) d.showModal();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      aria-label={title}
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+      className={`m-auto max-h-[92dvh] w-[calc(100%-2rem)] overflow-auto rounded-2xl bg-white p-0 text-ink shadow-2xl backdrop:bg-ink/50 ${wide ? 'max-w-4xl' : 'max-w-xl'}`}
+    >
+      <div className="flex items-center justify-between gap-4 border-b border-rule px-5 py-3">
+        <h2 className="text-[18px] font-bold">{title}</h2>
+        <button type="button" onClick={onClose} className="rounded-lg p-1.5 text-muted hover:bg-mint hover:text-ink" aria-label="Chiudi">
+          <X size={18} />
+        </button>
+      </div>
+      <div className="p-5">{children}</div>
+    </dialog>
+  );
 }

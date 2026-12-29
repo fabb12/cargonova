@@ -2,7 +2,7 @@ import { STEPS } from '@cargonova/core';
 import { AlertTriangle } from 'lucide-react';
 import { Link } from 'react-router';
 import type { Pratica } from '../api';
-import { Lane, ModeIcon, fmtNum, modeLabel, money } from './ui';
+import { DirezioneTag, Lane, ModeIcon, fmtNum, modeLabel, money } from './ui';
 
 export { PhaseProgress as StepTicks } from './Phases';
 import { PhaseProgress } from './Phases';
@@ -31,6 +31,7 @@ export function Manifest({ rows }: { rows: Pratica[] }) {
             <th className="px-4 py-2.5 font-semibold">Tratta</th>
             <th className="px-4 py-2.5 font-semibold">Merce</th>
             <th className="px-4 py-2.5 font-semibold">Fase</th>
+            <th className="px-4 py-2.5 text-right font-semibold">Costo</th>
             <th className="px-4 py-2.5 text-right font-semibold">Offerta</th>
           </tr>
         </thead>
@@ -55,7 +56,7 @@ export function Manifest({ rows }: { rows: Pratica[] }) {
                     <Lane from={p.origine} to={p.destinazione} />
                   </span>
                   <div className="text-[12px] text-muted">
-                    {modeLabel(p.modalita)} · {p.incoterm ?? 'Incoterm ?'}
+                    <DirezioneTag direzione={p.direzione} /> {modeLabel(p.modalita)} · {p.incoterm ?? 'Incoterm ?'}
                   </div>
                 </td>
                 <td className="block px-4 md:table-cell md:py-3">
@@ -71,7 +72,18 @@ export function Manifest({ rows }: { rows: Pratica[] }) {
                   <PhaseProgress done={done} />
                   <div className="mt-0.5 text-[12px] text-muted">{next ? `Prossimo: ${next.title}` : 'Pratica chiusa'}</div>
                 </td>
-                <td className="num block px-4 pb-3 font-semibold md:table-cell md:py-3 md:text-right">{money(p.totaleOfferta, p.valuta)}</td>
+                <td className="num block px-4 md:table-cell md:py-3 md:text-right">
+                  <span className="mr-1 text-[12px] text-muted md:hidden">Costo</span>
+                  {money(p.costoPreventivo, p.valuta)}
+                  {p.costoConsuntivo != null && (
+                    <div className={`text-[12px] ${p.costoPreventivo != null && p.costoConsuntivo > p.costoPreventivo ? 'text-red-700' : 'text-muted'}`}>fatture {money(p.costoConsuntivo, p.valuta)}</div>
+                  )}
+                </td>
+                <td className="num block px-4 pb-3 md:table-cell md:py-3 md:text-right">
+                  <span className="mr-1 text-[12px] text-muted md:hidden">Offerta</span>
+                  <span className="font-semibold">{money(p.totaleOfferta, p.valuta)}</span>
+                  {p.totaleOfferta != null && p.costoPreventivo != null && <div className={`text-[12px] ${p.totaleOfferta < p.costoPreventivo ? 'text-red-700' : 'text-pine'}`}>margine {money(p.totaleOfferta - p.costoPreventivo, p.valuta)}</div>}
+                </td>
               </tr>
             );
           })}

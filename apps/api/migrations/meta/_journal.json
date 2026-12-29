@@ -15,6 +15,20 @@
       "when": 1797890077824,
       "tag": "0001_utenti",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1798497372816,
+      "tag": "0002_offerte_direzione_controlli",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1798527709911,
+      "tag": "0003_cargowise",
+      "breakpoints": true
     }
   ]
 }

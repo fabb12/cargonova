@@ -1,7 +1,7 @@
-import { STEPS, currentLevel, fxRate, stepBlockers, type DocType, type PraticaField, type RfqExtraction } from '@cargonova/core';
+import { STEPS, checkFatturePassive, stepAutomatici, currentLevel, direzioneDi, fxRate, stepBlockers, type DocType, type PraticaField, type RfqExtraction } from '@cargonova/core';
 import { and, desc, eq, like, sql } from 'drizzle-orm';
 import type { DB } from './db/client';
-import { checklistStep, documenti, pratiche, vociEconomiche } from './db/schema';
+import { cargowiseEventi, checklistStep, documenti, offerte, pratiche, vociEconomiche } from './db/schema';
 
 export type Pratica = typeof pratiche.$inferSelect;
 
@@ -9,7 +9,8 @@ export async function nextNumeroFile(db: DB): Promise<string> {
   const year = new Date().getUTCFullYear();
   const prefix = `CN-${year}-`;
   const row = await db
-    .select({ n: sql<number>`count(*)` })
+    // Il massimo e non il conteggio: dopo un'eliminazione il conteggio darebbe un numero già usato
+    .select({ n: sql<number | null>`max(cast(substr(${pratiche.numeroFile}, ${prefix.length + 1}) as integer))` })
     .from(pratiche)
     .where(like(pratiche.numeroFile, `${prefix}%`))
     .get();
@@ -26,13 +27,14 @@ export async function createPratica(db: DB, data: Partial<typeof pratiche.$infer
   return id;
 }
 
-export function praticaFromRfq(rfq: RfqExtraction, sourceEmail?: string): Partial<typeof pratiche.$inferInsert> {
+export function praticaFromRfq(rfq: RfqExtraction, sourceEmail?: string, paese?: string): Partial<typeof pratiche.$inferInsert> {
   return {
     stato: 'bozza',
     clienteNome: rfq.customer.name,
     clienteAzienda: rfq.customer.company,
     clienteEmail: rfq.customer.email ?? sourceEmail ?? null,
     modalita: rfq.mode === 'unknown' ? null : rfq.mode,
+    direzione: direzioneDi(rfq.origin.country, rfq.destination.country, paese),
     incoterm: rfq.incoterm,
     origine: rfq.origin,
     destinazione: rfq.destination,
@@ -47,15 +49,17 @@ export function praticaFromRfq(rfq: RfqExtraction, sourceEmail?: string): Partia
 export async function loadPratica(db: DB, id: string) {
   const p = await db.select().from(pratiche).where(eq(pratiche.id, id)).get();
   if (!p) return null;
-  const [steps, docs, voci] = await Promise.all([
+  const [steps, docs, voci, off, eventi] = await Promise.all([
     db.select().from(checklistStep).where(eq(checklistStep.praticaId, id)).orderBy(checklistStep.step).all(),
     db.select().from(documenti).where(eq(documenti.praticaId, id)).orderBy(desc(documenti.createdAt)).all(),
     db.select().from(vociEconomiche).where(eq(vociEconomiche.praticaId, id)).orderBy(vociEconomiche.createdAt).all(),
+    db.select().from(offerte).where(eq(offerte.praticaId, id)).orderBy(desc(offerte.revisione)).all(),
+    db.select().from(cargowiseEventi).where(eq(cargowiseEventi.praticaId, id)).orderBy(cargowiseEventi.createdAt).all(),
   ]);
   const completed = steps.filter((s) => s.stato === 'completato').map((s) => s.step);
   const ctx = gateContext(p, completed, docs);
   const blockers = Object.fromEntries(STEPS.map((s) => [s.n, completed.includes(s.n) ? [] : stepBlockers(s.n, ctx)]));
-  return { pratica: p, steps, documenti: docs, voci, blockers, pl: profitAndLoss(voci) };
+  return { pratica: p, steps, eventi, documenti: docs, voci, blockers, pl: profitAndLoss(voci), offerte: off, checkFatture: checkFatturePassive(voci, docs, { valuta: p.valuta }) };
 }
 
 export function gateContext(p: Pratica, completedSteps: number[], docs: { tipo: string }[]) {
@@ -71,6 +75,7 @@ export function gateContext(p: Pratica, completedSteps: number[], docs: { tipo: 
     etd: p.etd,
     atd: p.atd,
     ata: p.ata,
+    fatture_verificate: p.fattureVerificateAt,
   };
   return { completedSteps, documents: docs.map((d) => ({ tipo: d.tipo as DocType })), fields };
 }
@@ -110,6 +115,28 @@ export async function completeStep(db: DB, praticaId: string, stepN: number, by:
       .where(eq(pratiche.id, praticaId)),
   ]);
   return { ok: true as const };
+}
+
+/** Istruzioni per chiudere più step insieme, da eseguire in un unico batch. */
+export function chiudiStep(db: DB, p: Pratica, completati: number[], nuovi: number[], by: (step: number) => string) {
+  const level = currentLevel([...completati, ...nuovi]);
+  const quando = new Date().toISOString();
+  return [
+    ...nuovi.map((n) => db.update(checklistStep).set({ stato: 'completato' as const, completatoAt: quando, completatoDa: by(n) }).where(and(eq(checklistStep.praticaId, p.id), eq(checklistStep.step, n)))),
+    db.update(pratiche).set({ livello: Math.min(level, 5), stato: 'attiva' as const }).where(eq(pratiche.id, p.id)),
+  ];
+}
+
+/** Chiude gli step già coperti dall'accettazione del cliente o dagli eventi CargoWise ricevuti. */
+export async function avanza(db: DB, praticaId: string) {
+  const data = await loadPratica(db, praticaId);
+  if (!data || ['chiusa', 'persa'].includes(data.pratica.stato)) return data;
+  const fatti = data.steps.filter((s) => s.stato === 'completato').map((s) => s.step);
+  const nuovi = stepAutomatici(gateContext(data.pratica, fatti, data.documenti), { eventi: data.eventi.filter((e) => e.direzione === 'in').map((e) => e.evento), offertaAccettata: data.offerte.some((o) => o.stato === 'accettata') });
+  if (!nuovi.length) return data;
+  const [primo, ...altri] = chiudiStep(db, data.pratica, fatti, nuovi, (n) => (n <= 3 ? 'Offerta accettata' : 'CargoWise'));
+  await db.batch([primo, ...altri]);
+  return loadPratica(db, praticaId);
 }
 
 export async function reopenStep(db: DB, praticaId: string, stepN: number) {

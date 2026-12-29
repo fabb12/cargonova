@@ -9,8 +9,8 @@
 | `process_ai_result`, `/calcola_totale` | `priceQuote` + `buildAirExwZrhLines` | Stesso risultato della v1 (test di parità), più modalità e valute |
 | `calcola_costo_trasporto` (griglia ZRH-Ticino) | `GRID_ZRH_TICINO` + `gridCost` | Griglie configurabili come tariffari |
 | `config.json` (cambio, margine, spese ZRH) | Tabella `impostazioni`, pagina Impostazioni | |
-| SeaRates / DHL, MSC, DCSA (`services.py`) | Da collegare nello sprint 3 (API quotazioni) | I parametri erano fissi o finti nella v1 |
-| Link «Accetta offerta» | Step 3 → 4 del workflow | |
+| SeaRates / DHL, MSC, DCSA (`services.py`) | Da collegare in `connettori/noli.ts`; per ora risponde un simulatore | I parametri erano fissi o finti nella v1 |
+| Link «Accetta offerta» | Comando nel PDF dell'offerta, pagina `/api/public/offerta/:token`, step 3 → 4 del workflow | |
 
 ## Sicurezza
 

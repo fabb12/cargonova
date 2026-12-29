@@ -1,4 +1,4 @@
-import type { Blocker, CarrierQuote, CostLine, Draft, LevelDef, ProviderInfo, QuoteInput, QuoteResult, RfqExtraction, TaskRouting } from './types';
+import type { Azienda, Blocker, EsitoFatture, OffertaDati, OffertaNolo, CarrierQuote, CostLine, Draft, LevelDef, ProviderInfo, QuoteInput, QuoteResult, RfqExtraction, TaskRouting } from './types';
 
 export class ApiError extends Error {
   constructor(message: string, public status: number, public data: any) {
@@ -45,6 +45,7 @@ export interface Pratica {
   clienteAzienda: string | null;
   clienteEmail: string | null;
   modalita: string | null;
+  direzione: 'import' | 'export' | null;
   incoterm: string | null;
   origine: RfqExtraction['origin'] | null;
   destinazione: RfqExtraction['destination'] | null;
@@ -54,6 +55,11 @@ export interface Pratica {
   adr: boolean;
   vettore: string | null;
   bookingRef: string | null;
+  volo: string | null;
+  awb: string | null;
+  preventivo: QuoteInput | null;
+  fattureVerificateAt: string | null;
+  fattureVerificateDa: string | null;
   etd: string | null;
   atd: string | null;
   eta: string | null;
@@ -63,9 +69,12 @@ export interface Pratica {
   rfq: RfqExtraction | null;
   origineRichiesta: string;
   note: string | null;
+  cargowiseId: string | null;
   createdAt: string;
   updatedAt: string;
   stepCompletati?: number;
+  costoPreventivo?: number | null;
+  costoConsuntivo?: number | null;
 }
 
 export interface StepRow {
@@ -86,6 +95,17 @@ export interface Documento {
   storageKey: string | null;
   estratto: Record<string, any> | null;
   estrattoDa: string | null;
+  fonte: 'cargowise' | null;
+  cargowiseRef: string | null;
+  createdAt: string;
+}
+
+export interface EventoCargoWise {
+  id: string;
+  direzione: 'in' | 'out';
+  evento: string;
+  messaggio: string;
+  simulato: boolean;
   createdAt: string;
 }
 
@@ -100,8 +120,44 @@ export interface Voce {
   valuta: string;
   importoPratica: number;
   fornitore: string | null;
+  numeroDocumento: string | null;
   fonte: string;
   extra: boolean;
+}
+
+export interface Offerta {
+  id: string;
+  praticaId: string;
+  numero: string;
+  revisione: number;
+  stato: 'generata' | 'accettata' | 'superata';
+  dati: OffertaDati;
+  costo: number;
+  margine: number;
+  totale: number;
+  valuta: string;
+  validaFino: string;
+  accettataAt: string | null;
+  accettataDa: string | null;
+  accettataVia: 'link' | 'operatore' | null;
+  creataDa: string | null;
+  createdAt: string;
+}
+
+export interface Notifica {
+  id: string;
+  praticaId: string;
+  dati: OffertaDati;
+  accettataDa: string | null;
+  accettataAt: string | null;
+}
+
+export interface Cambi {
+  base: string;
+  rates: Record<string, number>;
+  fonte: 'XE' | 'BCE' | 'manuale' | 'esempio';
+  data: string | null;
+  lettiAt: string | null;
 }
 
 export interface PraticaFull {
@@ -110,6 +166,9 @@ export interface PraticaFull {
   documenti: Documento[];
   voci: Voce[];
   blockers: Record<number, Blocker[]>;
+  offerte: Offerta[];
+  eventi: EventoCargoWise[];
+  checkFatture: EsitoFatture[];
   pl: {
     preventivo: { costi: number; ricavi: number; margine: number };
     consuntivo: { costi: number; ricavi: number; margine: number };
@@ -118,6 +177,7 @@ export interface PraticaFull {
 }
 
 export interface Dashboard {
+  macro: Record<'mare' | 'aereo' | 'terra', number>;
   livelli: (LevelDef & { pratiche: number; steps: number[] })[];
   stati: Record<string, number>;
   attenzione: {
@@ -145,6 +205,9 @@ export interface Dashboard {
   }[];
   kpi: {
     attive: number;
+    inQuotazione: number;
+    inViaggio: number;
+    arrivi: number;
     tempoRispostaRfqOre: number | null;
     winRate: number | null;
     marginePreventivato: number;
@@ -162,14 +225,16 @@ export interface InboxMail {
   corpo: string | null;
   ricevutaAt: string | null;
   stato: 'nuova' | 'elaborata' | 'ignorata' | 'errore';
+  direzione: 'import' | 'export' | null;
   classificazione: 'quotazione_agente' | 'rfq_cliente' | 'altro' | null;
   praticaId: string | null;
 }
 
 export interface Settings {
   llm_routing: TaskRouting;
-  pricing: { quoteCurrency: string; fx: Record<string, number>; marginPct: number; zrh: { transpedDoganaChf: number; speseImportZrhChf: number; taxZrhChf: number } };
-  gmail: { configured: boolean };
+  pricing: { quoteCurrency: string; fx: Record<string, number>; marginPct: number; marginFixed: number; fxMarkupPct: number; zrh: { transpedDoganaChf: number; speseImportZrhChf: number; taxZrhChf: number } };
+  gmail: { configured: boolean; caselle: ('generale' | 'import' | 'export')[] };
+  connettori: { noli: 'simulato' | 'off'; cargowise: 'simulato' | 'off'; vettori: { id: string; nome: string }[] };
 }
 
 export type TaskRun<T> =
@@ -186,7 +251,7 @@ export const api = {
   utenti: () => req<Utente[]>('GET', '/utenti'),
   createUtente: (b: { nome: string; email: string; ruolo: Utente['ruolo']; password: string }) => req<Utente>('POST', '/utenti', b),
   updateUtente: (id: string, b: Partial<Utente> & { password?: string }) => req<Utente>('PATCH', `/utenti/${id}`, b),
-  dashboard: () => req<Dashboard>('GET', '/dashboard'),
+  dashboard: (macro = '') => req<Dashboard>('GET', `/dashboard${macro ? `?macro=${macro}` : ''}`),
   pratiche: (q: Record<string, string> = {}) => req<Pratica[]>('GET', `/pratiche?${new URLSearchParams(q)}`),
   pratica: (id: string) => req<PraticaFull>('GET', `/pratiche/${id}`),
   createPratica: (body: { rfq?: RfqExtraction; rfqText?: string; origine?: string }) => req<{ id: string }>('POST', '/pratiche', body),
@@ -206,6 +271,19 @@ export const api = {
   addVoce: (id: string, v: Partial<Voce>) => req<PraticaFull>('POST', `/pratiche/${id}/voci`, v),
   deleteVoce: (id: string) => req<{ ok: true }>('DELETE', `/voci/${id}`),
   savePreventivo: (id: string, input: QuoteInput) => req<{ quote: QuoteResult; pratica: PraticaFull }>('POST', `/pratiche/${id}/preventivo`, input),
+  noli: (b: { mode: string; grossKg: number; cbm: number; origine?: string | null; destinazione?: string | null }) => req<{ offerte: OffertaNolo[]; simulati: boolean; errori: string[] }>('POST', '/quote/noli', b),
+  cargowiseRicevi: (id: string) => req<{ messaggio: string; pratica: PraticaFull }>('POST', `/pratiche/${id}/cargowise/ricevi`),
+  cargowiseInvia: (id: string) => req<{ messaggio: string; pratica: PraticaFull }>('POST', `/pratiche/${id}/cargowise/invia`),
+  cargowiseAzzera: (id: string) => req<{ messaggio: string; pratica: PraticaFull }>('DELETE', `/pratiche/${id}/cargowise/simulazione`),
+  verificaFatture: (id: string) => req<PraticaFull>('POST', `/pratiche/${id}/verifica-fatture`),
+  creaOfferta: (id: string, b: { validaFino?: string; transitTime?: string; note?: string }) => req<{ offertaId: string; pratica: PraticaFull }>('POST', `/pratiche/${id}/offerte`, b),
+  accettaOfferta: (id: string) => req<PraticaFull>('POST', `/offerte/${id}/accetta`),
+  bozzaGmail: (id: string, b: { to: string; subject: string; body: string; pdf: string; nomeFile: string }) => req<{ ok: true; casella: string }>('POST', `/offerte/${id}/bozza-gmail`, b),
+  notifiche: () => req<Notifica[]>('GET', '/notifiche'),
+  notificaVista: (id: string) => req<{ ok: true }>('POST', `/notifiche/${id}/vista`),
+  azienda: () => req<Azienda>('GET', '/azienda'),
+  salvaAzienda: (a: Azienda) => req<Azienda>('PUT', '/azienda', a),
+  fx: (base: string, aggiorna = false) => req<Cambi>('GET', `/fx?base=${base}${aggiorna ? '&aggiorna=1' : ''}`),
   bozza: (id: string, kind: string) => req<TaskRun<Draft>>('POST', `/pratiche/${id}/bozza`, { kind }),
   crossCheck: (id: string) => req<TaskRun<any>>('POST', `/pratiche/${id}/cross-check`),
   parseRfq: (text: string) => req<TaskRun<RfqExtraction>>('POST', '/rfq/parse', { text }),
@@ -218,7 +296,7 @@ export const api = {
   testLlm: (provider: string, model: string) => req<{ ok: boolean; text?: string; latencyMs?: number; error?: string }>('POST', '/llm/test', { provider, model }),
   usage: () => req<any[]>('GET', '/llm/usage'),
   inbox: () => req<InboxMail[]>('GET', '/inbox'),
-  addInbox: (body: { mittente?: string; oggetto?: string; corpo: string }) => req<InboxMail>('POST', '/inbox', body),
-  pollInbox: () => req<{ lette: number; nuove: number }>('POST', '/inbox/poll'),
+  addInbox: (body: { mittente?: string; oggetto?: string; corpo: string; direzione?: 'import' | 'export' | null }) => req<InboxMail>('POST', '/inbox', body),
+  pollInbox: () => req<{ lette: number; nuove: number; errori?: string[] }>('POST', '/inbox/poll'),
   convertInbox: (id: string) => req<{ id: string } | { clientSide: true }>('POST', `/inbox/${id}/convert`),
 };
