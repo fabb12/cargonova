@@ -91,6 +91,17 @@ describe('offerta PDF e mail', () => {
     const doc = await PDFDocument.load(await offertaPdf(d, { ...DEFAULT_AZIENDA, sfondo }));
     expect(doc.getPageCount()).toBeGreaterThan(1);
   });
+  it('logo: predefinito, sostituito o tolto', async () => {
+    const immagini = async (logo: string | null) => {
+      const doc = await PDFDocument.load(await offertaPdf(dati(), { ...DEFAULT_AZIENDA, logo }));
+      return doc.context.enumerateIndirectObjects().filter(([, o]) => String((o as { dict?: unknown }).dict ?? '').includes('/Subtype /Image')).map(([, o]) => String((o as { dict?: unknown }).dict).match(/\/Width (\d+)/)![1]);
+    };
+    const px = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    expect(await immagini(null)).toContain('669');
+    expect(await immagini(px)).not.toContain('669');
+    expect(await immagini(px)).toContain('1');
+    expect(await immagini('')).toEqual([]);
+  });
   it('mail e messaggio con allegato', () => {
     const m = emailOfferta(dati());
     expect(m.to).toBe('l.zak@mueller.ch');

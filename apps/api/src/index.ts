@@ -194,7 +194,8 @@ const AziendaInput = z.object({
   piede: z.string().max(400),
   validitaGiorni: z.number().int().min(1).max(365),
   transitAereo: z.string().trim().max(80),
-  logo: immagineUrl('image/png|image/jpeg', 420_000, 'Logo'),
+  // Vuoto = nessun logo, null = logo predefinito
+  logo: z.literal('').or(immagineUrl('image/png|image/jpeg', 420_000, 'Logo')),
   sfondo: immagineUrl('application/pdf|image/png|image/jpeg', 1_400_000, 'Carta intestata'),
   margineAltoMm: z.number().min(10).max(120),
   margineBassoMm: z.number().min(10).max(100),

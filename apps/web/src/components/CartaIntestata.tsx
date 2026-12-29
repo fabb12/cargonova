@@ -1,4 +1,4 @@
-import { DEFAULT_AZIENDA, creaOffertaDati, priceQuote, type Azienda } from '@cargonova/core';
+import { DEFAULT_AZIENDA, creaOffertaDati, logoEffettivo, priceQuote, type Azienda } from '@cargonova/core';
 import { Download, Eye, Save, Upload } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
@@ -114,7 +114,7 @@ export function CartaIntestata({ isAdmin }: { isAdmin: boolean }) {
           </label>
           <input id="az-piede" className="field" value={a.piede} onChange={(e) => set({ piede: e.target.value })} placeholder="es. dati societari, coordinate bancarie" />
         </div>
-        <FilePick label="Logo" hint="PNG o JPG, fino a 300 KB" value={a.logo} accept="image/png,image/jpeg" onPick={(f) => file('logo', f, 300 * KB)} onClear={() => set({ logo: null })} />
+        <FilePick label="Logo" hint="PNG o JPG, fino a 300 KB" value={logoEffettivo(a.logo)} accept="image/png,image/jpeg" onPick={(f) => file('logo', f, 300 * KB)} onClear={() => set({ logo: '' })} onReset={a.logo === null ? undefined : () => set({ logo: null })} />
         <FilePick label="Carta intestata completa" hint="PDF, PNG o JPG in A4, fino a 1 MB. Se presente sostituisce logo e dati in testa." value={a.sfondo} accept="application/pdf,image/png,image/jpeg" onPick={(f) => file('sfondo', f, 1000 * KB)} onClear={() => set({ sfondo: null })} />
         {a.sfondo && numero('margineAltoMm', 'Spazio in alto, mm')}
         {a.sfondo && numero('margineBassoMm', 'Spazio in basso, mm')}
@@ -131,11 +131,11 @@ export function CartaIntestata({ isAdmin }: { isAdmin: boolean }) {
   );
 }
 
-function FilePick({ label, hint, value, accept, onPick, onClear }: { label: string; hint: string; value: string | null; accept: string; onPick: (f?: File) => void; onClear: () => void }) {
+function FilePick({ label, hint, value, accept, onPick, onClear, onReset }: { label: string; hint: string; value: string | null; accept: string; onPick: (f?: File) => void; onClear: () => void; /** Torna al file predefinito */ onReset?: () => void }) {
   return (
     <div className="col-span-2">
       <div className="label">{label}</div>
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         {value?.startsWith('data:image') && <img src={value} alt="" className="h-12 max-w-32 rounded border border-rule object-contain" />}
         <label className="btn-ghost cursor-pointer">
           <Upload size={15} aria-hidden /> {value ? 'Sostituisci' : 'Scegli file'}
@@ -153,6 +153,11 @@ function FilePick({ label, hint, value, accept, onPick, onClear }: { label: stri
         {value && (
           <button type="button" className="text-[13px] font-semibold text-muted underline" onClick={onClear}>
             Togli
+          </button>
+        )}
+        {onReset && (
+          <button type="button" className="text-[13px] font-semibold text-muted underline" onClick={onReset}>
+            Usa il predefinito
           </button>
         )}
       </div>

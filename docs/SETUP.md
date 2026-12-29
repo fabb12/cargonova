@@ -72,7 +72,7 @@ Con Gmail collegato, «Prepara mail» crea una **bozza con il PDF allegato**; l'
 
 ## 5. Carta intestata e offerte
 
-In *Impostazioni → Carta intestata e offerte* inserisci logo e dati dell'azienda, oppure carica la carta intestata completa in A4 (PDF, PNG o JPG fino a 1 MB) e regola i margini in alto e in basso. Lì si modificano anche condizioni, validità e transit time predefinito. «Anteprima» mostra il risultato.
+In *Impostazioni → Carta intestata e offerte* inserisci i dati dell'azienda. Il logo predefinito è già presente: si può sostituire, togliere o ripristinare. In alternativa carica la carta intestata completa in A4 (PDF, PNG o JPG fino a 1 MB) e regola i margini in alto e in basso. Lì si modificano anche condizioni, validità e transit time predefinito. «Anteprima» mostra il risultato.
 
 ## 6. Cambi
 

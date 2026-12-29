@@ -20,7 +20,7 @@ export interface Azienda {
   piede: string;
   validitaGiorni: number;
   transitAereo: string;
-  /** Logo (data URL PNG/JPG) usato nell'intestazione composta dall'app */
+  /** Logo (data URL PNG/JPG) dell'intestazione composta dall'app: null = predefinito, '' = nessuno (vedi logo.ts) */
   logo: string | null;
   /** Carta intestata completa (data URL PDF/PNG/JPG, formato A4): se presente fa da sfondo a ogni pagina */
   sfondo: string | null;
