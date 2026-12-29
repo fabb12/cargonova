@@ -2,6 +2,7 @@
  * PDF dell'offerta su carta intestata. Modulo separato (@cargonova/core/pdf): lo carica solo il browser,
  * così il Worker resta leggero e non consuma CPU per impaginare.
  */
+import { logoEffettivo } from './logo';
 import { PDFDocument, PDFName, PDFString, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFEmbeddedPage, type PDFPage } from 'pdf-lib';
 import { DIREZIONE_LABELS } from './macro';
 import { AVVISO_SIMULATA, dataIt, importo, numeroOfferta, type Azienda, type OffertaDati } from './offerta';
@@ -55,7 +56,8 @@ export async function offertaPdf(o: OffertaDati, carta: Pick<Azienda, 'logo' | '
     if (d.mime === 'application/pdf') sfondo = { kind: 'pdf', p: (await doc.embedPdf(d.bytes, [0]))[0] };
     else sfondo = { kind: 'img', p: await immagine(doc, d) };
   }
-  const logo = !sfondo && carta.logo ? await immagine(doc, dataUrl(carta.logo)) : undefined;
+  const urlLogo = sfondo ? null : logoEffettivo(carta.logo);
+  const logo = urlLogo ? await immagine(doc, dataUrl(urlLogo)) : undefined;
 
   const fondo = sfondo ? carta.margineBassoMm * MM : 62;
   let page!: PDFPage;
@@ -102,8 +104,9 @@ export async function offertaPdf(o: OffertaDati, carta: Pick<Azienda, 'logo' | '
     const top = A4[1] - 42;
     let basso = top - 46;
     if (logo) {
-      const k = Math.min(170 / logo.width, 50 / logo.height);
-      page.drawImage(logo, { x: X, y: top - logo.height * k, width: logo.width * k, height: logo.height * k });
+      // Sale nel margine alto: così è leggibile senza togliere spazio al testo
+      const k = Math.min(170 / logo.width, 54 / logo.height);
+      page.drawImage(logo, { x: X, y: top + 10 - logo.height * k, width: logo.width * k, height: logo.height * k });
     } else if (o.azienda.nome) avvolgi(o.azienda.nome, 250, 17, bold).slice(0, 2).forEach((r, i) => testo(r, X, top - 16 - i * 20, 17, bold, BLU));
     const a = o.azienda;
     const righe = [logo ? a.nome : '', a.indirizzo, a.localita, a.piva ? `P. IVA / UID ${a.piva}` : '', [a.telefono, a.email].filter(Boolean).join('  |  '), a.web].filter(Boolean);

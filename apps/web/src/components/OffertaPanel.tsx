@@ -94,7 +94,7 @@ export function OffertaPanel({ data, onChanged }: { data: PraticaFull; onChanged
 
       {azienda.data && !azienda.data.nome && !azienda.data.sfondo && (
         <p className="rounded-md bg-peach px-3 py-2 text-[13px] text-amber">
-          La carta intestata è vuota: <Link to="/impostazioni" className="font-semibold underline">inserisci logo e dati dell’azienda</Link> prima di inviare l’offerta.
+          Nella carta intestata mancano i dati dell’azienda: <Link to="/impostazioni" className="font-semibold underline">inseriscili</Link> prima di inviare l’offerta.
         </p>
       )}
 
