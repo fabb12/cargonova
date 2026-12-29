@@ -1,5 +1,6 @@
 import { t } from '../i18n';
 import { SceltaLinguaMenu } from '../components/Lingua';
+import { SceltaTemaMenu } from '../components/Tema';
 import { LogOut } from 'lucide-react';
 import { useAuth, ChangePasswordForm } from '../auth';
 import { PageHeader, useToast } from '../components/ui';
@@ -10,11 +11,18 @@ export function ProfiloPage() {
   return (
     <>
       <PageHeader title={t('Il tuo profilo')} subtitle={`${utente.nome} · ${utente.email} · ${utente.ruolo === 'admin' ? t('Amministratore') : t('Operatore')}`} />
-      <section className="panel mb-6 max-w-[420px] p-5">
+      <div className="mb-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,420px)_minmax(0,420px)]">
+      <section className="panel p-5">
         <h2 className="mb-3 text-[17px] font-bold">{t('Lingua')}</h2>
         <SceltaLinguaMenu id="lingua-profilo" />
         <p className="mt-2 text-[13px] text-muted">{t('Automatica segue la lingua del dispositivo. La pagina si ricarica: salva prima il lavoro in corso.')}</p>
       </section>
+      <section className="panel p-5">
+        <h2 className="mb-3 text-[17px] font-bold">{t('Tema')}</h2>
+        <SceltaTemaMenu />
+        <p className="mt-2 text-[13px] text-muted">{t('Automatico segue il tema del dispositivo. La scelta vale per questo dispositivo.')}</p>
+      </section>
+      </div>
       {import.meta.env.VITE_DEMO === '1' ? (
         <p className="panel p-5 text-muted">{t("Nella demo non ci sono account: il profilo è attivo nell'app online.")}</p>
       ) : (

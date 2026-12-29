@@ -5,7 +5,7 @@ import { Search } from 'lucide-react';
 import { useState } from 'react';
 import { api } from '../api';
 import { Manifest } from '../components/Manifest';
-import { ErrorNote, MacroTabs, PageHeader, Spinner, useAsync } from '../components/ui';
+import { ErrorNote, MacroTabs, PageHeader, Scheletro, useAsync } from '../components/ui';
 
 export function PratichePage() {
   const [q, setQ] = useState('');
@@ -49,7 +49,7 @@ export function PratichePage() {
         </select>
       </div>
       <ErrorNote error={list.error} onRetry={list.reload} />
-      {list.loading && !list.data ? <Spinner label={t('Carico')} /> : <Manifest rows={list.data ?? []} />}
+      {list.loading && !list.data ? <Scheletro label={t('Carico')} /> : <Manifest rows={list.data ?? []} />}
     </>
   );
 }

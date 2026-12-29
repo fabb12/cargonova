@@ -45,7 +45,7 @@ export function UtentiPage() {
         <ul className="panel divide-y divide-rule">
           {list.data?.map((u) => (
             <li key={u.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4">
-              <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${u.ruolo === 'admin' ? 'bg-ink text-white' : 'bg-mint text-pine'}`}>
+              <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${u.ruolo === 'admin' ? 'bg-ink text-paper' : 'bg-mint text-pine'}`}>
                 {u.ruolo === 'admin' ? <ShieldCheck size={18} aria-hidden /> : <UserRound size={18} aria-hidden />}
               </span>
               <div className="min-w-0 flex-1">

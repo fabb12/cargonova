@@ -219,11 +219,13 @@ Password e chiavi salvate non si possono rileggere, solo sostituire o togliere.
 - **Operatore**: mail, pratiche, preventivi, offerte, clienti.
 - **Amministratore**: anche impostazioni, collegamenti e utenti.
 
-## Lingua
+## Lingua e aspetto
 
 L'app parla italiano e inglese. All'inizio segue la lingua del dispositivo: italiano se viene prima dell'inglese tra le lingue preferite, altrimenti inglese.
 
 Per scegliere tu, usa il menu con le due lingue in fondo alla barra laterale, nella pagina di accesso o nel tuo profilo. La scelta vale per quel dispositivo. Salva prima il lavoro in corso, perché la pagina si ricarica.
+
+Il tema può essere chiaro, scuro o automatico: automatico segue il dispositivo. Si sceglie negli stessi posti della lingua; sul telefono c'è anche il tasto con la luna o il sole in alto. Vale per quel dispositivo e non ricarica la pagina. La stampa resta sempre chiara.
 
 Non vengono tradotti i testi delle mail, i dati dei clienti, i riassunti scritti dall'AI e i documenti destinati al cliente.
 

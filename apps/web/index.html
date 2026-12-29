@@ -3,6 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#0B2545" />
     <meta name="description" content="Ufficio spedizioni digitale: pratiche, preventivi e documenti con LLM." />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
@@ -10,8 +11,16 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+    <script>
+      // Prima del primo disegno, per evitare il lampo bianco. Stessa regola di src/tema.ts
+      (function () {
+        var s = null;
+        try { s = localStorage.getItem('cn.tema'); } catch (e) {}
+        document.documentElement.dataset.tema = s === 'chiaro' || s === 'scuro' ? s : matchMedia('(prefers-color-scheme: dark)').matches ? 'scuro' : 'chiaro';
+      })();
+    </script>
     <title>Cargonova</title>
-    <meta name="claude:search" content="Web app per uno spedizioniere internazionale: una piramide operativa a cinque livelli mostra le pratiche di spedizione dalla richiesta del cliente alla chiusura contabile. Si apre una pratica incollando l email del cliente, si seguono i 15 step, si calcola il preventivo di noli e margini. Interfaccia verde scuro e arancio, stile gestionale logistico o freight forwarding." />
+    <meta name="claude:search" content="Web app per uno spedizioniere internazionale: una piramide operativa a cinque livelli mostra le pratiche di spedizione dalla richiesta del cliente alla chiusura contabile. Si apre una pratica incollando l email del cliente, si seguono i 15 step, si calcola il preventivo di noli e margini. Interfaccia blu e azzurra con tema chiaro e scuro, stile gestionale logistico o freight forwarding." />
   </head>
   <body>
     <div id="root"></div>

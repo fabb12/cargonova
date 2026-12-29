@@ -144,8 +144,8 @@ export function PraticaPage() {
                   return (
                     <li key={s.n} className={`flex gap-4 px-4 py-4 ${isNext ? 'bg-peach/60' : ''}`}>
                       <span
-                        className={`num mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[14px] font-semibold ${
-                          isDone ? 'bg-pine text-paper' : isNext ? 'bg-amber text-paper' : 'bg-stone-100 text-stone-500'
+                        className={`num mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-[14px] font-semibold ${
+                          isDone ? 'bg-azione text-white' : isNext ? 'bg-llm text-white' : 'bg-stone-100 text-stone-600'
                         }`}
                       >
                         {isDone ? <Check size={16} aria-label={t('Completato')} /> : s.n}
@@ -175,7 +175,7 @@ export function PraticaPage() {
                               <li key={i}>
                                 {b.kind === 'document' ? (
                                   <button
-                                    className="inline-flex items-center gap-1 rounded border border-amber/40 bg-white px-2 py-1 text-[13px] font-semibold text-amber hover:border-amber"
+                                    className="inline-flex items-center gap-1 rounded border border-amber/40 bg-surface px-2 py-1 text-[13px] font-semibold text-amber hover:border-amber"
                                     onClick={() => {
                                       setDocIntent({ tipo: b.ref as DocType });
                                       mostra('documenti');
@@ -184,7 +184,7 @@ export function PraticaPage() {
                                     <Paperclip size={13} aria-hidden /> {ts(b.message)}
                                   </button>
                                 ) : b.kind === 'field' ? (
-                                  <button className="inline-flex items-center gap-1 rounded border border-amber/40 bg-white px-2 py-1 text-[13px] font-semibold text-amber hover:border-amber" onClick={() => mostra(b.ref === 'fatture_verificate' ? 'economia' : 'dati')}>
+                                  <button className="inline-flex items-center gap-1 rounded border border-amber/40 bg-surface px-2 py-1 text-[13px] font-semibold text-amber hover:border-amber" onClick={() => mostra(b.ref === 'fatture_verificate' ? 'economia' : 'dati')}>
                                     {ts(b.message)}
                                   </button>
                                 ) : (
@@ -238,7 +238,7 @@ export function PraticaPage() {
           <button className="mb-3 inline-flex items-center gap-1 text-[13px] font-semibold text-muted hover:text-ink xl:hidden" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>
             <ArrowUp size={14} aria-hidden /> {t('Torna agli step')}
           </button>
-          <div role="tablist" className="mb-3 flex gap-0.5 overflow-x-auto rounded-md bg-mint p-1">
+          <div role="tablist" className="mb-3 flex gap-0.5 overflow-x-auto rounded-xl bg-mint p-1">
             {(
               [
                 ['dati', t('Dati')],
@@ -249,7 +249,7 @@ export function PraticaPage() {
                 ['bozze', t('Bozze')],
               ] as [Tab, string][]
             ).map(([k, l]) => (
-              <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`flex-1 whitespace-nowrap rounded px-1.5 py-1.5 text-[13px] font-semibold ${tab === k ? 'bg-white shadow-sm' : 'text-muted'}`}>
+              <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`flex-1 whitespace-nowrap rounded-lg px-2 transition-colors py-1.5 text-[13px] font-semibold ${tab === k ? 'segmento' : 'text-muted'}`}>
                 {l}
               </button>
             ))}

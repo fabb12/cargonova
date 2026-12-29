@@ -138,7 +138,7 @@ function FilePick({ label, hint, value, accept, onPick, onClear, onReset }: { la
     <div className="col-span-2">
       <div className="label">{label}</div>
       <div className="flex flex-wrap items-center gap-3">
-        {value?.startsWith('data:image') && <img src={value} alt="" className="h-12 max-w-32 rounded border border-rule object-contain" />}
+        {value?.startsWith('data:image') && <img src={value} alt="" className="h-12 max-w-32 rounded border border-rule bg-white object-contain" />}
         <label className="btn-ghost cursor-pointer">
           <Upload size={15} aria-hidden /> {value ? t('Sostituisci') : t('Scegli file')}
           <input
