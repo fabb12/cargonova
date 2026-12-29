@@ -30,18 +30,20 @@ import { and, desc, eq, gte, inArray, like, or, sql } from 'drizzle-orm';
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { getDb, type DB } from './db/client';
-import { checklistStep, documenti, emailInbox, llmRuns, offerte, pratiche, tariffari, utenti, vociEconomiche } from './db/schema';
+import { checklistStep, clienti, clientiContatti, documenti, emailInbox, llmRuns, offerte, pratiche, tariffari, utenti, vociEconomiche } from './db/schema';
 import { EmailSchema, PasswordSchema, checkLogin, countUtenti, currentUser, endSession, hashPassword, pubblico, purgeExpired, revokeSessions, startSession, verifyPassword, type Utente } from './auth';
+import { aggiungiContatto, allineaClienti, assegnaCliente, clienteDaMittente, elencoClienti, modificaCliente, schedaCliente, spostaPratica, unisciClienti } from './clienti';
 import type { Env } from './env';
 import { cambi } from './fx';
 import { caselle, collega, creaBozzaGmail, getAccount, indirizzoRitorno, oauthPronto, scollega, urlConsenso } from './gmail';
 import { DEFAULT_PRICING, getSetting, putSetting } from './impostazioni';
 import { elaboraMail, elaboraProssima, elencoInbox, getAutomazione, getConnettori, giroPosta, importaPosta, pulisciPosta, salvaPreventivo } from './posta';
+import { migra } from './migra';
 import { getRouting, keyFor, logRun, providerStatus, resolveTask, runTask } from './llm';
 import { PAGINA_HEADERS, accettaOfferta, emettiOfferta, getAzienda, oggi, paginaMessaggio, paginaOfferta } from './offerte';
 import { azzeraSimulazione, simulaInvioDocumenti, simulaProssimo } from './connettori/cargowise';
 import { cercaNoli, vettoriCollegati } from './connettori/noli';
-import { avanza, completeStep, convert, createPratica, gateContext, loadPratica, nextNumeroFile, praticaFromRfq, reopenStep } from './services';
+import { apriPratica, avanza, completeStep, convert, createPratica, gateContext, loadPratica, nextNumeroFile, praticaFromRfq, reopenStep } from './services';
 
 type App = { Bindings: Env; Variables: { db: DB; utente: Utente } };
 const app = new Hono<App>().basePath('/api');
@@ -51,6 +53,12 @@ const db = (c: Context<App>) => c.get('db');
 const PUBLIC = new Set(['/api/health', '/api/auth/status', '/api/auth/login', '/api/auth/setup', '/api/auth/logout']);
 
 app.use('*', async (c, next) => {
+  try {
+    await migra(c.env.DB);
+  } catch (e) {
+    console.error('Migrazione', e);
+    return c.json({ error: 'Aggiornamento del database non riuscito: riprova tra un minuto' }, 503);
+  }
   const db = getDb(c.env.DB);
   c.set('db', db);
   if (PUBLIC.has(c.req.path) || c.req.path.startsWith('/api/public/')) return next();
@@ -298,8 +306,9 @@ const sommaCosti = (fase: 'preventivo' | 'consuntivo') =>
   sql<number | null>`(select round(sum(v.importo_pratica), 2) from ${vociEconomiche} v where v.pratica_id = "pratiche"."id" and v.tipo = 'costo' and v.fase = ${fase})`;
 
 app.get('/pratiche', async (c) => {
-  const { livello, stato, q, macro, direzione } = c.req.query();
+  const { livello, stato, q, macro, direzione, cliente } = c.req.query();
   const conds = [];
+  if (cliente) conds.push(eq(pratiche.clienteId, cliente));
   if (livello) conds.push(eq(pratiche.livello, Number(livello)));
   if (stato) conds.push(eq(pratiche.stato, stato as 'bozza'));
   if (macro) conds.push(inArray(pratiche.modalita, modesOf(macro)));
@@ -341,16 +350,32 @@ const PATCHABLE = ['clienteNome', 'clienteAzienda', 'clienteEmail', 'modalita', 
 app.patch('/pratiche/:id', async (c) => {
   const body = (await c.req.json()) as Record<string, unknown>;
   const set = Object.fromEntries(Object.entries(body).filter(([k]) => (PATCHABLE as readonly string[]).includes(k)));
-  if (!Object.keys(set).length) return c.json({ error: 'Nessun campo modificabile' }, 400);
-  await db(c).update(pratiche).set(set).where(eq(pratiche.id, c.req.param('id')));
-  return c.json(await loadPratica(db(c), c.req.param('id')));
+  const clienteId = typeof body.clienteId === 'string' && body.clienteId ? body.clienteId : undefined;
+  if (!Object.keys(set).length && !clienteId) return c.json({ error: 'Nessun campo modificabile' }, 400);
+  const d = db(c);
+  const id = c.req.param('id');
+  const prima = await d.select().from(pratiche).where(eq(pratiche.id, id)).get();
+  if (!prima) return c.json({ error: 'Pratica non trovata' }, 404);
+  if (clienteId && !(await d.select({ id: clienti.id }).from(clienti).where(eq(clienti.id, clienteId)).get())) return c.json({ error: 'Cliente non trovato' }, 404);
+  const [p] = Object.keys(set).length ? await d.update(pratiche).set(set).where(eq(pratiche.id, id)).returning() : [prima];
+  // Il profilo scelto a mano vale sempre; altrimenti si ricalcola se cambia l'indirizzo, se arriva la ragione sociale o se manca il profilo
+  if (clienteId && clienteId !== prima.clienteId) await spostaPratica(d, id, clienteId);
+  else if (!prima.clienteId || (p.clienteEmail && (p.clienteEmail !== prima.clienteEmail || (p.clienteAzienda && !prima.clienteAzienda)))) {
+    const trovato = await assegnaCliente(d, { azienda: p.clienteAzienda, nome: p.clienteNome, email: p.clienteEmail });
+    if (trovato && trovato !== prima.clienteId) await spostaPratica(d, id, trovato);
+  }
+  return c.json(await loadPratica(d, id));
 });
 
 app.delete('/pratiche/:id', async (c) => {
   const id = c.req.param('id')!;
   const docs = await db(c).select().from(documenti).where(eq(documenti.praticaId, id)).all();
   if (c.env.FILES) await Promise.all(docs.filter((d) => d.storageKey).map((d) => c.env.FILES!.delete(d.storageKey!)));
-  await db(c).delete(pratiche).where(eq(pratiche.id, id));
+  await db(c).batch([
+    // Le mail restano nello storico del cliente e possono aprire una nuova pratica
+    db(c).update(emailInbox).set({ praticaId: null, esito: 'La pratica collegata è stata eliminata' }).where(eq(emailInbox.praticaId, id)),
+    db(c).delete(pratiche).where(eq(pratiche.id, id)),
+  ]);
   return c.json({ ok: true });
 });
 
@@ -360,6 +385,13 @@ app.post('/pratiche/:id/numero-file', async (c) => {
   if (!p) return c.json({ error: 'Pratica non trovata' }, 404);
   if (!p.numeroFile) await db(c).update(pratiche).set({ numeroFile: await nextNumeroFile(db(c)), stato: 'attiva' }).where(eq(pratiche.id, id));
   return c.json(await loadPratica(db(c), id));
+});
+
+/** Step 4 senza CargoWise: conferma d'ordine registrata dall'operatore, numero file e chiusura dello step. */
+app.post('/pratiche/:id/apri', async (c) => {
+  const b = z.object({ riferimento: z.string().trim().max(80).optional(), note: z.string().trim().max(1000).optional() }).parse(await c.req.json());
+  const r = await apriPratica(db(c), c.req.param('id'), { riferimento: b.riferimento || undefined, note: b.note || undefined }, c.get('utente').nome);
+  return r.ok ? c.json(r.pratica) : c.json({ error: r.error }, r.status);
 });
 
 app.post('/pratiche/:id/steps/:n/complete', async (c) => {
@@ -413,6 +445,8 @@ app.post('/pratiche/:id/documenti', async (c) => {
   let estratto: Record<string, unknown> | undefined;
   let estrattoDa: string | undefined;
   let llmNote: string | undefined;
+  // Le bozze salvate come documento si rileggono anche senza archivio dei file
+  if (file.type.startsWith('text/plain') && ['pickup_order', 'pre_alert'].includes(tipo)) estratto = { testo: new TextDecoder().decode(buf).slice(0, 50_000) };
   const extractable = form.get('estrai') === '1' && (file.type === 'application/pdf' || file.type.startsWith('image/'));
   if (extractable) {
     try {
@@ -618,6 +652,41 @@ app.post('/pratiche/:id/cross-check', async (c) => {
   return c.json(res);
 });
 
+/* ---------------------------------- Clienti ---------------------------------- */
+
+const testoCliente = (max: number) => z.string().trim().max(max).nullish().transform((s) => (s === undefined ? undefined : s || null));
+
+app.get('/clienti', async (c) => c.json(await elencoClienti(db(c), c.req.query('q')?.trim())));
+app.post('/clienti/allinea', async (c) => c.json(await allineaClienti(db(c))));
+
+app.get('/clienti/:id', async (c) => {
+  const r = await schedaCliente(db(c), c.req.param('id'));
+  return r ? c.json(r) : c.json({ error: 'Cliente non trovato' }, 404);
+});
+
+app.patch('/clienti/:id', async (c) => {
+  const b = z.object({ nome: z.string().trim().min(1, 'Il nome non può essere vuoto').max(160).optional(), telefono: testoCliente(60), indirizzo: testoCliente(300), piva: testoCliente(40), note: testoCliente(5000) }).parse(await c.req.json());
+  await modificaCliente(db(c), c.req.param('id'), b);
+  return c.json({ ok: true });
+});
+
+app.post('/clienti/:id/contatti', async (c) => {
+  const b = z.object({ email: EmailSchema, nome: testoCliente(120) }).parse(await c.req.json());
+  const errore = await aggiungiContatto(db(c), c.req.param('id'), b);
+  return errore ? c.json({ error: errore }, 409) : c.json({ ok: true }, 201);
+});
+
+app.delete('/clienti/:id/contatti/:contatto', async (c) => {
+  await db(c).delete(clientiContatti).where(and(eq(clientiContatti.id, c.req.param('contatto')), eq(clientiContatti.clienteId, c.req.param('id'))));
+  return c.json({ ok: true });
+});
+
+/** Unisce il profilo a un altro: quello dell'indirizzo sparisce. */
+app.post('/clienti/:id/unisci', async (c) => {
+  const { con } = z.object({ con: z.string().min(1) }).parse(await c.req.json());
+  return (await unisciClienti(db(c), c.req.param('id'), con)) ? c.json({ id: con }) : c.json({ error: 'Scegli un altro cliente' }, 400);
+});
+
 /* --------------------------------- Tariffari -------------------------------- */
 
 app.get('/tariffari', async (c) => c.json(await db(c).select().from(tariffari).orderBy(desc(tariffari.createdAt)).all()));
@@ -722,7 +791,7 @@ app.post('/inbox', async (c) => {
   const b = z.object({ mittente: z.string().optional(), oggetto: z.string().optional(), corpo: z.string().min(5), direzione: z.enum(['import', 'export']).nullish() }).parse(await c.req.json());
   const [row] = await db(c)
     .insert(emailInbox)
-    .values({ ...b, messageId: `manuale-${crypto.randomUUID()}`, ricevutaAt: new Date().toISOString(), classificazione: classificaMail(b) })
+    .values({ ...b, clienteId: (await clienteDaMittente(db(c), b.mittente))?.id, messageId: `manuale-${crypto.randomUUID()}`, ricevutaAt: new Date().toISOString(), classificazione: classificaMail(b) })
     .returning();
   return c.json(row, 201);
 });
@@ -777,6 +846,8 @@ app.get('/health', (c) => c.json({ ok: true, version: '2.0.0-poc' }));
 export default {
   fetch: app.fetch,
   async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext) {
+    // Il giro in cui si aggiorna il database finisce qui, per restare nei limiti di query del piano gratuito
+    if (await migra(env.DB)) return;
     const d = getDb(env.DB);
     const minuto = new Date(event.scheduledTime).getUTCMinutes();
     if (minuto === 0) ctx.waitUntil(purgeExpired(d).catch(() => {}));

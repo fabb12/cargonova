@@ -97,7 +97,7 @@ export const STEPS: Step[] = [
   { n: 2, level: 1, title: 'Richiesta noli', description: 'Interrogazione API vettori e listini agenti.', actors: ['api', 'db'] },
   { n: 3, level: 1, title: 'Offerta formale', description: 'Calcolo dazi, assicurazione e margine; offerta in PDF su carta intestata da allegare alla mail.', actors: ['db', 'llm'], requiredDocs: [['offerta']], requiredFields: ['incoterm'] },
 
-  { n: 4, level: 2, title: 'Apertura pratica', description: "La conferma d'ordine arriva da CargoWise e genera il numero file.", actors: ['api', 'db'], requiredDocs: [['conferma_ordine']], requiredFields: ['numero_file'] },
+  { n: 4, level: 2, title: 'Apertura pratica', description: "La conferma d'ordine arriva da CargoWise, oppure la registri tu: genera il numero file.", actors: ['api', 'human'], requiredDocs: [['conferma_ordine']], requiredFields: ['numero_file'] },
   { n: 5, level: 2, title: 'Booking vettore', description: 'Prenotazione spazio nave/aereo e lettura PDF del booking.', actors: ['llm', 'human'], requiredDocs: [['booking_confirmation']], requiredFields: ['booking_ref', 'etd'] },
   { n: 6, level: 2, title: 'Ordine di ritiro', description: "L'LLM redige il pick-up per il trasportatore.", actors: ['llm'], requiredDocs: [['pickup_order']] },
 

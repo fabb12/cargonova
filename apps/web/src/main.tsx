@@ -8,6 +8,8 @@ import { AuthGate } from './auth';
 import { UtentiPage } from './pages/Utenti';
 import { ProfiloPage } from './pages/Profilo';
 import './index.css';
+import { ClientePage } from './pages/Cliente';
+import { ClientiPage } from './pages/Clienti';
 import { DashboardPage } from './pages/Dashboard';
 import { ImpostazioniPage } from './pages/Impostazioni';
 import { InboxPage } from './pages/Inbox';
@@ -27,6 +29,8 @@ const routes = [
       { path: '/', element: <DashboardPage /> },
       { path: '/pratiche', element: <PratichePage /> },
       { path: '/pratiche/:id', element: <PraticaPage /> },
+      { path: '/clienti', element: <ClientiPage /> },
+      { path: '/clienti/:id', element: <ClientePage /> },
       { path: '/inbox', element: <InboxPage /> },
       { path: '/nuova', element: <NuovaRichiestaPage /> },
       { path: '/preventivo', element: <PreventivoPage /> },

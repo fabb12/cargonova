@@ -1,5 +1,5 @@
-import { ArrowRight, Calculator, FilePlus2, MailPlus, RefreshCw } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { ArrowRight, Calculator, Contact, FilePlus2, MailPlus, RefreshCw } from 'lucide-react';
+import { Fragment, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { api, type InboxMail } from '../api';
 import { DirezioneTag, ErrorNote, PageHeader, Spinner, fmtDate, useAsync, useToast } from '../components/ui';
@@ -20,7 +20,17 @@ export function InboxPage() {
   const sel = list.data?.find((m) => m.id === selId);
   const [adding, setAdding] = useState(false);
   const [dir, setDir] = useState<'' | 'import' | 'export'>('');
+  const [perCliente, setPerCliente] = useState(false);
   const mails = list.data?.filter((m) => !dir || m.direzione === dir);
+  // Un gruppo per cliente, nell'ordine dell'ultima mail; in fondo chi non è ancora in anagrafica
+  const gruppi: { id: string; nome: string; mails: InboxMail[] }[] = [];
+  for (const m of mails ?? []) {
+    const id = perCliente ? (m.clienteId ?? '') : 'tutte';
+    const g = gruppi.find((x) => x.id === id);
+    if (g) g.mails.push(m);
+    else gruppi.push({ id, nome: m.clienteNome ?? 'Mittenti senza profilo cliente', mails: [m] });
+  }
+  gruppi.sort((a, b) => Number(!a.id) - Number(!b.id));
   const gmail = settings.data?.gmail;
   const caselle = gmail?.caselle ?? [];
 
@@ -140,6 +150,13 @@ export function InboxPage() {
           </button>
         ))}
       </div>
+      <div role="group" aria-label="Ordine" className="mb-4 inline-grid grid-cols-2 gap-1 rounded-xl bg-mint p-1 sm:ml-3">
+        {[false, true].map((x) => (
+          <button key={String(x)} type="button" aria-pressed={perCliente === x} onClick={() => setPerCliente(x)} className={`rounded-lg px-4 py-2 text-[14px] font-semibold ${perCliente === x ? 'bg-white shadow-sm' : 'text-muted hover:text-ink'}`}>
+            {x ? 'Per cliente' : 'Per data'}
+          </button>
+        ))}
+      </div>
 
       {list.loading && !list.data ? (
         <Spinner label="Carico" />
@@ -147,32 +164,56 @@ export function InboxPage() {
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
           <ul className="panel divide-y divide-rule self-start">
             {mails?.length === 0 && <li className="px-4 py-8 text-center text-muted">Nessuna email.</li>}
-            {mails?.map((m) => {
-              const c = CLASS[m.classificazione ?? 'altro'];
-              return (
-                <li key={m.id}>
-                  <button onClick={() => setSelId(m.id)} className={`block w-full px-4 py-3 text-left hover:bg-mint/40 ${sel?.id === m.id ? 'bg-mint/50 shadow-[inset_3px_0_0_#0F5247]' : ''}`}>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className={`truncate font-semibold ${m.stato === 'nuova' ? '' : 'text-muted'}`}>{m.oggetto || '(senza oggetto)'}</span>
-                      <span className="flex shrink-0 gap-1">
-                        <DirezioneTag direzione={m.direzione} />
-                        <span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${c.cls}`}>{c.label}</span>
-                      </span>
-                    </div>
-                    <div className="truncate text-[13px] text-muted">
-                      {m.mittente} · {fmtDate(m.ricevutaAt)}
-                    </div>
-                    {(m.esito || m.stato === 'in_corso') && <div className={`mt-0.5 text-[13px] font-semibold ${m.stato === 'errore' ? 'text-red-700' : m.praticaId ? 'text-pine' : 'text-amber'}`}>{m.stato === 'in_corso' ? 'In lavorazione…' : m.esito}</div>}
-                  </button>
-                </li>
-              );
-            })}
+            {gruppi.map((g) => (
+              <Fragment key={g.id}>
+                {perCliente && (
+                  <li className="flex items-center justify-between gap-2 bg-mint/60 px-4 py-2 text-[13px] font-bold">
+                    <span className="truncate">
+                      {g.nome} <span className="num font-semibold text-muted">{g.mails.length}</span>
+                    </span>
+                    {g.id && (
+                      <Link to={`/clienti/${g.id}`} className="shrink-0 text-pine hover:underline">
+                        Storico
+                      </Link>
+                    )}
+                  </li>
+                )}
+                {g.mails.map((m) => {
+                  const c = CLASS[m.classificazione ?? 'altro'];
+                  return (
+                    <li key={m.id}>
+                      <button onClick={() => setSelId(m.id)} className={`block w-full px-4 py-3 text-left hover:bg-mint/40 ${sel?.id === m.id ? 'bg-mint/50 shadow-[inset_3px_0_0_#0F5247]' : ''}`}>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className={`truncate font-semibold ${m.stato === 'nuova' ? '' : 'text-muted'}`}>{m.oggetto || '(senza oggetto)'}</span>
+                          <span className="flex shrink-0 gap-1">
+                            <DirezioneTag direzione={m.direzione} />
+                            <span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${c.cls}`}>{c.label}</span>
+                          </span>
+                        </div>
+                        <div className="truncate text-[13px] text-muted">
+                          {!perCliente && m.clienteNome ? <span className="font-semibold text-ink">{m.clienteNome} · </span> : null}
+                          {m.mittente} · {fmtDate(m.ricevutaAt)}
+                        </div>
+                        {(m.esito || m.stato === 'in_corso') && <div className={`mt-0.5 text-[13px] font-semibold ${m.stato === 'errore' ? 'text-red-700' : m.praticaId ? 'text-pine' : 'text-amber'}`}>{m.stato === 'in_corso' ? 'In lavorazione…' : m.esito}</div>}
+                      </button>
+                    </li>
+                  );
+                })}
+              </Fragment>
+            ))}
           </ul>
 
           {sel ? (
             <article className="panel p-5">
               <h2 className="text-[18px] font-bold">{sel.oggetto}</h2>
-              <p className="mb-4 text-[13px] text-muted">{sel.mittente}</p>
+              <p className="mb-4 text-[13px] text-muted">
+                {sel.mittente}
+                {sel.clienteId && (
+                  <Link to={`/clienti/${sel.clienteId}`} className="ml-2 inline-flex items-center gap-1 font-semibold text-pine hover:underline">
+                    <Contact size={14} aria-hidden /> {sel.clienteNome}
+                  </Link>
+                )}
+              </p>
               <pre className="code max-h-[420px] overflow-auto whitespace-pre-wrap rounded-md bg-mint/50 p-4 text-[13px] leading-6">{sel.corpo}</pre>
               {sel.stato !== 'in_corso' && sel.esito && <p className={`mt-4 text-[14px] font-semibold ${sel.stato === 'errore' ? 'text-red-700' : ''}`}>{sel.esito}</p>}
               <div className="mt-4 flex flex-wrap gap-2">

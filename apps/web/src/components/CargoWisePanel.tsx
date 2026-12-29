@@ -61,7 +61,7 @@ export function CargoWisePanel({ data, onChanged }: { data: PraticaFull; onChang
             Spedizione <span className="code font-semibold">{data.pratica.cargowiseId}</span>
           </p>
         ) : (
-          <p className="mt-1 text-[13px] text-muted">{accettata ? "In attesa della conferma d'ordine, che apre la pratica." : "La conferma d'ordine arriva dopo l'accettazione dell'offerta da parte del cliente."}</p>
+          <p className="mt-1 text-[13px] text-muted">{stepFatti.includes(4) ? 'Pratica aperta a mano: il numero CargoWise arriva con il prossimo evento.' : accettata ? "In attesa della conferma d'ordine, che apre la pratica." : "La conferma d'ordine arriva dopo l'accettazione dell'offerta da parte del cliente."}</p>
         )}
         {attivo && <p className="mt-2 text-[13px] text-muted">CargoWise non è ancora collegato: gli eventi sono finti e nessun dato esce dall’app.</p>}
         {settings.data && !attivo && (

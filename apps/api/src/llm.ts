@@ -1,4 +1,4 @@
-import { DEFAULT_ROUTING, PROVIDERS, type ProviderConfig, type ProviderId, type TaskId, type TaskRouting } from '@cargonova/core';
+import { DEFAULT_ROUTING, PROVIDERS, rottaConChiave, type ProviderConfig, type ProviderId, type TaskId, type TaskRouting } from '@cargonova/core';
 import { eq } from 'drizzle-orm';
 import type { DB } from './db/client';
 import { impostazioni, llmRuns } from './db/schema';
@@ -31,16 +31,18 @@ export interface Resolved {
 }
 
 /**
- * Sceglie provider e modello per un compito. Se manca la chiave del provider scelto
- * si usa il parser demo, così il flusso non si blocca mai (e la UI lo segnala).
+ * Sceglie provider e modello per un compito. Se manca la chiave del provider scelto si usa un altro
+ * provider configurato; senza alcuna chiave resta il parser demo, così il flusso non si blocca mai
+ * (e la UI lo segnala). Con `override` si prova proprio quel provider, senza sostituirlo.
  */
 export async function resolveTask(env: Env, db: DB, task: TaskId, override?: { provider: ProviderId; model: string }): Promise<Resolved> {
   const route = override ?? (await getRouting(db))[task];
   if (route.provider === 'local') return { cfg: { provider: 'local', model: route.model }, fallback: false, clientSide: true };
   if (route.provider === 'demo') return { cfg: { provider: 'demo', model: 'regole-v1' }, fallback: false, clientSide: false };
-  const apiKey = keyFor(env, route.provider);
-  if (!apiKey) return { cfg: { provider: 'demo', model: 'regole-v1' }, fallback: true, clientSide: false };
-  return { cfg: { provider: route.provider, model: route.model, apiKey }, fallback: false, clientSide: false };
+  const attivo = (p: ProviderId) => Boolean(keyFor(env, p));
+  const rotta = override ? (attivo(route.provider) ? route : undefined) : rottaConChiave(route, attivo);
+  if (!rotta) return { cfg: { provider: 'demo', model: 'regole-v1' }, fallback: true, clientSide: false };
+  return { cfg: { ...rotta, apiKey: keyFor(env, rotta.provider) }, fallback: false, clientSide: false };
 }
 
 /** Esegue un compito LLM registrando l'esito. */

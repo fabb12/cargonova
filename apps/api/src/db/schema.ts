@@ -10,6 +10,8 @@ import type { OffertaDati, QuoteInput, RfqExtraction, TradeDocument } from '@car
 
 const id = () => text('id').primaryKey().$defaultFn(() => crypto.randomUUID());
 const createdAt = () => text('created_at').notNull().default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ','now'))`);
+const adesso = () => new Date().toISOString();
+const updatedAt = () => text('updated_at').notNull().default('').$defaultFn(adesso).$onUpdateFn(adesso);
 
 export interface Place {
   city: string | null;
@@ -19,6 +21,38 @@ export interface Place {
   address: string | null;
 }
 
+/** Anagrafica clienti: nasce da sola dalle richieste, si completa a mano. */
+export const clienti = sqliteTable(
+  'clienti',
+  {
+    id: id(),
+    nome: text('nome').notNull(),
+    /** Ragione sociale normalizzata (chiaveAzienda): riconosce «ACME Srl» e «Acme S.r.l.» */
+    chiave: text('chiave'),
+    telefono: text('telefono'),
+    indirizzo: text('indirizzo'),
+    piva: text('piva'),
+    note: text('note'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('clienti_chiave_idx').on(t.chiave)],
+);
+
+export const clientiContatti = sqliteTable(
+  'clienti_contatti',
+  {
+    id: id(),
+    clienteId: text('cliente_id').notNull().references(() => clienti.id, { onDelete: 'cascade' }),
+    email: text('email').notNull().unique(),
+    /** Vuoto per le caselle pubbliche (gmail.com…), che non identificano un'azienda */
+    dominio: text('dominio'),
+    nome: text('nome'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('contatti_cliente_idx').on(t.clienteId), index('contatti_dominio_idx').on(t.dominio)],
+);
+
 export const pratiche = sqliteTable(
   'pratiche',
   {
@@ -26,6 +60,7 @@ export const pratiche = sqliteTable(
     numeroFile: text('numero_file').unique(),
     stato: text('stato', { enum: ['bozza', 'attiva', 'chiusa', 'persa'] }).notNull().default('bozza'),
     livello: integer('livello').notNull().default(1),
+    clienteId: text('cliente_id').references(() => clienti.id, { onDelete: 'set null' }),
     clienteNome: text('cliente_nome'),
     clienteAzienda: text('cliente_azienda'),
     clienteEmail: text('cliente_email'),
@@ -58,9 +93,9 @@ export const pratiche = sqliteTable(
     /** Numero della spedizione in CargoWise (SIM-… se simulata) */
     cargowiseId: text('cargowise_id'),
     createdAt: createdAt(),
-    updatedAt: createdAt().$onUpdateFn(() => new Date().toISOString()),
+    updatedAt: updatedAt(),
   },
-  (t) => [index('pratiche_livello_idx').on(t.stato, t.livello)],
+  (t) => [index('pratiche_livello_idx').on(t.stato, t.livello), index('pratiche_cliente_idx').on(t.clienteId)],
 );
 
 export const checklistStep = sqliteTable(
@@ -207,10 +242,11 @@ export const emailInbox = sqliteTable('email_inbox', {
   classificazione: text('classificazione'),
   direzione: text('direzione', { enum: ['import', 'export'] }),
   praticaId: text('pratica_id'),
+  clienteId: text('cliente_id').references(() => clienti.id, { onDelete: 'set null' }),
   /** Cosa è stato fatto con la mail, o perché serve l'operatore (la colonna ha il nome della prima versione) */
   esito: text('errore'),
   createdAt: createdAt(),
-});
+}, (t) => [index('email_cliente_idx').on(t.clienteId)]);
 
 export const llmRuns = sqliteTable('llm_runs', {
   id: id(),

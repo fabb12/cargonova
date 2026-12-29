@@ -1,4 +1,4 @@
-import { Calculator, FilePlus2, Inbox, LayoutDashboard, ListChecks, LogOut, Settings, UserRound, Users, WifiOff } from 'lucide-react';
+import { Calculator, Contact, FilePlus2, Inbox, LayoutDashboard, ListChecks, LogOut, Settings, UserRound, Users, WifiOff } from 'lucide-react';
 import { useAuth } from '../auth';
 import { OffertaAccettata } from './OffertaAccettata';
 import { useEffect, useState } from 'react';
@@ -7,10 +7,11 @@ import { NavLink, Outlet } from 'react-router';
 const NAV = [
   { to: '/', label: 'Panoramica', icon: LayoutDashboard, end: true },
   { to: '/pratiche', label: 'Pratiche', icon: ListChecks },
+  { to: '/clienti', label: 'Clienti', icon: Contact },
   { to: '/inbox', label: 'Inbox', icon: Inbox },
   { to: '/nuova', label: 'Nuova richiesta', short: 'Nuova', icon: FilePlus2 },
   { to: '/preventivo', label: 'Preventivo', icon: Calculator },
-  { to: '/impostazioni', label: 'Impostazioni', short: 'Setup', icon: Settings },
+  { to: '/impostazioni', label: 'Impostazioni', icon: Settings },
 ];
 
 function useOnline() {
@@ -47,7 +48,7 @@ function Mark() {
 export function Layout() {
   const online = useOnline();
   const { utente, logout } = useAuth();
-  const nav = utente.ruolo === 'admin' ? [...NAV.slice(0, 5), { to: '/utenti', label: 'Utenti', icon: Users }, NAV[5]] : NAV;
+  const nav = utente.ruolo === 'admin' ? [...NAV.slice(0, -1), { to: '/utenti', label: 'Utenti', icon: Users }, ...NAV.slice(-1)] : NAV;
   return (
     <div className="min-h-dvh md:grid md:grid-cols-[232px_1fr]">
       <aside className="sticky top-0 hidden h-dvh flex-col bg-ink px-4 py-6 text-white md:flex">
@@ -113,6 +114,9 @@ export function Layout() {
               <Users size={18} />
             </NavLink>
           )}
+          <NavLink to="/impostazioni" className="rounded-full p-2 text-sky-100/80 hover:bg-white/10" aria-label="Impostazioni">
+            <Settings size={18} />
+          </NavLink>
           <NavLink to="/profilo" className="flex h-8 w-8 items-center justify-center rounded-full bg-white/15 text-[13px] font-bold" aria-label="Il tuo profilo">
             {utente.nome.charAt(0).toUpperCase() || <UserRound size={16} />}
           </NavLink>
@@ -127,7 +131,8 @@ export function Layout() {
         className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t border-white/10 bg-ink/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
         aria-label="Principale"
       >
-        {NAV.map(({ to, label, short, icon: Icon, end }) => (
+        {/* Sul telefono Impostazioni sta in alto, per lasciare spazio alle voci di lavoro */}
+        {NAV.slice(0, -1).map(({ to, label, short, icon: Icon, end }) => (
           <NavLink key={to} to={to} end={end} className={({ isActive }) => `flex flex-col items-center gap-0.5 py-2 text-[10.5px] font-semibold ${isActive ? 'text-sky' : 'text-sky-100/60'}`}>
             <Icon size={20} aria-hidden />
             {short ?? label}
