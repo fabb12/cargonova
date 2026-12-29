@@ -38,6 +38,7 @@ import { cambi } from './fx';
 import { caselle, collega, creaBozzaGmail, getAccount, indirizzoRitorno, oauthPronto, scollega, urlConsenso } from './gmail';
 import { DEFAULT_PRICING, getSetting, putSetting } from './impostazioni';
 import { elaboraMail, elaboraProssima, elencoInbox, getAutomazione, getConnettori, giroPosta, importaPosta, pulisciPosta, salvaPreventivo } from './posta';
+import { migra } from './migra';
 import { getRouting, keyFor, logRun, providerStatus, resolveTask, runTask } from './llm';
 import { PAGINA_HEADERS, accettaOfferta, emettiOfferta, getAzienda, oggi, paginaMessaggio, paginaOfferta } from './offerte';
 import { azzeraSimulazione, simulaInvioDocumenti, simulaProssimo } from './connettori/cargowise';
@@ -52,6 +53,12 @@ const db = (c: Context<App>) => c.get('db');
 const PUBLIC = new Set(['/api/health', '/api/auth/status', '/api/auth/login', '/api/auth/setup', '/api/auth/logout']);
 
 app.use('*', async (c, next) => {
+  try {
+    await migra(c.env.DB);
+  } catch (e) {
+    console.error('Migrazione', e);
+    return c.json({ error: 'Aggiornamento del database non riuscito: riprova tra un minuto' }, 503);
+  }
   const db = getDb(c.env.DB);
   c.set('db', db);
   if (PUBLIC.has(c.req.path) || c.req.path.startsWith('/api/public/')) return next();
@@ -839,6 +846,8 @@ app.get('/health', (c) => c.json({ ok: true, version: '2.0.0-poc' }));
 export default {
   fetch: app.fetch,
   async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext) {
+    // Il giro in cui si aggiorna il database finisce qui, per restare nei limiti di query del piano gratuito
+    if (await migra(env.DB)) return;
     const d = getDb(env.DB);
     const minuto = new Date(event.scheduledTime).getUTCMinutes();
     if (minuto === 0) ctx.waitUntil(purgeExpired(d).catch(() => {}));

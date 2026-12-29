@@ -12,7 +12,7 @@ npm run deploy
 
 L'app sarà su `https://cargonova.<tuo-account>.workers.dev`.
 
-**Aggiornamenti**: se una versione contiene nuove migrazioni, applica prima `npm run db:migrate:remote -w apps/api` e poi `npm run deploy`. La migrazione `0002` aggiunge offerte, direzione import/export e controllo fatture senza toccare i dati esistenti; la `0003` aggiunge il registro degli eventi CargoWise e i riferimenti sui documenti; la `0004` aggiunge l'anagrafica clienti e recupera la data di creazione delle pratiche. I profili delle pratiche esistenti si creano alla prima apertura della pagina *Clienti*.
+**Aggiornamenti**: se una versione contiene nuove migrazioni, applica prima `npm run db:migrate:remote -w apps/api` e poi `npm run deploy`. La migrazione `0002` aggiunge offerte, direzione import/export e controllo fatture senza toccare i dati esistenti; la `0003` aggiunge il registro degli eventi CargoWise e i riferimenti sui documenti; la `0004` aggiunge l'anagrafica clienti e recupera la data di creazione delle pratiche. La `0004` la applica anche il Worker da solo al primo avvio, se manca. I profili delle pratiche esistenti si creano alla prima apertura della pagina *Clienti*.
 
 ## 2. Chiavi API (secret, mai nel codice)
 
