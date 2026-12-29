@@ -1,5 +1,6 @@
 import { t } from '../i18n';
 import { SceltaLinguaMenu } from './Lingua';
+import { CambiaTema, SceltaTemaMenu } from './Tema';
 import { BookOpen, Calculator, Contact, FilePlus2, Inbox, LayoutDashboard, ListChecks, LogOut, Settings, UserRound, Users, WifiOff } from 'lucide-react';
 import { useAuth } from '../auth';
 import { OffertaAccettata } from './OffertaAccettata';
@@ -53,11 +54,11 @@ export function Layout() {
   const { utente, logout } = useAuth();
   const nav = utente.ruolo === 'admin' ? [...NAV.slice(0, -1), { to: '/utenti', label: t('Utenti'), icon: Users }, ...NAV.slice(-1)] : NAV;
   return (
-    <div className="min-h-dvh md:grid md:grid-cols-[232px_1fr] print:block">
-      <aside className="sticky top-0 hidden h-dvh flex-col overflow-y-auto bg-ink px-4 py-6 text-white md:flex print:hidden">
-        <div className="mb-8 flex items-center gap-3 px-2">
+    <div className="min-h-dvh md:grid md:grid-cols-[76px_1fr] lg:grid-cols-[248px_1fr] print:block">
+      <aside className="sticky top-0 abisso hidden h-dvh flex-col overflow-y-auto border-r border-white/5 px-3 py-6 text-white lg:px-4 md:flex print:hidden">
+        <div className="mb-8 flex items-center justify-center gap-3 lg:justify-start lg:px-2">
           <Mark />
-          <div>
+          <div className="hidden lg:block">
             <div className="text-[17px] font-extrabold leading-none">Cargonova</div>
             <div className="mt-1 text-[12px] text-sky/80">Your AI Logistics Supernova</div>
           </div>
@@ -68,18 +69,24 @@ export function Layout() {
               key={to}
               to={to}
               end={end}
+              viewTransition
+              title={label}
               className={({ isActive }) =>
-                `flex items-center gap-3 rounded-md px-3 py-2 text-[14px] font-semibold transition-colors ${isActive ? 'bg-white/10 text-white shadow-[inset_3px_0_0_#7CC8EF]' : 'text-sky-100/70 hover:bg-white/5 hover:text-white'}`
+                `flex items-center justify-center gap-3 rounded-xl px-3 py-2.5 text-[14px] font-semibold transition-colors lg:justify-start ${isActive ? 'bg-linear-to-r from-teal/45 to-teal/15 text-white ring-1 ring-sky/25' : 'text-sky-100/70 hover:bg-white/8 hover:text-white'}`
               }
             >
-              <Icon size={18} aria-hidden />
-              {label}
+              <Icon size={18} className="shrink-0" aria-hidden />
+              <span className="sr-only lg:not-sr-only">{label}</span>
             </NavLink>
           ))}
         </nav>
         <div className="mt-auto space-y-4 pt-4">
-          <SceltaLinguaMenu scuro id="lingua-menu" />
-          <div className="space-y-2 px-2 text-[12px] text-sky-100/60">
+          <CambiaTema className="mx-auto flex rounded-xl p-2.5 text-sky-100/70 hover:bg-white/10 hover:text-white lg:hidden" />
+          <div className="hidden space-y-3 lg:block">
+            <SceltaTemaMenu scuro />
+            <SceltaLinguaMenu scuro id="lingua-menu" />
+          </div>
+          <div className="hidden space-y-2 px-2 lg:block text-[12px] text-sky-100/60">
             <div className="flex items-center gap-2">
               <span className="h-2 w-2 rounded-full bg-teal ring-2 ring-sky/30" /> {t('Codice e database')}
             </div>
@@ -87,10 +94,10 @@ export function Layout() {
               <span className="h-2 w-2 rounded-full bg-ember ring-2 ring-orange-300/30" /> {t('Motore LLM')}
             </div>
           </div>
-          <div className="flex items-center gap-2 rounded-xl bg-white/5 p-2">
-            <NavLink to="/profilo" className="flex min-w-0 flex-1 items-center gap-2 rounded-lg p-1 hover:bg-white/5">
+          <div className="flex items-center flex-col gap-2 rounded-2xl bg-white/5 p-1.5 lg:flex-row lg:p-2">
+            <NavLink to="/profilo" viewTransition title={t('Il tuo profilo')} aria-label={t('Il tuo profilo')} className="flex min-w-0 flex-1 items-center gap-2 rounded-lg p-1 hover:bg-white/5">
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/15 text-[13px] font-bold">{utente.nome.charAt(0).toUpperCase()}</span>
-              <span className="min-w-0">
+              <span className="hidden min-w-0 lg:block">
                 <span className="block truncate text-[13px] font-semibold text-white">{utente.nome}</span>
                 <span className="block text-[11px] text-sky-100/60">{utente.ruolo === 'admin' ? t('Amministratore') : t('Operatore')}</span>
               </span>
@@ -106,13 +113,14 @@ export function Layout() {
 
       <div className="min-w-0">
         {!online && (
-          <div className="flex items-center gap-2 bg-harbor px-4 py-2 text-[13px] font-medium text-paper">
+          <div className="flex items-center gap-2 bg-navy-2 px-4 py-2 text-[13px] font-medium text-white">
             <WifiOff size={14} aria-hidden /> {t('Sei offline: vedi gli ultimi dati salvati. Le modifiche richiedono la connessione.')}
           </div>
         )}
-        <header className="flex items-center gap-3 bg-ink px-4 py-3 text-white md:hidden print:hidden">
+        <header className="abisso sticky top-0 z-30 flex items-center gap-1 px-4 py-2.5 text-white shadow-lg shadow-navy/20 md:hidden print:hidden">
           <Mark />
-          <span className="flex-1 text-[17px] font-extrabold">Cargonova</span>
+          <span className="ml-2 flex-1 text-[17px] font-extrabold">Cargonova</span>
+          <CambiaTema className="rounded-full p-2 text-sky-100/80 hover:bg-white/10" />
           {utente.ruolo === 'admin' && (
             <NavLink to="/utenti" className="rounded-full p-2 text-sky-100/80 hover:bg-white/10" aria-label={t('Utenti')}>
               <Users size={18} />
@@ -124,23 +132,23 @@ export function Layout() {
           <NavLink to="/impostazioni" className="rounded-full p-2 text-sky-100/80 hover:bg-white/10" aria-label={t('Impostazioni')}>
             <Settings size={18} />
           </NavLink>
-          <NavLink to="/profilo" className="flex h-8 w-8 items-center justify-center rounded-full bg-white/15 text-[13px] font-bold" aria-label={t('Il tuo profilo')}>
+          <NavLink to="/profilo" className="ml-1 flex h-8 w-8 items-center justify-center rounded-full bg-white/15 text-[13px] font-bold" aria-label={t('Il tuo profilo')}>
             {utente.nome.charAt(0).toUpperCase() || <UserRound size={16} />}
           </NavLink>
         </header>
-        <main className="px-4 pb-28 pt-6 md:px-8 md:pb-12 md:pt-10 2xl:px-10">
+        <main className="px-4 pb-32 pt-6 md:px-6 md:pb-12 md:pt-10 lg:px-8 2xl:px-10">
           <Outlet />
         </main>
         <OffertaAccettata />
       </div>
 
       <nav
-        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t border-white/10 bg-ink/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden print:hidden"
+        className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 grid grid-cols-6 rounded-2xl bg-navy/90 p-1 shadow-xl shadow-navy/40 ring-1 ring-white/15 backdrop-blur-lg md:hidden print:hidden"
         aria-label={t('Principale')}
       >
         {/* Sul telefono Impostazioni sta in alto, per lasciare spazio alle voci di lavoro */}
         {NAV.slice(0, -1).map(({ to, label, short, icon: Icon, end }) => (
-          <NavLink key={to} to={to} end={end} className={({ isActive }) => `flex flex-col items-center gap-0.5 py-2 text-[10.5px] font-semibold ${isActive ? 'text-sky' : 'text-sky-100/60'}`}>
+          <NavLink key={to} to={to} end={end} viewTransition className={({ isActive }) => `flex min-w-0 flex-col items-center gap-0.5 rounded-xl py-1.5 text-[10px] font-semibold transition-colors ${isActive ? 'bg-white/12 text-sky' : 'text-sky-100/70'}`}>
             <Icon size={20} aria-hidden />
             {short ?? label}
           </NavLink>

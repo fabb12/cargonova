@@ -1,5 +1,6 @@
 import { t, ts } from './i18n';
 import { SceltaLinguaMenu } from './components/Lingua';
+import { SceltaTemaMenu } from './components/Tema';
 import { LoaderCircle } from 'lucide-react';
 import { createContext, useCallback, useContext, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { api, ApiError, type Utente } from './api';
@@ -73,8 +74,9 @@ function Screen({ children }: { children: ReactNode }) {
           </div>
         </div>
         {children}
-        <div className="mx-auto mt-5 max-w-[240px]">
+        <div className="mx-auto mt-5 max-w-[240px] space-y-3">
           <SceltaLinguaMenu scuro id="lingua-accesso" />
+          <SceltaTemaMenu scuro />
         </div>
       </div>
     </div>
@@ -84,7 +86,7 @@ function Screen({ children }: { children: ReactNode }) {
 function Card({ title, text, children, onSubmit }: { title: string; text?: string; children: ReactNode; onSubmit: (e: FormEvent<HTMLFormElement>) => void }) {
   return (
     <Screen>
-      <form onSubmit={onSubmit} className="rounded-2xl bg-white p-6 text-ink shadow-2xl shadow-ink/30">
+      <form onSubmit={onSubmit} className="rounded-3xl bg-surface p-6 text-ink shadow-2xl shadow-navy/40 sm:p-8">
         <h1 className="text-[22px] font-bold">{title}</h1>
         {text && <p className="mt-1 text-[14px] text-muted">{text}</p>}
         <div className="mt-5 space-y-3">{children}</div>

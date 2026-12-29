@@ -10,7 +10,7 @@ import { NoliVettori } from '../components/NoliVettori';
 import { EngineNote, MacroTabs, PageHeader, fmtDate, fmtNum, money, useAsync, useToast } from '../components/ui';
 
 const BASES: Record<string, string> = { per_kg: t('/kg tassabile'), per_cbm: '/m³', per_unit: t('× unità'), flat: t('forfait'), percent_of_value: t('% valore merce'), percent_of_freight: t('% del nolo') };
-const CAT_COLOR: Record<string, string> = { freight: 'bg-pine', origin: 'bg-teal', destination: 'bg-harbor', customs: 'bg-amber', insurance: 'bg-ember', transport: 'bg-mint', other: 'bg-stone-300' };
+const CAT_COLOR: Record<string, string> = { freight: 'bg-teal', origin: 'bg-sky-200', destination: 'bg-sky-600', customs: 'bg-amber', insurance: 'bg-ember', transport: 'bg-sky', other: 'bg-slate-400' };
 
 /** Le tre voci del nolo aereo: A nolo, B sbarco, C consegna. */
 const treVoci = (ccy: string): CostLine[] => [
@@ -253,7 +253,7 @@ export function PreventivoPage() {
                       <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-muted">
                         <span className="truncate">{t('{0} · fonte {1}', ts(priced?.explain), ts(l.source))}</span>
                         {mode === 'air' && (
-                          <select className="shrink-0 rounded border border-rule bg-white px-1 py-0.5 text-[12px] font-semibold text-ink" value={gruppoDi(l)} onChange={(e) => updLine(i, { gruppo: e.target.value as GruppoAereo })} aria-label={t("Voce dell'offerta")}>
+                          <select className="shrink-0 rounded border border-rule bg-surface px-1 py-0.5 text-[12px] font-semibold text-ink" value={gruppoDi(l)} onChange={(e) => updLine(i, { gruppo: e.target.value as GruppoAereo })} aria-label={t("Voce dell'offerta")}>
                             {GRUPPI_AEREO.map((g) => (
                               <option key={g.id} value={g.id}>
                                 {g.codice} - {ts(g.label)}
@@ -325,15 +325,15 @@ export function PreventivoPage() {
         </div>
 
         <aside className="min-w-0 xl:sticky xl:top-6 xl:self-start">
-          <div className="rounded-lg bg-ink p-5 text-paper">
-            <div className="text-[13px] font-semibold text-stone-400">{t('Prezzo al cliente')}</div>
+          <div className="abisso rounded-2xl p-5 text-white shadow-xl shadow-navy/20">
+            <div className="text-[13px] font-semibold text-sky-100/70">{t('Prezzo al cliente')}</div>
             <div className="num text-[34px] font-semibold leading-tight">{money(result?.sellTotal, quoteCurrency)}</div>
-            <div className="mt-1 text-[13px] text-stone-400">
-              {t('costi')} <span className="num text-paper">{money(result?.costTotal, quoteCurrency)}</span>
+            <div className="mt-1 text-[13px] text-sky-100/70">
+              {t('costi')} <span className="num text-white">{money(result?.costTotal, quoteCurrency)}</span>
             </div>
             {p?.totaleOfferta != null && p.valuta === quoteCurrency && result && Math.abs(result.sellTotal - p.totaleOfferta) >= 0.01 && (
-              <div className="mt-1 text-[13px] text-stone-400">
-                {t('offerta attuale')} <span className="num text-paper">{money(p.totaleOfferta, quoteCurrency)}</span> ({result.sellTotal > p.totaleOfferta ? '+' : ''}
+              <div className="mt-1 text-[13px] text-sky-100/70">
+                {t('offerta attuale')} <span className="num text-white">{money(p.totaleOfferta, quoteCurrency)}</span> ({result.sellTotal > p.totaleOfferta ? '+' : ''}
                 {fmtNum(result.sellTotal - p.totaleOfferta)})
               </div>
             )}
@@ -356,7 +356,7 @@ export function PreventivoPage() {
 
             {voci.length > 0 && (
               <div className="mt-5">
-                <h2 className="mb-1.5 text-[13px] font-semibold text-stone-400">{t('Come lo vede il cliente')}</h2>
+                <h2 className="mb-1.5 text-[13px] font-semibold text-sky-100/70">{t('Come lo vede il cliente')}</h2>
                 <dl className="space-y-1.5 text-[13px]">
                   {voci.map((v) => (
                     <div key={v.codice} className="flex items-center justify-between gap-3">
@@ -386,7 +386,7 @@ export function PreventivoPage() {
                     .filter(([, v]) => v > 0)
                     .map(([k, v]) => (
                       <div key={k} className="flex items-center justify-between">
-                        <dt className="flex items-center gap-2 text-stone-300">
+                        <dt className="flex items-center gap-2 text-sky-100/80">
                           <span className={`h-2 w-2 rounded-sm ${CAT_COLOR[k]}`} />
                           {ts(CATS[k as keyof typeof CATS])}
                         </dt>
@@ -402,11 +402,11 @@ export function PreventivoPage() {
               </p>
             ))}
             {praticaId ? (
-              <button className="btn mt-5 w-full bg-ember text-paper hover:bg-amber" onClick={save} disabled={!lines.length || incompleto || !result || busy === 'save'}>
+              <button className="btn-primary mt-5 w-full py-2.5 ring-1 ring-white/20" onClick={save} disabled={!lines.length || incompleto || !result || busy === 'save'}>
                 <Save size={16} aria-hidden /> {t('Salva nella pratica')}
               </button>
             ) : (
-              <p className="mt-5 text-[12px] text-stone-400">{t('Apri il preventivo da una pratica per salvarlo come voci economiche.')}</p>
+              <p className="mt-5 text-[12px] text-sky-100/70">{t('Apri il preventivo da una pratica per salvarlo come voci economiche.')}</p>
             )}
           </div>
         </aside>

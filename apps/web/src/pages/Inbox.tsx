@@ -148,14 +148,14 @@ export function InboxPage() {
             ['export', 'Export'],
           ] as const
         ).map(([k, l]) => (
-          <button key={k} type="button" aria-pressed={dir === k} onClick={() => setDir(k)} className={`rounded-lg px-4 py-2 text-[14px] font-semibold ${dir === k ? 'bg-white shadow-sm' : 'text-muted hover:text-ink'}`}>
+          <button key={k} type="button" aria-pressed={dir === k} onClick={() => setDir(k)} className={`rounded-lg px-4 py-2 text-[14px] font-semibold ${dir === k ? 'segmento' : 'text-muted hover:text-ink'}`}>
             {l} <span className="num text-[12px] text-muted">{list.data?.filter((m) => m.stato === 'nuova' && (!k || m.direzione === k)).length ?? 0}</span>
           </button>
         ))}
       </div>
       <div role="group" aria-label={t('Ordine')} className="mb-4 inline-grid grid-cols-2 gap-1 rounded-xl bg-mint p-1 sm:ml-3">
         {[false, true].map((x) => (
-          <button key={String(x)} type="button" aria-pressed={perCliente === x} onClick={() => setPerCliente(x)} className={`rounded-lg px-4 py-2 text-[14px] font-semibold ${perCliente === x ? 'bg-white shadow-sm' : 'text-muted hover:text-ink'}`}>
+          <button key={String(x)} type="button" aria-pressed={perCliente === x} onClick={() => setPerCliente(x)} className={`rounded-lg px-4 py-2 text-[14px] font-semibold ${perCliente === x ? 'segmento' : 'text-muted hover:text-ink'}`}>
             {x ? t('Per cliente') : t('Per data')}
           </button>
         ))}
@@ -185,7 +185,7 @@ export function InboxPage() {
                   const c = CLASS[m.classificazione ?? 'altro'];
                   return (
                     <li key={m.id}>
-                      <button onClick={() => setSelId(m.id)} className={`block w-full px-4 py-3 text-left hover:bg-mint/40 ${sel?.id === m.id ? 'bg-mint/50 shadow-[inset_3px_0_0_#0F5247]' : ''}`}>
+                      <button onClick={() => setSelId(m.id)} className={`block w-full px-4 py-3 text-left hover:bg-mint/40 ${sel?.id === m.id ? 'bg-mint/50 shadow-[inset_3px_0_0_var(--color-teal)]' : ''}`}>
                         <div className="flex items-center justify-between gap-2">
                           <span className={`truncate font-semibold ${m.stato === 'nuova' ? '' : 'text-muted'}`}>{m.oggetto || t('(senza oggetto)')}</span>
                           <span className="flex shrink-0 gap-1">

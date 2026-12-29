@@ -11,20 +11,81 @@
   --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
 
-  /* Palette mare: profondo → oceano → azzurro, con un corallo per ciò che richiede attenzione */
-  --color-ink: #0b2545;
-  --color-ink-2: #13345e;
-  --color-pine: #0b6aa6; /* oceano: azioni primarie, dati confermati */
+  /* Palette mare: profondo → oceano → azzurro, con un corallo per ciò che richiede attenzione.
+     Questi sono i valori del tema chiaro; quelli del tema scuro stanno più sotto. */
+  --color-ink: #0b2545; /* testo */
+  --color-paper: #f1f6fb; /* sfondo della pagina */
+  --color-surface: #ffffff; /* riquadri */
+  --color-campo: #ffffff; /* campi dei moduli */
+  --color-rialzo: #ffffff; /* scheda scelta in un gruppo */
+  --color-mint: #e2f0fa; /* azzurro tenue */
+  --color-peach: #fff1e8;
+  --color-rule: #d8e4ef;
+  --color-muted: #52677e;
+  --color-pine: #0b6aa6; /* oceano: testi e icone in evidenza, dati confermati */
   --color-teal: #1993d1; /* azzurro */
   --color-harbor: #3a6a92;
-  --color-amber: #c2410c; /* motore LLM */
+  --color-amber: #c2410c; /* testo del motore LLM */
   --color-ember: #f26b3a; /* corallo: attenzione */
-  --color-paper: #f3f7fb;
-  --color-mint: #e4f1fa;
-  --color-peach: #fff4ec;
-  --color-rule: #dbe5ee;
-  --color-muted: #566a80;
   --color-sky: #7cc8ef;
+
+  /* Sfondi pieni sotto testo bianco */
+  --color-azione: #0b6aa6;
+  --color-azione-2: #0f7dbd;
+  --color-llm: #c2410c;
+  --color-navy: #0b2545;
+  --color-navy-2: #13345e;
+
+  /* Grigi virati al blu, per stare con la palette */
+  --color-stone-100: #ebf1f7;
+  --color-stone-200: #dbe5ee;
+  --color-stone-300: #bfcedc;
+  --color-stone-400: #7e93a8;
+  --color-stone-500: #5f758b;
+  --color-stone-600: #47607a;
+  --color-stone-700: #334c66;
+
+  --shadow-panel: 0 1px 2px rgb(11 37 69 / 0.04), 0 10px 28px -16px rgb(11 37 69 / 0.18);
+}
+
+/* Tema scuro, solo a schermo: la stampa resta sempre chiara */
+@media screen {
+  :root[data-tema='scuro'] {
+    color-scheme: dark;
+    --color-ink: #e6f0fa;
+    --color-paper: #081527;
+    --color-surface: #0e2139;
+    --color-campo: #0a1a2f;
+    --color-rialzo: #21507a;
+    --color-mint: #14324f;
+    --color-peach: #38231c;
+    --color-rule: #1f3b59;
+    --color-muted: #9bb2c9;
+    --color-pine: #67bdf0;
+    --color-teal: #38a9e4;
+    --color-harbor: #9cc4e4;
+    --color-amber: #ffa477;
+    --color-azione: #1270ad;
+    --color-azione-2: #177dbd;
+    --color-navy: #050f1d;
+    --color-navy-2: #14304f;
+
+    --color-stone-100: #193550;
+    --color-stone-200: #22435f;
+    --color-stone-300: #3a5b79;
+    --color-stone-400: #849db5;
+    --color-stone-500: #9bb2c9;
+    --color-stone-600: #b0c4d8;
+    --color-stone-700: #c8d8e7;
+    --color-red-50: #3b1a24;
+    --color-red-200: #6e2f3c;
+    --color-red-700: #ff9b9b;
+    --color-red-800: #ffb3b3;
+    --color-green-100: #123f38;
+    --color-green-800: #7fe0bf;
+
+    --shadow-panel: inset 0 1px 0 rgb(255 255 255 / 0.04), 0 12px 32px -18px rgb(0 0 0 / 0.7);
+  }
 }
 
 html {
@@ -49,12 +110,66 @@ body {
 /* Fascia "mare" della panoramica */
 .sea {
   background:
-    radial-gradient(120% 140% at 100% 0%, rgba(124, 200, 239, 0.35) 0%, rgba(124, 200, 239, 0) 55%),
-    linear-gradient(135deg, #0b2545 0%, #0b4f86 55%, #1386c4 100%);
+    radial-gradient(90% 130% at 100% 0%, rgb(124 200 239 / 0.45) 0%, rgb(124 200 239 / 0) 55%),
+    radial-gradient(70% 120% at 0% 100%, rgb(25 147 209 / 0.35) 0%, rgb(25 147 209 / 0) 60%),
+    linear-gradient(125deg, #0b2545 0%, #0b4f86 55%, #1279b5 100%);
+}
+/* Barra laterale e riepiloghi: blu profondo in entrambi i temi */
+.abisso {
+  background:
+    radial-gradient(120% 60% at 0% 0%, rgb(25 147 209 / 0.28) 0%, rgb(25 147 209 / 0) 70%),
+    linear-gradient(170deg, #0d2c52 0%, #0b2545 55%, #081c36 100%);
+}
+@media screen {
+  [data-tema='scuro'] .sea {
+    background:
+      radial-gradient(90% 130% at 100% 0%, rgb(56 169 228 / 0.38) 0%, rgb(56 169 228 / 0) 55%),
+      linear-gradient(125deg, #081a33 0%, #0a3259 55%, #0d5688 100%);
+  }
+  [data-tema='scuro'] .abisso {
+    background:
+      radial-gradient(120% 60% at 0% 0%, rgb(56 169 228 / 0.16) 0%, rgb(56 169 228 / 0) 70%),
+      linear-gradient(170deg, #0a1f39 0%, #071628 100%);
+  }
+}
+
+/* Onde della panoramica: il disegno è largo il doppio e si ripete, così il giro non si vede */
+@keyframes onda {
+  to { transform: translateX(-50%); }
+}
+.onda { animation: onda 26s linear infinite; }
+.onda-lenta { animation: onda 40s linear infinite reverse; }
+
+/* Segnaposto mentre arrivano i dati */
+@keyframes scheletro {
+  50% { opacity: 0.45; }
+}
+.scheletro { animation: scheletro 1.4s ease-in-out infinite; }
+
+/* Passaggio da una pagina all'altra e da un tema all'altro */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.18s;
+}
+
+/* Mappa di tracking: i colori seguono il tema */
+.mappa-percorso { stroke: var(--color-pine); }
+.mappa-luogo { fill: var(--color-ink); stroke: var(--color-surface); }
+@media screen {
+  :root[data-tema='scuro'] .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9) saturate(0.6); }
+  :root[data-tema='scuro'] .leaflet-bar a,
+  :root[data-tema='scuro'] .leaflet-tooltip,
+  :root[data-tema='scuro'] .leaflet-control-attribution {
+    background: var(--color-surface);
+    border-color: var(--color-rule);
+    color: var(--color-ink);
+  }
+  :root[data-tema='scuro'] .leaflet-tooltip::before { display: none; }
+  :root[data-tema='scuro'] .leaflet-control-attribution a { color: var(--color-pine); }
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-ember);
+  outline: 2px solid var(--color-teal);
   outline-offset: 2px;
 }
 
@@ -63,31 +178,50 @@ body {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
   }
 }
 
 /* Componenti di base */
 @utility field {
-  @apply w-full rounded-lg border border-rule bg-white px-3 py-2 text-[15px] text-ink placeholder:text-stone-400 focus:border-pine focus:outline-none focus:ring-2 focus:ring-pine/15;
+  @apply w-full rounded-xl border border-rule bg-campo px-3 py-2 text-[15px] text-ink transition-[border-color,box-shadow] placeholder:text-stone-400 hover:border-stone-300 focus:border-teal focus:outline-none focus:ring-3 focus:ring-teal/20;
 }
 @utility label {
   @apply mb-1 block text-[13px] font-semibold text-muted;
 }
 @utility btn {
-  @apply inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+  @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition duration-150 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50;
 }
 @utility btn-primary {
-  @apply btn bg-pine text-white shadow-sm shadow-pine/20 hover:bg-ink-2;
+  @apply btn bg-linear-to-br from-azione to-azione-2 text-white shadow-md shadow-azione/25 hover:shadow-lg hover:shadow-azione/35 hover:brightness-110;
 }
 @utility btn-ai {
-  @apply btn bg-amber text-white hover:bg-ember;
+  @apply btn bg-llm text-white shadow-md shadow-llm/20 hover:brightness-110;
 }
 @utility btn-ghost {
-  @apply btn border border-rule bg-white text-ink hover:border-teal hover:text-pine;
+  @apply btn border border-rule bg-surface text-ink hover:border-teal hover:bg-mint/60 hover:text-pine;
 }
 @utility panel {
-  @apply rounded-xl border border-rule bg-white shadow-[0_1px_2px_rgba(11,37,69,0.04),0_4px_16px_-8px_rgba(11,37,69,0.08)];
+  @apply rounded-2xl border border-rule bg-surface shadow-panel;
+}
+/* Voce scelta in un gruppo di schede */
+@utility segmento {
+  @apply bg-rialzo text-ink shadow-sm;
+}
+
+/* Finestre modali: entrano con una piccola salita */
+dialog[open] {
+  transition: opacity 0.2s, transform 0.2s;
+  @starting-style {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
 }
 
 /* Manuale: testo scritto in Markdown */
@@ -98,7 +232,7 @@ body {
   ul { @apply mb-4 list-disc space-y-1 pl-5; }
   ol { @apply mb-4 list-decimal space-y-1 pl-5; }
   code { @apply rounded bg-mint px-1 text-[13px]; }
-  .tabella { @apply mb-4 overflow-x-auto rounded-lg border border-rule bg-white; }
+  .tabella { @apply mb-4 overflow-x-auto rounded-lg border border-rule bg-surface; }
   table { @apply w-full text-[14px]; }
   th { @apply bg-mint/60 px-3 py-2 text-left font-semibold; }
   td { @apply border-t border-rule px-3 py-2 align-top; }

@@ -89,7 +89,7 @@ export function CargoWisePanel({ data, onChanged }: { data: PraticaFull; onChang
           const aMano = !r && stepFatti.includes(e.step);
           return (
             <li key={e.id} className="flex items-start gap-3 px-4 py-2.5">
-              <span className={`num mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[12px] font-semibold ${r ? 'bg-pine text-paper' : evento?.id === e.id ? 'bg-amber text-paper' : 'bg-stone-100 text-stone-500'}`}>{r ? <Check size={13} aria-label={t('Ricevuto')} /> : e.step}</span>
+              <span className={`num mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[12px] font-semibold ${r ? 'bg-azione text-white' : evento?.id === e.id ? 'bg-llm text-white' : 'bg-stone-100 text-stone-600'}`}>{r ? <Check size={13} aria-label={t('Ricevuto')} /> : e.step}</span>
               <div className="min-w-0">
                 <div className="text-[14px] font-semibold">{ts(e.label)}</div>
                 <div className="text-[13px] text-muted">{r ? `${ts(r.messaggio)} · ${fmtDate(r.createdAt)}` : aMano ? t('Già registrato in Cargonova') : ts(e.descrizione)}</div>

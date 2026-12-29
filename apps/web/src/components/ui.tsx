@@ -45,12 +45,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastCtx.Provider value={push}>
       {children}
-      <div className="pointer-events-none fixed inset-x-0 bottom-20 z-50 flex flex-col items-center gap-2 px-4 md:bottom-6 md:items-end" aria-live="polite">
+      <div className="pointer-events-none fixed inset-x-0 bottom-24 z-50 flex flex-col items-center gap-2 px-4 md:bottom-6 md:items-end" aria-live="polite">
         {items.map((t) => (
           <div
             key={t.id}
-            className={`pointer-events-auto max-w-md rounded-md px-4 py-2.5 text-sm font-medium shadow-lg ${
-              t.kind === 'error' ? 'bg-red-700 text-white' : t.kind === 'ai' ? 'bg-amber text-paper' : 'bg-ink text-paper'
+            className={`pointer-events-auto max-w-md rounded-xl px-4 py-2.5 text-sm font-medium shadow-lg ring-1 ring-white/15 ${
+              t.kind === 'error' ? 'bg-red-600 text-white' : t.kind === 'ai' ? 'bg-llm text-white' : 'bg-navy text-white'
             }`}
           >
             {t.msg}
@@ -65,10 +65,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
 const ACTOR_STYLE: Record<Actor, string> = {
   db: 'bg-mint text-pine ring-pine/20',
-  api: 'bg-sky-50 text-harbor ring-harbor/20',
+  api: 'bg-mint text-harbor ring-harbor/20',
   llm: 'bg-peach text-amber ring-amber/25',
   vision: 'bg-peach text-amber ring-amber/25',
-  human: 'bg-stone-100 text-stone-700 ring-stone-300',
+  human: 'bg-stone-100 text-stone-700 ring-stone-400/40',
 };
 const ACTOR_ICON: Record<Actor, typeof Database> = { db: Database, api: Plug, llm: Bot, vision: Eye, human: User };
 
@@ -83,7 +83,7 @@ const ACTOR_AIUTO: Record<Actor, string> = {
 export function ActorTag({ actor }: { actor: Actor }) {
   const Icon = ACTOR_ICON[actor];
   return (
-    <span title={ACTOR_AIUTO[actor]} className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[12px] font-semibold ring-1 ring-inset ${ACTOR_STYLE[actor]}`}>
+    <span title={ACTOR_AIUTO[actor]} className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[12px] font-semibold ring-1 ring-inset ${ACTOR_STYLE[actor]}`}>
       <Icon size={12} strokeWidth={2.4} aria-hidden />
       {ts(ACTOR_LABELS[actor])}
     </span>
@@ -141,6 +141,24 @@ export function Spinner({ label }: { label?: string }) {
   );
 }
 
+/** Segnaposto con la forma dell'elenco che sta arrivando. */
+export function Scheletro({ label, righe = 5 }: { label: string; righe?: number }) {
+  return (
+    <div role="status" className="panel divide-y divide-rule overflow-hidden">
+      <span className="sr-only">{label}</span>
+      {Array.from({ length: righe }, (_, i) => (
+        <div key={i} className="scheletro flex items-center gap-4 px-5 py-4" style={{ animationDelay: `${i * 90}ms` }} aria-hidden>
+          <span className="h-9 w-9 shrink-0 rounded-xl bg-stone-200" />
+          <span className="flex-1 space-y-2">
+            <span className="block h-3 w-2/5 rounded-full bg-stone-200" />
+            <span className="block h-2.5 w-3/5 rounded-full bg-stone-100" />
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
   return (
     <header className="mb-6 flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
@@ -156,7 +174,7 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
 export function ErrorNote({ error, onRetry }: { error?: string; onRetry?: () => void }) {
   if (!error) return null;
   return (
-    <div className="mb-4 flex items-center justify-between gap-3 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+    <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
       <span>{ts(error)}</span>
       {onRetry && (
         <button className="font-semibold underline" onClick={onRetry}>
@@ -207,7 +225,7 @@ export function MacroTabs({ value, onChange, counts, tutte = true }: { value: st
         const Icon = MACRO_ICON[m.id as keyof typeof MACRO_ICON];
         const on = value === m.id;
         return (
-          <button key={m.id} type="button" aria-pressed={on} onClick={() => onChange(m.id)} className={`inline-flex items-center justify-center gap-2 rounded-lg px-2 py-2 text-[14px] font-semibold sm:px-4 ${on ? 'bg-white text-ink shadow-sm' : 'text-muted hover:text-ink'}`}>
+          <button key={m.id} type="button" aria-pressed={on} onClick={() => onChange(m.id)} className={`inline-flex items-center justify-center gap-2 rounded-lg px-2 py-2 text-[14px] font-semibold transition-colors sm:px-4 ${on ? 'segmento' : 'text-muted hover:text-ink'}`}>
             {Icon && <Icon size={16} aria-hidden />}
             {ts(m.label)}
             {counts && m.id && <span className="num text-[12px] text-muted">{counts[m.id] ?? 0}</span>}
@@ -220,12 +238,12 @@ export function MacroTabs({ value, onChange, counts, tutte = true }: { value: st
 
 export function DirezioneTag({ direzione }: { direzione?: 'import' | 'export' | null }) {
   if (!direzione) return null;
-  return <span title={t('Import o export rispetto al paese della vostra sede')} className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${direzione === 'import' ? 'bg-sky-50 text-harbor' : 'bg-orange-50 text-orange-800'}`}>{ts(DIREZIONE_LABELS[direzione])}</span>;
+  return <span title={t('Import o export rispetto al paese della vostra sede')} className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${direzione === 'import' ? 'bg-mint text-harbor' : 'bg-peach text-amber'}`}>{ts(DIREZIONE_LABELS[direzione])}</span>;
 }
 
 /** Segnala i dati finti prodotti dai simulatori. */
 export function SimulatoTag() {
-  return <span title={t('Dati inventati per provare l’app: non usarli con un cliente')} className="rounded bg-orange-100 px-1.5 py-0.5 text-[11px] font-bold text-orange-800">{t('Dati simulati')}</span>;
+  return <span title={t('Dati inventati per provare l’app: non usarli con un cliente')} className="rounded bg-peach px-1.5 py-0.5 text-[11px] font-bold text-amber">{t('Dati simulati')}</span>;
 }
 
 /** Finestra modale nativa: gestisce da sola focus, Esc e sfondo. */
@@ -243,7 +261,7 @@ export function Modal({ title, onClose, children, wide = false }: { title: strin
         e.preventDefault();
         onClose();
       }}
-      className={`m-auto max-h-[92dvh] w-[calc(100%-2rem)] overflow-auto rounded-2xl bg-white p-0 text-ink shadow-2xl backdrop:bg-ink/50 ${wide ? 'max-w-4xl' : 'max-w-xl'}`}
+      className={`m-auto max-h-[92dvh] w-[calc(100%-2rem)] overflow-auto rounded-3xl border border-rule bg-surface p-0 text-ink shadow-2xl backdrop:bg-navy/60 backdrop:backdrop-blur-sm ${wide ? 'max-w-4xl' : 'max-w-xl'}`}
     >
       <div className="flex items-center justify-between gap-4 border-b border-rule px-5 py-3">
         <h2 className="text-[18px] font-bold">{title}</h2>

@@ -48,7 +48,7 @@ export function ClientePage() {
           [t('Valore accettato'), valori(valore)],
           [t('Mail ricevute'), String(mail.length)],
         ].map(([l, v]) => (
-          <div key={l} className="bg-white px-4 py-3">
+          <div key={l} className="bg-surface px-4 py-3">
             <dt className="text-[13px] font-semibold text-muted">{l}</dt>
             <dd className="num text-[18px] font-semibold">{v}</dd>
           </div>
@@ -65,7 +65,7 @@ export function ClientePage() {
                 ['pratiche', t('Pratiche {0}', righe.length)],
               ] as [Tab, string][]
             ).map(([k, l]) => (
-              <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`rounded-lg px-3 py-2 text-[14px] font-semibold sm:px-5 ${tab === k ? 'bg-white shadow-sm' : 'text-muted hover:text-ink'}`}>
+              <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`rounded-lg px-3 py-2 text-[14px] font-semibold sm:px-5 ${tab === k ? 'segmento' : 'text-muted hover:text-ink'}`}>
                 {l}
               </button>
             ))}
@@ -110,7 +110,7 @@ function Storico({ voci, pratiche, onMail }: { voci: VoceStorico[]; pratiche: Pr
     <>
       <div role="group" aria-label={t('Filtra lo storico')} className="mb-4 flex flex-wrap gap-2">
         {FILTRI.map((f) => (
-          <button key={f.id} aria-pressed={filtro === f.id} onClick={() => setFiltro(f.id)} className={`rounded-full border px-3 py-1 text-[13px] font-semibold ${filtro === f.id ? 'border-pine bg-pine text-white' : 'border-rule bg-white text-muted hover:text-ink'}`}>
+          <button key={f.id} aria-pressed={filtro === f.id} onClick={() => setFiltro(f.id)} className={`rounded-full border px-3 py-1 text-[13px] font-semibold ${filtro === f.id ? 'border-pine bg-azione text-white' : 'border-rule bg-surface text-muted hover:text-ink'}`}>
             {f.label}
           </button>
         ))}

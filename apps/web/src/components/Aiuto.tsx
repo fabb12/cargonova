@@ -64,7 +64,7 @@ export function Aiuto({ su, children, chiaro = false }: { su: string; children: 
       >
         <CircleHelp size={14} aria-hidden />
       </span>
-      <span ref={box} id={id} role="tooltip" popover="manual" className="m-0 w-max max-w-[min(300px,calc(100vw-16px))] rounded-lg bg-ink px-3 py-2 text-left text-[13px] font-normal normal-case leading-snug text-white shadow-xl">
+      <span ref={box} id={id} role="tooltip" popover="manual" className="m-0 w-max max-w-[min(300px,calc(100vw-16px))] rounded-lg bg-navy ring-1 ring-white/15 px-3 py-2 text-left text-[13px] font-normal normal-case leading-snug text-white shadow-xl">
         {children}
       </span>
     </>

@@ -5,6 +5,7 @@ import { registerSW } from 'virtual:pwa-register';
 import { Layout } from './components/Layout';
 import { ToastProvider } from './components/ui';
 import { AuthGate } from './auth';
+import { avviaTema } from './tema';
 import { UtentiPage } from './pages/Utenti';
 import { ProfiloPage } from './pages/Profilo';
 import './index.css';
@@ -18,6 +19,8 @@ import { NuovaRichiestaPage } from './pages/NuovaRichiesta';
 import { PraticaPage } from './pages/Pratica';
 import { PratichePage } from './pages/Pratiche';
 import { PreventivoPage } from './pages/Preventivo';
+
+avviaTema();
 
 const DEMO = import.meta.env.VITE_DEMO === '1';
 if (DEMO) (await import('./demo/mock')).installDemoApi();

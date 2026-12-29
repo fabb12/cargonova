@@ -219,11 +219,13 @@ Saved passwords and keys cannot be read back, only replaced or removed.
 - **Operator**: emails, files, quotes, offers, customers.
 - **Administrator**: also settings, connections and users.
 
-## Language
+## Language and appearance
 
 The app speaks Italian and English. At first it follows your device's language: Italian if it comes before English in your preferred languages, otherwise English.
 
 To choose yourself, use the menu with the two languages at the bottom of the sidebar, on the sign-in page or in your profile. The choice applies to that device. Save your work first, because the page reloads.
+
+The theme can be light, dark or automatic: automatic follows your device. You choose it in the same places as the language; on the phone there is also the moon or sun button at the top. It applies to that device and does not reload the page. Printing is always light.
 
 Emails, customer data, summaries written by the AI and documents meant for the customer are not translated.
 
