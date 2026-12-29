@@ -77,6 +77,9 @@ export const pratiche = sqliteTable(
     bookingRef: text('booking_ref'),
     volo: text('volo'),
     awb: text('awb'),
+    nave: text('nave'),
+    /** Identificativo AIS della nave, 9 cifre: serve per seguirla sulla mappa */
+    mmsi: text('mmsi'),
     etd: text('etd'),
     atd: text('atd'),
     eta: text('eta'),
@@ -194,6 +197,25 @@ export const cargowiseEventi = sqliteTable(
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex('cargowise_eventi_rif').on(t.praticaId, t.rif)],
+);
+
+/** Posizioni reali del mezzo (ADS-B o AIS): formano il percorso sulla mappa. */
+export const posizioni = sqliteTable(
+  'posizioni',
+  {
+    id: id(),
+    praticaId: text('pratica_id').notNull().references(() => pratiche.id, { onDelete: 'cascade' }),
+    /** Nominativo del volo o MMSI: se cambia il mezzo, il percorso ricomincia */
+    mezzo: text('mezzo').notNull(),
+    lat: real('lat').notNull(),
+    lon: real('lon').notNull(),
+    rotta: real('rotta'),
+    velocitaKn: real('velocita_kn'),
+    quotaFt: real('quota_ft'),
+    rilevataAt: text('rilevata_at').notNull(),
+    fonte: text('fonte').notNull(),
+  },
+  (t) => [uniqueIndex('posizioni_pratica_ora').on(t.praticaId, t.mezzo, t.rilevataAt)],
 );
 
 /** Offerte emesse: contenuto congelato per il cliente + dati interni (preventivo, costo, margine). */

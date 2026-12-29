@@ -12,7 +12,7 @@ npm run deploy
 
 L'app sarà su `https://cargonova.<tuo-account>.workers.dev`.
 
-**Aggiornamenti**: se una versione contiene nuove migrazioni, applica prima `npm run db:migrate:remote -w apps/api` e poi `npm run deploy`. La migrazione `0002` aggiunge offerte, direzione import/export e controllo fatture senza toccare i dati esistenti; la `0003` aggiunge il registro degli eventi CargoWise e i riferimenti sui documenti; la `0004` aggiunge l'anagrafica clienti e recupera la data di creazione delle pratiche. La `0004` la applica anche il Worker da solo al primo avvio, se manca. I profili delle pratiche esistenti si creano alla prima apertura della pagina *Clienti*.
+**Aggiornamenti**: se una versione contiene nuove migrazioni, applica prima `npm run db:migrate:remote -w apps/api` e poi `npm run deploy`. La migrazione `0002` aggiunge offerte, direzione import/export e controllo fatture senza toccare i dati esistenti; la `0003` aggiunge il registro degli eventi CargoWise e i riferimenti sui documenti; la `0004` aggiunge l'anagrafica clienti e recupera la data di creazione delle pratiche; la `0005` aggiunge nave, MMSI e posizioni del tracking. La `0004` e la `0005` le applica anche il Worker da solo al primo avvio, se mancano. I profili delle pratiche esistenti si creano alla prima apertura della pagina *Clienti*.
 
 ## 2. Chiavi API (secret, mai nel codice)
 
@@ -95,7 +95,22 @@ In *Impostazioni → Collegamenti esterni* si accendono o spengono i due simulat
 
 **Collegare CargoWise**: resta da scrivere la ricezione dei messaggi e l'invio dei documenti. Il messaggio ricevuto va tradotto in `AggiornamentoCw` e passato ad `applicaAggiornamento` (`apps/api/src/connettori/cargowise.ts`), che scrive dati, documenti e fatture, scarta i doppioni e fa avanzare gli step. Servono da CargoWise: modulo di integrazione attivo (eAdaptor), indirizzo e credenziali, specifiche dei messaggi, codici azienda e corrispondenza dei tipi di documento e delle voci di costo.
 
-## 8. Modelli locali
+## 8. Tracking in tempo reale
+
+Le chiavi si inseriscono in *Impostazioni → Collegamenti esterni → Tracking in tempo reale*. Restano nel database e l'app non le mostra più.
+
+| Mezzo | Servizio | Chiave | Cosa serve nella pratica |
+|---|---|---|---|
+| Aereo | [adsb.lol](https://www.adsb.lol/docs/open-data/free-adsb-api) (dati ODbL) | Consigliata e gratuita: senza, il limite di 500 richieste al giorno è per indirizzo IP, che sui Worker è condiviso con altri | Numero di volo, es. TG970 |
+| Nave | [Open Waters AIS](https://openwaters.io/ais/pricing/) | Necessaria. L'uso in azienda richiede un piano, da 14 $ al mese con 30 giorni di prova | MMSI, 9 cifre |
+
+- La posizione si cerca solo tra la partenza (ETD o ATD) e l'arrivo reale (ATA): ogni 2 minuti per gli aerei e 5 per le navi con la pratica aperta, ogni 30 minuti altrimenti.
+- I segnali si ricevono da terra: in mezzo all'oceano possono mancare, e la mappa mostra l'ultima posizione nota con la sua età.
+- Alcune compagnie trasmettono un nominativo diverso dal numero di volo, soprattutto sulle tratte brevi: in quel caso il volo non si trova.
+- Origine e destino compaiono sulla mappa se il loro UN/LOCODE è in `packages/core/src/luoghi.ts` (principali porti e aeroporti).
+- La mappa usa le tessere di OpenStreetMap, senza garanzia di servizio: con molti utenti conviene un fornitore dedicato (`apps/web/src/components/MappaTracking.tsx`).
+
+## 9. Modelli locali
 
 Esempio con Ollama:
 

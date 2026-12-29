@@ -23,6 +23,12 @@ import {
   type PraticaDaQuotare,
   EVENTI_CW,
   campiVuoti,
+  coordinate,
+  lungoRotta,
+  mezzoDi,
+  statoTracking,
+  type DatiTracking,
+  type PraticaTracking,
   confrontaDocumenti,
   prossimoEventoCw,
   simulaCargowise,
@@ -74,7 +80,7 @@ interface Store {
   settings: Row;
 }
 
-const KEY = 'cn.demo.v4';
+const KEY = 'cn.demo.v5';
 const now = () => new Date().toISOString();
 const uid = () => crypto.randomUUID();
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -137,7 +143,7 @@ function createPratica(data: Row): string {
   db.pratiche.push({
     clienteId: assegnaCliente({ azienda: data.clienteAzienda, nome: data.clienteNome, email: data.clienteEmail }),
     id, numeroFile: null, stato: 'bozza', livello: 1, clienteNome: null, clienteAzienda: null, clienteEmail: null, modalita: null, direzione: null, incoterm: null,
-    origine: null, destinazione: null, merce: null, pesoKg: null, cbm: null, adr: false, vettore: null, bookingRef: null, volo: null, awb: null, preventivo: null, fattureVerificateAt: null, fattureVerificateDa: null, etd: null, atd: null, eta: null, ata: null,
+    origine: null, destinazione: null, merce: null, pesoKg: null, cbm: null, adr: false, vettore: null, bookingRef: null, volo: null, awb: null, nave: null, mmsi: null, preventivo: null, fattureVerificateAt: null, fattureVerificateDa: null, etd: null, atd: null, eta: null, ata: null,
     valuta: 'CHF', totaleOfferta: null, rfq: null, origineRichiesta: 'manuale', note: null, cargowiseId: null, createdAt: now(), updatedAt: now(), ...data,
   });
   for (const s of STEPS) db.steps.push({ id: uid(), praticaId: id, step: s.n, stato: 'da_fare', completatoAt: null, completatoDa: null, alertAi: null });
@@ -322,7 +328,7 @@ function seed() {
       done(4);
       Object.assign(p, rfq.mode === 'air' ? { volo: r.volo, awb: r.awb } : {});
       Object.assign(db.offerte.find((o) => o.praticaId === id)!, { stato: 'accettata', accettataAt: now(), accettataDa: rfq.customer.name ?? 'cliente', accettataVia: 'operatore', notificaVista: true });
-      Object.assign(p, { vettore: r.carrier, bookingRef: `BK${Math.floor(Math.random() * 9e5 + 1e5)}`, etd: '2027-01-14', eta: '2027-01-19' });
+      Object.assign(p, { vettore: r.carrier, bookingRef: `BK${Math.floor(Math.random() * 9e5 + 1e5)}`, ...(r.volo && r.upTo < 10 ? { etd: giorno(), eta: giorno(2) } : { etd: '2027-01-14', eta: '2027-01-19' }) });
       addDoc(id, 'booking_confirmation', 'booking.pdf');
       done(5);
       addDoc(id, 'pickup_order', 'ordine-ritiro.pdf');
@@ -373,13 +379,18 @@ on('GET', '/api/auth/status', () => ({ setupRequired: false }));
 on('GET', '/api/auth/me', () => ({ utente: DEMO_USER }));
 on('POST', '/api/auth/logout', () => ({ ok: true }));
 on('GET', '/api/utenti', () => [DEMO_USER]);
-on('GET', '/api/settings', () => ({ llm_routing: db.settings.llm_routing, pricing: db.settings.pricing, gmail: { configured: false, caselle: [], credenziali: false, ritorno: 'https://cargonova.example/api/gmail/ritorno', account: null, automazione: db.settings.automazione?.livello ?? 'offerta', valutaTutti: Boolean(db.settings.automazione?.tutti) }, connettori: { ...db.settings.connettori, vettori: [] } }));
+on('GET', '/api/settings', () => ({ llm_routing: db.settings.llm_routing, pricing: db.settings.pricing, gmail: { configured: false, caselle: [], credenziali: false, ritorno: 'https://cargonova.example/api/gmail/ritorno', account: null, automazione: db.settings.automazione?.livello ?? 'offerta', valutaTutti: Boolean(db.settings.automazione?.tutti) }, connettori: { ...db.settings.connettori, vettori: [], tracking: { adsb: false, ais: false, ...db.settings.chiaviTracking } } }));
 on('GET', '/api/azienda', () => db.settings.azienda);
 on('PUT', '/api/azienda', (_m, b) => (db.settings.azienda = b));
 on('GET', '/api/fx', (_m, _b, url) => {
   const base = url.searchParams.get('base') ?? 'CHF';
   const s = db.settings.pricing;
   return { base, rates: rebaseFx(s.fx, s.quoteCurrency, base), fonte: 'esempio', data: null, lettiAt: null };
+});
+on('PUT', '/api/settings/tracking', (_m, b: Record<string, string>) => {
+  // Nella demo la chiave non si conserva: basta sapere che c'è
+  db.settings.chiaviTracking = { ...db.settings.chiaviTracking, ...Object.fromEntries(Object.entries(b).map(([k, v]) => [k, !!v])) };
+  return { ok: true };
 });
 on('PUT', '/api/settings/:key', (m, b) => ((db.settings[m[1]] = b), { ok: true }));
 on('GET', '/api/llm/providers', () => PROVIDERS.map((p) => ({ ...p, configured: p.id === 'demo' || p.id === 'local' })));
@@ -503,6 +514,31 @@ on('POST', '/api/pratiche/:id/steps/:n/reopen', (m) => {
   riapriDa(m[1], Number(m[2]));
   return full(m[1]);
 });
+
+/* Tracking: nella demo il mezzo si muove da solo lungo la rotta, senza chiamare i servizi reali */
+function trackingDemo(m: RegExpMatchArray): DatiTracking {
+  const p = db.pratiche.find((x) => x.id === m[1]) as unknown as (PraticaTracking & { destinazione: { unlocode: string | null } | null }) | undefined;
+  if (!p) throw new HttpError(404, 'Pratica non trovata');
+  const mezzo = mezzoDi(p);
+  const stato = statoTracking(p);
+  const da = coordinate(p.origine?.unlocode);
+  const a = coordinate(p.destinazione?.unlocode);
+  const vuoto = { mezzo, stato, posizioni: [], avviso: null, simulato: true };
+  if (!mezzo || !da || !a || stato !== 'in_viaggio') return vuoto;
+  const durata = mezzo.tipo === 'aereo' ? 11 * 36e5 : 28 * 864e5;
+  // Il viaggio di prova parte a un quarto e ricomincia, così c'è sempre qualcosa da vedere
+  const f = 0.25 + 0.7 * ((Date.now() % durata) / durata);
+  const N = 40;
+  const punti = Array.from({ length: N + 1 }, (_, i) => lungoRotta(da, a, (f * i) / N));
+  const [prima, qui] = punti.slice(-2);
+  const rotta = (Math.atan2((qui[1] - prima[1]) * Math.cos((qui[0] * Math.PI) / 180), qui[0] - prima[0]) * 180) / Math.PI;
+  return {
+    ...vuoto,
+    posizioni: punti.map(([lat, lon], i) => ({ lat, lon, rotta: (rotta + 360) % 360, velocitaKn: mezzo.tipo === 'aereo' ? 488 : 16.4, quotaFt: mezzo.tipo === 'aereo' ? 35000 : null, rilevataAt: new Date(Date.now() - ((N - i) / N) * f * durata).toISOString(), fonte: 'simulazione' })),
+  };
+}
+on('GET', '/api/pratiche/:id/tracking', trackingDemo);
+on('POST', '/api/pratiche/:id/tracking', trackingDemo);
 
 /* CargoWise simulato: stessa logica di apps/api/src/connettori/cargowise.ts */
 on('POST', '/api/quote/noli', (_m, b) => (db.settings.connettori.noli === 'simulato' ? { offerte: simulaNoli({ ...b, oggi: giorno() }), simulati: true, errori: [] } : { offerte: [], simulati: false, errori: [] }));

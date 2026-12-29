@@ -43,6 +43,7 @@ import { getRouting, keyFor, logRun, providerStatus, resolveTask, runTask } from
 import { PAGINA_HEADERS, accettaOfferta, emettiOfferta, getAzienda, oggi, paginaMessaggio, paginaOfferta } from './offerte';
 import { azzeraSimulazione, simulaInvioDocumenti, simulaProssimo } from './connettori/cargowise';
 import { cercaNoli, vettoriCollegati } from './connettori/noli';
+import { aggiornaTracking, getChiavi, giroTracking, leggiTracking, salvaChiavi } from './connettori/posizioni';
 import { apriPratica, avanza, completeStep, convert, createPratica, gateContext, loadPratica, nextNumeroFile, praticaFromRfq, reopenStep } from './services';
 
 type App = { Bindings: Env; Variables: { db: DB; utente: Utente } };
@@ -161,7 +162,7 @@ app.onError((err, c) => {
 const ConnettoriInput = z.object({ noli: z.enum(['simulato', 'off']), cargowise: z.enum(['simulato', 'off']) });
 app.get('/settings', async (c) => {
   const d = db(c);
-  const [tutte, account, posta] = await Promise.all([caselle(c.env, d), getAccount(d), getPosta(d)]);
+  const [tutte, account, posta, tracking] = await Promise.all([caselle(c.env, d), getAccount(d), getPosta(d), getChiavi(d)]);
   return c.json({
     llm_routing: await getRouting(db(c)),
     pricing: await getSetting(db(c), 'pricing', DEFAULT_PRICING),
@@ -174,8 +175,15 @@ app.get('/settings', async (c) => {
       automazione: posta.livello,
       valutaTutti: Boolean(posta.tutti),
     },
-    connettori: { ...(await getConnettori(db(c))), vettori: vettoriCollegati(c.env) },
+    connettori: { ...(await getConnettori(db(c))), vettori: vettoriCollegati(c.env), tracking: { adsb: !!tracking.adsb, ais: !!tracking.ais } },
   });
+});
+
+/** Chiavi dei servizi di tracking: vuota = tolta, assente = invariata. */
+const ChiaveInput = z.string().trim().max(200).regex(/^[\w.:~+/=-]*$/, 'La chiave contiene caratteri non validi').optional();
+app.put('/settings/tracking', soloAdmin, async (c) => {
+  await salvaChiavi(db(c), z.object({ adsb: ChiaveInput, ais: ChiaveInput }).parse(await c.req.json()));
+  return c.json({ ok: true });
 });
 
 app.put('/settings/:key', soloAdmin, async (c) => {
@@ -346,7 +354,7 @@ app.get('/pratiche/:id', async (c) => {
   return data ? c.json(data) : c.json({ error: 'Pratica non trovata' }, 404);
 });
 
-const PATCHABLE = ['clienteNome', 'clienteAzienda', 'clienteEmail', 'modalita', 'direzione', 'incoterm', 'origine', 'destinazione', 'pesoKg', 'cbm', 'adr', 'vettore', 'bookingRef', 'volo', 'awb', 'etd', 'atd', 'eta', 'ata', 'valuta', 'note', 'stato'] as const;
+const PATCHABLE = ['clienteNome', 'clienteAzienda', 'clienteEmail', 'modalita', 'direzione', 'incoterm', 'origine', 'destinazione', 'pesoKg', 'cbm', 'adr', 'vettore', 'bookingRef', 'volo', 'awb', 'nave', 'mmsi', 'etd', 'atd', 'eta', 'ata', 'valuta', 'note', 'stato'] as const;
 
 app.patch('/pratiche/:id', async (c) => {
   const body = (await c.req.json()) as Record<string, unknown>;
@@ -405,6 +413,15 @@ app.post('/pratiche/:id/steps/:n/complete', async (c) => {
 app.post('/pratiche/:id/steps/:n/reopen', async (c) => {
   await reopenStep(db(c), c.req.param('id'), Number(c.req.param('n')));
   return c.json(await loadPratica(db(c), c.req.param('id')));
+});
+
+/* --------------------------------- Tracking --------------------------------- */
+
+/** GET legge le posizioni salvate; POST cerca anche quella di adesso. */
+app.on(['GET', 'POST'], '/pratiche/:id/tracking', async (c) => {
+  const p = await db(c).select().from(pratiche).where(eq(pratiche.id, c.req.param('id')!)).get();
+  if (!p) return c.json({ error: 'Pratica non trovata' }, 404);
+  return c.json(await (c.req.method === 'POST' ? aggiornaTracking : leggiTracking)(db(c), p));
 });
 
 /* --------------------------------- CargoWise -------------------------------- */
@@ -853,6 +870,7 @@ export default {
     const minuto = new Date(event.scheduledTime).getUTCMinutes();
     if (minuto === 0) ctx.waitUntil(purgeExpired(d).catch(() => {}));
     if (minuto % 15 === 0) ctx.waitUntil(pulisciPosta(d).catch((e) => console.error('Pulizia posta', e)));
+    if (minuto % 30 === 7) ctx.waitUntil(giroTracking(d).catch((e) => console.error('Tracking', e)));
     ctx.waitUntil(giroPosta(env, d, minuto).catch((e) => console.error('Posta', e)));
   },
 } satisfies ExportedHandler<Env>;

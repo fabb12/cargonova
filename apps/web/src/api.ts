@@ -1,3 +1,4 @@
+import type { DatiTracking } from '@cargonova/core';
 import type { Azienda, VoceStorico, Blocker, EsitoFatture, Automazione, OffertaDati, OffertaNolo, CarrierQuote, CostLine, Draft, LevelDef, ProviderInfo, QuoteInput, QuoteResult, RfqExtraction, TaskRouting } from './types';
 
 export class ApiError extends Error {
@@ -58,6 +59,8 @@ export interface Pratica {
   bookingRef: string | null;
   volo: string | null;
   awb: string | null;
+  nave: string | null;
+  mmsi: string | null;
   preventivo: QuoteInput | null;
   fattureVerificateAt: string | null;
   fattureVerificateDa: string | null;
@@ -278,7 +281,7 @@ export interface Settings {
     /** L'AI valuta anche le mail dubbie di chi non è in anagrafica */
     valutaTutti: boolean;
   };
-  connettori: { noli: 'simulato' | 'off'; cargowise: 'simulato' | 'off'; vettori: { id: string; nome: string }[] };
+  connettori: { noli: 'simulato' | 'off'; cargowise: 'simulato' | 'off'; vettori: { id: string; nome: string }[]; /** Chiavi presenti: il valore non lascia il server */ tracking: { adsb: boolean; ais: boolean } };
 }
 
 export type TaskRun<T> =
@@ -319,6 +322,7 @@ export const api = {
   cargowiseRicevi: (id: string) => req<{ messaggio: string; pratica: PraticaFull }>('POST', `/pratiche/${id}/cargowise/ricevi`),
   cargowiseInvia: (id: string) => req<{ messaggio: string; pratica: PraticaFull }>('POST', `/pratiche/${id}/cargowise/invia`),
   cargowiseAzzera: (id: string) => req<{ messaggio: string; pratica: PraticaFull }>('DELETE', `/pratiche/${id}/cargowise/simulazione`),
+  tracking: (id: string, aggiorna = false) => req<DatiTracking>(aggiorna ? 'POST' : 'GET', `/pratiche/${id}/tracking`),
   verificaFatture: (id: string) => req<PraticaFull>('POST', `/pratiche/${id}/verifica-fatture`),
   creaOfferta: (id: string, b: { validaFino?: string; transitTime?: string; note?: string }) => req<{ offertaId: string; pratica: PraticaFull }>('POST', `/pratiche/${id}/offerte`, b),
   accettaOfferta: (id: string) => req<PraticaFull>('POST', `/offerte/${id}/accetta`),

@@ -36,6 +36,13 @@
       "when": 1798551372096,
       "tag": "0004_clienti",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1798559703984,
+      "tag": "0005_tracking",
+      "breakpoints": true
     }
   ]
 }

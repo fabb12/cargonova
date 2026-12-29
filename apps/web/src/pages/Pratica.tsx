@@ -1,11 +1,12 @@
-import { CATEGORY_LABELS, DOC_LABELS, LEVELS, MODE_LABELS, STEPS, isSimulato, macroOf, parseAwb, stepsOfLevel, trackingAereo, type DocType } from '@cargonova/core';
-import { AlertTriangle, ArrowLeft, ArrowUp, Bot, Check, CircleAlert, Contact, Copy, Download, ExternalLink, FileText, FolderOpen, Mail, Paperclip, Plane, RotateCcw, Save, ShieldCheck, Trash2, Upload } from 'lucide-react';
+import { CATEGORY_LABELS, DOC_LABELS, LEVELS, MODE_LABELS, STEPS, isSimulato, macroOf, stepsOfLevel, type DocType } from '@cargonova/core';
+import { AlertTriangle, ArrowLeft, ArrowUp, Bot, Check, CircleAlert, Contact, Copy, Download, FileText, FolderOpen, Mail, MapPin, Paperclip, RotateCcw, Save, ShieldCheck, Trash2, Upload } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { api, ApiError, type PraticaFull } from '../api';
 import { CargoWisePanel, prossimoDa } from '../components/CargoWisePanel';
 import { AnteprimaPdf, OffertaPanel } from '../components/OffertaPanel';
 import { PhaseProgress } from '../components/Phases';
+import { TrackingDati, TrackingMappa } from '../components/Tracking';
 import { ActorTag, ask, DirezioneTag, EngineNote, ErrorNote, Lane, ModeIcon, Modal, SimulatoTag, Spinner, fmtDate, fmtNum, modeLabel, money, useAsync, useToast } from '../components/ui';
 
 type Tab = 'dati' | 'offerta' | 'cargowise' | 'documenti' | 'economia' | 'bozze';
@@ -114,6 +115,8 @@ export function PraticaPage() {
           </div>
         </div>
       </header>
+
+      <TrackingMappa pratica={p} />
 
       <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1fr)_440px] 3xl:grid-cols-[minmax(0,1fr)_600px]">
         {/* ----------------------------- Checklist ----------------------------- */}
@@ -248,7 +251,7 @@ export function PraticaPage() {
               </button>
             ))}
           </div>
-          {tab === 'dati' && <TrackingAereo data={q.data} />}
+          {tab === 'dati' && <TrackingDati data={q.data} onSaved={set} />}
           {tab === 'dati' && <DatiPanel data={q.data} onSaved={set} />}
           {tab === 'offerta' && <OffertaPanel data={q.data} onChanged={set} />}
           {tab === 'cargowise' && <CargoWisePanel data={q.data} onChanged={set} />}
@@ -343,10 +346,10 @@ function StepHelpers({ stepN, data, busy, act, go, onPreventivo }: { stepN: numb
         )}
       </>
     );
-  if (stepN === 11 && macroOf(data.pratica.modalita) === 'aereo')
+  if (stepN === 11 && ['aereo', 'mare'].includes(macroOf(data.pratica.modalita) ?? ''))
     return (
       <button className="btn-ghost" onClick={() => go('dati')}>
-        <Plane size={15} aria-hidden /> Tracking volo
+        <MapPin size={15} aria-hidden /> Tracking
       </button>
     );
   if (stepN === 13)
@@ -380,36 +383,6 @@ function StepHelpers({ stepN, data, busy, act, go, onPreventivo }: { stepN: numb
   return null;
 }
 
-/* ---------------------------- Tracking aereo ---------------------------- */
-
-function TrackingAereo({ data }: { data: PraticaFull }) {
-  const p = data.pratica;
-  if (macroOf(p.modalita) !== 'aereo') return null;
-  const links = trackingAereo(p.volo, p.awb);
-  const awb = parseAwb(p.awb);
-  return (
-    <section className="panel mb-3 p-4" aria-label="Tracking aereo">
-      <h3 className="flex items-center gap-2 text-[14px] font-bold">
-        <Plane size={16} className="text-pine" aria-hidden /> Tracking aereo
-      </h3>
-      {links.length ? (
-        <div className="mt-2 flex flex-wrap gap-2">
-          {links.map((l) => (
-            <a key={l.label} className="btn-ghost px-2.5 py-1.5 text-[13px]" href={l.url} target="_blank" rel="noreferrer">
-              {l.label} <ExternalLink size={13} aria-hidden />
-            </a>
-          ))}
-        </div>
-      ) : (
-        <p className="mt-1 text-[13px] text-muted">Inserisci qui sotto il numero di volo o l’AWB per seguire la spedizione su Flightradar24, FlightAware o Track-Trace.</p>
-      )}
-      {awb?.compagnia && <p className="mt-2 text-[13px] text-muted">AWB {awb.compagnia}</p>}
-      {p.awb && !awb?.valido && <p className="mt-2 text-[13px] text-amber">L’AWB {p.awb} non sembra corretto: controlla le cifre (3 di prefisso + 8).</p>}
-      {p.volo && !links.some((l) => l.label === 'Flightradar24') && <p className="mt-2 text-[13px] text-amber">Il volo {p.volo} non è nel formato della compagnia, es. TG970.</p>}
-    </section>
-  );
-}
-
 /* --------------------------------- Dati --------------------------------- */
 
 function DatiPanel({ data, onSaved }: { data: PraticaFull; onSaved: (d: PraticaFull) => void }) {
@@ -429,7 +402,6 @@ function DatiPanel({ data, onSaved }: { data: PraticaFull; onSaved: (d: PraticaF
     { k: 'cbm', l: 'Volume m³', type: 'number', v: p.cbm },
     { k: 'vettore', l: 'Vettore', v: p.vettore },
     { k: 'bookingRef', l: 'Rif. booking', v: p.bookingRef },
-    ...(macroOf(p.modalita) === 'aereo' ? [{ k: 'volo', l: 'Numero di volo', v: p.volo }, { k: 'awb', l: 'AWB', v: p.awb }] : []),
     { k: 'etd', l: 'ETD', type: 'date', v: p.etd },
     { k: 'eta', l: 'ETA', type: 'date', v: p.eta },
     { k: 'atd', l: 'ATD (partenza reale)', type: 'date', v: p.atd },
