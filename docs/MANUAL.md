@@ -108,7 +108,7 @@ Open it from the menu, or from a file with *Calculate quote* or *Requote*. You c
 
 ### Asking agents for rates
 
-First add your agents in *Settings → Agents for freight rates*: name, email, language, modes and countries covered. From a quotation in the Inbox you can use *Save as agent*. Then, in the file at step 2:
+First add your agents in *Agents*. Then, in the file at step 2:
 
 1. Press *Ask the agents*. The *Rates* tab opens.
 2. Check the mode (air, sea, road, rail or express) and the date to reply by.
@@ -223,6 +223,17 @@ Profiles are created automatically from requests. The app recognises a customer 
 
 - If a customer appears twice, open it and use *Merge into another customer*. **This cannot be undone.**
 - Emails you send from Gmail are not read, so they do not appear in the history.
+
+## Agents
+
+The records of who gives you prices: name, email, language, modes, countries covered and notes. On a phone, open it from the *Customers* page.
+
+- **Adding**: with *Add agent*, or from a quotation in the Inbox with *Save as agent*. Changes are made by an administrator.
+- **Profile**: requests sent, prices received and the agent's emails.
+- **Inbox**: the *Agents* category collects emails from saved agents and all quotations.
+- An agent's emails do not open files on their own. If an agent asks you for a price, open the file yourself from their email.
+- An agent is recognised by the exact email address.
+- Here you also choose how many agents to preselect and whether to use the best price automatically.
 
 ## Settings
 

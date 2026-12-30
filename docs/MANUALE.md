@@ -108,7 +108,7 @@ Si apre dal menu oppure dalla pratica, con *Calcola preventivo* o *Riquota*. Sol
 
 ### Chiedere i noli agli agenti
 
-Prima inserisci gli agenti in *Impostazioni → Agenti per i noli*: nome, email, lingua, modalità e Paesi coperti. Da una quotazione nell'Inbox puoi usare *Salva tra gli agenti*. Poi, nella pratica allo step 2:
+Prima inserisci gli agenti in *Agenti*. Poi, nella pratica allo step 2:
 
 1. Premi *Chiedi agli agenti*. Si apre la scheda *Noli*.
 2. Controlla la modalità (aereo, mare, strada, treno o express) e la data entro cui rispondere.
@@ -223,6 +223,17 @@ I profili nascono da soli dalle richieste. L'app riconosce un cliente da indiriz
 
 - Se un cliente compare due volte, aprilo e usa *Unisci a un altro cliente*. **Non si può annullare.**
 - Le mail che invii tu da Gmail non vengono lette, quindi non compaiono nello storico.
+
+## Agenti
+
+L'anagrafica di chi vi dà i prezzi: nome, email, lingua, modalità, Paesi coperti e note. Dal telefono si apre dalla pagina *Clienti*.
+
+- **Aggiungere**: con *Aggiungi agente*, oppure da una quotazione nell'Inbox con *Salva tra gli agenti*. Le modifiche le fa un amministratore.
+- **Scheda**: richieste inviate, prezzi ricevuti e mail dell'agente.
+- **Inbox**: la categoria *Agenti* raccoglie le mail degli agenti in anagrafica e tutte le quotazioni.
+- Le mail di un agente non aprono pratiche da sole. Se un agente vi chiede un prezzo, apri tu la pratica dalla sua mail.
+- L'agente si riconosce dall'indirizzo email esatto.
+- Qui scegli anche quanti agenti preselezionare e se usare da solo il prezzo migliore.
 
 ## Impostazioni
 

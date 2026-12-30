@@ -9,6 +9,7 @@ import {
   DEFAULT_SCELTA_AGENTI,
   codiceRichiesta,
   confrontaQuotazioni,
+  leggiMittente,
   mancaPerAgenti,
   proponiAgenti,
   type Agente,
@@ -574,8 +575,13 @@ on('POST', '/api/quote/noli', (_m, b) => (db.settings.connettori.noli === 'simul
 const inputPer = (p: Row, mode: string) => inputAutomatico({ ...(p as unknown as PraticaDaQuotare), modalita: mode }, db.settings.pricing, db.settings.pricing.fx, []);
 const noliDemo = (p: Row, i: QuoteInput) => (db.settings.connettori.noli === 'simulato' && (i.grossKg || i.cbm) ? simulaNoli({ mode: i.mode, grossKg: i.grossKg, cbm: i.cbm, origine: p.origine?.city, destinazione: p.destinazione?.city, oggi: giorno() }) : []);
 const praticaDi = (id: string) => db.pratiche.find((x) => x.id === id) ?? (() => { throw new HttpError(404, 'Pratica non trovata'); })();
-on('GET', '/api/agenti', () => ({ agenti: db.agenti, scelta: db.settings.agenti ?? DEFAULT_SCELTA_AGENTI }));
+on('GET', '/api/agenti', () => ({ agenti: db.agenti.map((a) => { const r = db.richieste.filter((x) => x.agenteId === a.id); return { ...a, richieste: r.length, risposte: r.filter((x) => x.quotazione).length, ultima: r.map((x) => x.createdAt).sort().at(-1) ?? null }; }), scelta: db.settings.agenti ?? DEFAULT_SCELTA_AGENTI }));
 on('POST', '/api/agenti', (_m, b) => (db.agenti.push({ ...b, id: uid() }), db.agenti.at(-1)));
+on('GET', '/api/agenti/:id', (m) => {
+  const agente = db.agenti.find((a) => a.id === m[1]);
+  if (!agente) throw new HttpError(404, 'Agente non trovato');
+  return { agente, mail: db.inbox.filter((x) => agenteDi(x.mittente) === agente), richieste: db.richieste.filter((r) => r.agenteId === m[1]).map((r) => { const p = db.pratiche.find((x) => x.id === r.praticaId); return { ...r, numeroFile: p?.numeroFile, origine: p?.origine, destinazione: p?.destinazione }; }) };
+});
 on('PUT', '/api/agenti/:id', (m, b) => Object.assign(db.agenti.find((a) => a.id === m[1])!, b));
 on('DELETE', '/api/agenti/:id', (m) => ((db.agenti = db.agenti.filter((a) => a.id !== m[1])), { ok: true }));
 on('GET', '/api/pratiche/:id/noli', (m, _b, url) => {
@@ -781,7 +787,8 @@ on('POST', '/api/clienti/:id/unisci', (m, b) => {
   db.clienti = db.clienti.filter((c) => c !== da);
   return { id: verso.id };
 });
-on('GET', '/api/inbox', () => [...db.inbox].sort((a, b) => b.ricevutaAt.localeCompare(a.ricevutaAt)).map((m) => ({ ...m, clienteNome: db.clienti.find((c) => c.id === m.clienteId)?.nome ?? null })));
+const agenteDi = (mittente?: string | null) => db.agenti.find((a) => a.email === leggiMittente(mittente).email);
+on('GET', '/api/inbox', () => [...db.inbox].sort((a, b) => b.ricevutaAt.localeCompare(a.ricevutaAt)).map((m) => ({ ...m, clienteNome: db.clienti.find((c) => c.id === m.clienteId)?.nome ?? null, agenteId: agenteDi(m.mittente)?.id ?? null, agenteNome: agenteDi(m.mittente)?.nome ?? null })));
 on('POST', '/api/inbox', (_m, b) => {
   const row = { id: uid(), clienteId: clienteDaMittente(b.mittente), messageId: `manuale-${uid()}`, ricevutaAt: now(), stato: 'nuova', direzione: null, classificazione: classificaMail(b), praticaId: null, esito: null, createdAt: now(), ...b };
   db.inbox.push(row);

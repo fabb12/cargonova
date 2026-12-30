@@ -13,7 +13,7 @@ import { cambi } from './fx';
 import { ETICHETTA, accesso, caselle, elencoMail, getAccount, leggiMail, scaricaPdf, segnaCoda, segnaControllo, type Casella } from './gmail';
 import { DEFAULT_PRICING, getSetting } from './impostazioni';
 import { resolveTask, runTask } from './llm';
-import { registraRisposta, richiestaDaCodici, scegliMigliore } from './agenti';
+import { agenteDi, elencoAgenti, registraRisposta, richiestaDaCodici, scegliMigliore } from './agenti';
 import { emettiOfferta, getAzienda, oggi } from './offerte';
 import { createPratica, loadPratica, praticaFromRfq, type Pratica } from './services';
 
@@ -73,26 +73,30 @@ async function importaCasella(env: Env, d: DB, c: Casella, max: number) {
   const { livello, tutti } = await getPosta(d);
   // Le mail che le regole non riconoscono passano all'AI, se c'è e se può avviare le procedure
   const ai = livello !== 'proposta' && (await aiPronta(env, d));
+  const noti = await elencoAgenti(d);
 
   let nuove = 0;
   for (const m of daLeggere.slice(0, max)) {
     const mail = await leggiMail(token, c, m.id);
     const messageId = codice(c, m);
     const forzata = forzate.has(m.id);
-    const classe = mail ? classificaMail({ oggetto: mail.subject, corpo: mail.body, massiva: mail.massiva && !forzata, allegati: mail.allegati.map((a) => a.nome) }) : 'altro';
+    const agente = mail ? agenteDi(noti, mail.from) : undefined;
+    const letta = mail ? classificaMail({ oggetto: mail.subject, corpo: mail.body, massiva: mail.massiva && !forzata && !agente, allegati: mail.allegati.map((a) => a.nome) }) : 'altro';
+    // Un agente che parla di merce e pesi non è un cliente che chiede un prezzo: la pratica, se serve, la apre l'operatore
+    const classe = agente && !forzata && letta === 'rfq_cliente' ? 'altro' : letta;
     const rif = riferimentiMail(mail ? `${mail.subject}\n${mail.body}` : '');
-    const cliente = mail && !mail.massiva ? await clienteDaMittente(d, mail.from) : undefined;
-    const daValutare = mail && !mail.massiva && ai && (cliente || tutti);
+    const cliente = mail && !mail.massiva && !agente ? await clienteDaMittente(d, mail.from) : undefined;
+    const daValutare = mail && !mail.massiva && !agente && ai && (cliente || tutti);
     const daElaborare = mail && (daValutare || forzata || classe !== 'altro' || rif.offerte.length > 0 || rif.pratiche.length > 0 || rif.richieste.length > 0 || !!(await praticaDelThread(d, messageId)));
-    // Di un cliente noto si conserva tutta la corrispondenza, anche quella che non apre procedure
-    const interessa = mail && (daElaborare || cliente);
+    // Di un cliente o di un agente noto si conserva tutta la corrispondenza, anche quella che non apre procedure
+    const interessa = mail && (daElaborare || cliente || agente);
     if (!interessa) {
       // Mail personali o pubblicità: si ricorda solo il codice, per non rileggerle. Nessun contenuto salvato.
       await d.insert(emailInbox).values({ messageId, stato: 'ignorata' }).onConflictDoNothing();
       continue;
     }
     const corpo = (mail.body.slice(0, 100_000) || '(mail senza testo)') + (mail.allegati.length ? `\n\n[Allegati, da aprire in Gmail: ${mail.allegati.map((a) => a.nome).join(', ')}]` : '');
-    const riga = { direzione: mail.direzione, mittente: mail.from, oggetto: mail.subject, corpo, ricevutaAt: mail.date, classificazione: forzata && classe === 'altro' ? 'rfq_cliente' : classe, clienteId: cliente?.id ?? null, ...(daElaborare ? { stato: 'nuova' as const, esito: null } : { stato: 'elaborata' as const, esito: `Archiviata nello storico di ${cliente!.nome}` }) };
+    const riga = { direzione: mail.direzione, mittente: mail.from, oggetto: mail.subject, corpo, ricevutaAt: mail.date, classificazione: forzata && classe === 'altro' ? 'rfq_cliente' : classe, clienteId: cliente?.id ?? null, ...(daElaborare ? { stato: 'nuova' as const, esito: null } : { stato: 'elaborata' as const, esito: `Archiviata nello storico di ${(agente ?? cliente)!.nome}` }) };
     const messe = await d.insert(emailInbox).values({ messageId, ...riga }).onConflictDoUpdate({ target: emailInbox.messageId, set: riga, setWhere: eq(emailInbox.stato, 'ignorata') }).returning({ id: emailInbox.id });
     nuove += messe.length;
   }
@@ -293,7 +297,7 @@ async function procedi(k: Contesto, m: Mail, manuale: boolean): Promise<Esito> {
   const esistente = await trovaPratica(k.d, m);
   if (esistente) return risposta(k, m, esistente);
   const quotazione = { esito: 'Quotazione senza numero di offerta o pratica: usala nel preventivo giusto' };
-  const dubbia = !manuale && m.classificazione !== 'rfq_cliente' && Boolean(m.clienteId || k.tutti);
+  const dubbia = !manuale && !agenteDi(await elencoAgenti(k.d), m.mittente) && m.classificazione !== 'rfq_cliente' && Boolean(m.clienteId || k.tutti);
   if (!dubbia && !manuale && m.classificazione === 'quotazione_agente') return quotazione;
   const pdf = await allegatiPdf(k, m);
   if (dubbia) {
@@ -391,4 +395,11 @@ export async function pulisciPosta(d: DB) {
   ]);
 }
 
-export const elencoInbox = (d: DB) => d.select({ ...getTableColumns(emailInbox), clienteNome: clienti.nome }).from(emailInbox).leftJoin(clienti, eq(clienti.id, emailInbox.clienteId)).where(inArray(emailInbox.stato, ['nuova', 'elaborata', 'errore', 'in_corso'])).orderBy(desc(emailInbox.createdAt)).limit(100).all();
+export async function elencoInbox(d: DB) {
+  const [mail, noti] = await Promise.all([righeInbox(d), elencoAgenti(d)]);
+  return mail.map((m) => {
+    const a = agenteDi(noti, m.mittente);
+    return { ...m, agenteId: a?.id ?? null, agenteNome: a?.nome ?? null };
+  });
+}
+const righeInbox = (d: DB) => d.select({ ...getTableColumns(emailInbox), clienteNome: clienti.nome }).from(emailInbox).leftJoin(clienti, eq(clienti.id, emailInbox.clienteId)).where(inArray(emailInbox.stato, ['nuova', 'elaborata', 'errore', 'in_corso'])).orderBy(desc(emailInbox.createdAt)).limit(100).all();

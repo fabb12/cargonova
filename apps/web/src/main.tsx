@@ -9,6 +9,8 @@ import { avviaTema } from './tema';
 import { UtentiPage } from './pages/Utenti';
 import { ProfiloPage } from './pages/Profilo';
 import './index.css';
+import { AgentePage } from './pages/Agente';
+import { AgentiPage } from './pages/Agenti';
 import { ClientePage } from './pages/Cliente';
 import { ClientiPage } from './pages/Clienti';
 import { DashboardPage } from './pages/Dashboard';
@@ -35,6 +37,8 @@ const routes = [
       { path: '/pratiche/:id', element: <PraticaPage /> },
       { path: '/clienti', element: <ClientiPage /> },
       { path: '/clienti/:id', element: <ClientePage /> },
+      { path: '/agenti', element: <AgentiPage /> },
+      { path: '/agenti/:id', element: <AgentePage /> },
       { path: '/inbox', element: <InboxPage /> },
       { path: '/nuova', element: <NuovaRichiestaPage /> },
       { path: '/preventivo', element: <PreventivoPage /> },

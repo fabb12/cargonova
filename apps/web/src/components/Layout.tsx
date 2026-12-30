@@ -1,7 +1,7 @@
 import { t } from '../i18n';
 import { SceltaLinguaMenu } from './Lingua';
 import { CambiaTema, SceltaTemaMenu } from './Tema';
-import { BookOpen, Calculator, Contact, FilePlus2, Inbox, LayoutDashboard, ListChecks, LogOut, Settings, UserRound, Users, WifiOff } from 'lucide-react';
+import { BookOpen, Calculator, Contact, FilePlus2, Handshake, Inbox, LayoutDashboard, ListChecks, LogOut, Settings, UserRound, Users, WifiOff } from 'lucide-react';
 import { useAuth } from '../auth';
 import { OffertaAccettata } from './OffertaAccettata';
 import { useEffect, useState } from 'react';
@@ -11,6 +11,8 @@ const NAV = [
   { to: '/', label: t('Panoramica'), icon: LayoutDashboard, end: true },
   { to: '/pratiche', label: t('Pratiche'), icon: ListChecks },
   { to: '/clienti', label: t('Clienti'), icon: Contact },
+  // Sul telefono si raggiunge dalla pagina Clienti
+  { to: '/agenti', label: t('Agenti'), icon: Handshake, soloLargo: true },
   { to: '/inbox', label: 'Inbox', icon: Inbox },
   { to: '/nuova', label: t('Nuova richiesta'), short: t('Nuova'), icon: FilePlus2 },
   { to: '/preventivo', label: t('Preventivo'), icon: Calculator },
@@ -147,7 +149,7 @@ export function Layout() {
         aria-label={t('Principale')}
       >
         {/* Sul telefono Impostazioni sta in alto, per lasciare spazio alle voci di lavoro */}
-        {NAV.slice(0, -1).map(({ to, label, short, icon: Icon, end }) => (
+        {NAV.slice(0, -1).filter((x) => !x.soloLargo).map(({ to, label, short, icon: Icon, end }) => (
           <NavLink key={to} to={to} end={end} viewTransition className={({ isActive }) => `flex min-w-0 flex-col items-center gap-0.5 rounded-xl py-1.5 text-[10px] font-semibold transition-colors ${isActive ? 'bg-white/12 text-sky' : 'text-sky-100/70'}`}>
             <Icon size={20} aria-hidden />
             {short ?? label}

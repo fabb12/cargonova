@@ -4,6 +4,7 @@ import { Search } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { api } from '../api';
+import { Anagrafiche } from '../components/Anagrafiche';
 import { ErrorNote, PageHeader, Spinner, fmtDate, money, useAsync, useToast } from '../components/ui';
 
 export const valori = (v: Record<string, number>) => Object.entries(v).map(([ccy, n]) => money(n, ccy)).join(' + ') || '—';
@@ -38,6 +39,7 @@ export function ClientiPage() {
   return (
     <>
       <PageHeader title={t('Clienti')} subtitle={t('Un profilo per ogni cliente, con mail, pratiche e offerte. I profili nascono da soli dalle richieste ricevute.')} actions={<VaiAlManuale sezione="clienti" />} />
+      <Anagrafiche />
       <label className="relative mb-4 block max-w-xl">
         <span className="sr-only">{t('Cerca')}</span>
         <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" aria-hidden />

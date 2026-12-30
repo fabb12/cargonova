@@ -25,7 +25,8 @@ export function PraticaPage() {
     return () => window.removeEventListener('cn:pratica', reload);
   }, [reload]);
   const [sp] = useSearchParams();
-  const [tab, setTab] = useState<Tab>(sp.get('tab') === 'offerta' ? 'offerta' : 'dati');
+  const chiesta = (['offerta', 'noli'] as const).find((x) => x === sp.get('tab'));
+  const [tab, setTab] = useState<Tab>(chiesta ?? 'dati');
   // Oggetto e non stringa: chiedere due volte lo stesso documento deve riselezionarlo
   const [docIntent, setDocIntent] = useState<{ tipo: DocType }>();
   const [apertura, setApertura] = useState(false);
@@ -37,7 +38,7 @@ export function PraticaPage() {
   };
   const caricata = !!q.data;
   useEffect(() => {
-    if (caricata && sp.get('tab') === 'offerta') mostra('offerta');
+    if (caricata && chiesta) mostra(chiesta);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [caricata]);
   const [busy, setBusy] = useState<string | undefined>();

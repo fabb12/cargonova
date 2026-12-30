@@ -1,37 +1,49 @@
 import { t, ts } from '../i18n';
 import { MODE_LABELS, type Agente, type TransportMode } from '@cargonova/core';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router';
+import { useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { api } from '../api';
-import { Aiuto } from './Aiuto';
-import { ErrorNote, Modal, ask, useAsync, useToast } from './ui';
+import { useAuth } from '../auth';
+import { Aiuto, VaiAlManuale } from '../components/Aiuto';
+import { Anagrafiche } from '../components/Anagrafiche';
+import { ErrorNote, Modal, PageHeader, Spinner, ask, fmtDate, useAsync, useToast } from '../components/ui';
 
-const MODI = Object.keys(MODE_LABELS) as TransportMode[];
+export const MODI = Object.keys(MODE_LABELS) as TransportMode[];
 const NUOVO: Omit<Agente, 'id'> = { nome: '', email: '', lingua: 'en', modalita: [], paesi: [], attivo: true, note: null };
 
-/** Agenti predefiniti a cui chiedere i noli, e come sceglierli. */
-export function Agenti({ isAdmin }: { isAdmin: boolean }) {
+export const copertura = (a: Agente) => `${a.modalita.length ? a.modalita.map((m) => ts(MODE_LABELS[m])).join(', ') : t('Tutte le modalità')} · ${a.paesi.length ? a.paesi.join(', ') : t('tutti i Paesi')}`;
+
+/** Scheda già compilata: il mittente di una mail dall'Inbox, oppure i dati in un collegamento (`?nome=…&email=…&modalita=air&paesi=CN`). */
+function daCompilare(loc: { state: unknown; search: string }) {
+  const s = (loc.state as { agente?: { nome: string | null; email: string } } | null)?.agente;
+  const q = new URLSearchParams(loc.search);
+  const elenco = (k: string) => (q.get(k) ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+  const email = s?.email ?? q.get('email');
+  return email ? { nome: s?.nome ?? q.get('nome') ?? '', email, modalita: MODI.filter((m) => elenco('modalita').includes(m)), paesi: elenco('paesi').join(', ') } : undefined;
+}
+
+/** Anagrafica degli agenti a cui chiedere i noli, e come sceglierli. */
+export function AgentiPage() {
+  const isAdmin = useAuth().utente.ruolo === 'admin';
   const toast = useToast();
   const q = useAsync(() => api.agenti());
   const [form, setForm] = useState<{ id?: string; dati: Omit<Agente, 'id'>; paesi: string }>();
   const [busy, setBusy] = useState(false);
   const scelta = q.data?.scelta;
 
-  // Arrivo dall'Inbox con il mittente di una quotazione: si apre la scheda già compilata, o quella esistente
   const loc = useLocation();
   const nav = useNavigate();
-  const mittente = (loc.state as { agente?: { nome: string | null; email: string } } | null)?.agente;
-  const sezione = useRef<HTMLElement>(null);
+  const nuovo = daCompilare(loc);
   useEffect(() => {
-    if (!mittente || !q.data || !isAdmin) return;
-    const noto = q.data.agenti.find((a) => a.email.toLowerCase() === mittente.email.toLowerCase());
+    if (!nuovo || !q.data) return;
+    const noto = q.data.agenti.find((a) => a.email.toLowerCase() === nuovo.email.toLowerCase());
     if (noto) toast(t('{0} è già tra gli agenti', noto.nome));
-    else setForm({ dati: { ...NUOVO, nome: mittente.nome ?? '', email: mittente.email }, paesi: '' });
-    sezione.current?.scrollIntoView({ block: 'start' });
+    else if (!isAdmin) toast(t('Gli agenti li aggiunge un amministratore'), 'error');
+    else setForm({ dati: { ...NUOVO, nome: nuovo.nome, email: nuovo.email, modalita: nuovo.modalita }, paesi: nuovo.paesi });
     nav(loc.pathname, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mittente, q.data]);
+  }, [nuovo?.email, q.data]);
 
   async function salvaScelta(s: { auto: boolean; quanti: number }) {
     const prima = q.data!;
@@ -71,10 +83,11 @@ export function Agenti({ isAdmin }: { isAdmin: boolean }) {
 
   const cambia = (x: Partial<Omit<Agente, 'id'>>) => setForm((f) => f && { ...f, dati: { ...f.dati, ...x } });
   return (
-    <section className="mb-10" id="agenti" ref={sezione}>
-      <h2 className="text-[19px] font-bold">{t('Agenti per i noli')}</h2>
-      <p className="mb-3 text-[14px] text-muted">{t('A chi chiedere i prezzi allo step 2. L’app propone quelli adatti a modalità e Paesi e prepara le mail.')}</p>
+    <>
+      <PageHeader title={t('Agenti')} subtitle={t('A chi chiedere i prezzi allo step 2. L’app propone quelli adatti a modalità e Paesi e prepara le mail.')} actions={<VaiAlManuale sezione="agenti" />} />
+      <Anagrafiche />
       <ErrorNote error={q.error} onRetry={q.reload} />
+      {q.loading && !q.data && <Spinner label={t('Carico')} />}
       <div className="panel">
         <ul className="divide-y divide-rule">
           {q.data?.agenti.length === 0 && <li className="px-4 py-6 text-center text-[14px] text-muted">{t('Nessun agente. Aggiungi il primo per poter chiedere i noli per mail.')}</li>}
@@ -82,12 +95,16 @@ export function Agenti({ isAdmin }: { isAdmin: boolean }) {
             <li key={a.id} className={`flex items-center gap-3 px-4 py-3 ${a.attivo ? '' : 'opacity-60'}`}>
               <div className="min-w-0 flex-1">
                 <div className="truncate font-semibold">
-                  {a.nome} {!a.attivo && <span className="text-[12px] font-normal text-muted">({t('disattivato')})</span>}
+                  <Link to={`/agenti/${a.id}`} className="hover:text-pine hover:underline">{a.nome}</Link> {!a.attivo && <span className="text-[12px] font-normal text-muted">({t('disattivato')})</span>}
                 </div>
                 <div className="truncate text-[13px] text-muted">{a.email}</div>
                 <div className="text-[13px] text-muted">
-                  {a.modalita.length ? a.modalita.map((m) => ts(MODE_LABELS[m])).join(', ') : t('Tutte le modalità')} · {a.paesi.length ? a.paesi.join(', ') : t('tutti i Paesi')}
+                  {copertura(a)}
                 </div>
+              </div>
+              <div className="hidden text-right text-[13px] text-muted sm:block">
+                {a.richieste ? t('{0} richieste, {1} con prezzo', a.richieste, a.risposte) : t('Nessuna richiesta')}
+                {a.ultima && <div>{t('Ultima attività {0}', fmtDate(a.ultima))}</div>}
               </div>
               {isAdmin && (
                 <>
@@ -173,10 +190,14 @@ export function Agenti({ isAdmin }: { isAdmin: boolean }) {
             <label className="flex items-center gap-2 text-sm font-semibold">
               <input type="checkbox" className="h-4 w-4 accent-pine" checked={form.dati.attivo} onChange={(e) => cambia({ attivo: e.target.checked })} /> {t('Attivo')}
             </label>
+            <div>
+              <label className="label" htmlFor="ag-note">{t('Note interne')}</label>
+              <textarea id="ag-note" className="field" rows={3} maxLength={1000} value={form.dati.note ?? ''} onChange={(e) => cambia({ note: e.target.value || null })} />
+            </div>
             <button className="btn-primary w-full" disabled={busy}>{t('Salva')}</button>
           </form>
         </Modal>
       )}
-    </section>
+    </>
   );
 }

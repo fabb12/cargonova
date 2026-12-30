@@ -8,7 +8,7 @@ import { ErrorNote, Modal, SimulatoTag, Spinner, ask, fmtDate, modeLabel, money,
 
 const MODI = Object.keys(MODE_LABELS) as TransportMode[];
 const traGiorni = (n: number) => new Date(Date.now() + n * 864e5).toLocaleDateString('sv-SE');
-const STATO: Record<RichiestaAgente['stato'], string> = {
+export const STATO_RICHIESTA: Record<RichiestaAgente['stato'], string> = {
   in_invio: t('invio non confermato'),
   errore: t('non inviata'),
   inviata: t('in attesa'),
@@ -110,7 +110,7 @@ export function NoliPanel({ data, onChanged }: { data: PraticaFull; onChanged: (
         {s && mode && s.proposte.length === 0 && (
           <p className="text-[14px] text-muted">
             {t('Nessun agente adatto a questa modalità e tratta.')}{' '}
-            <Link to="/impostazioni" className="font-semibold text-pine underline">{t('Aggiungi agenti in Impostazioni')}</Link>
+            <Link to="/agenti" className="font-semibold text-pine underline">{t('Aggiungi agenti in anagrafica')}</Link>
           </p>
         )}
         {s && s.proposte.length > 0 && (
@@ -125,7 +125,7 @@ export function NoliPanel({ data, onChanged }: { data: PraticaFull; onChanged: (
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-[14px] font-semibold">{a.nome}</span>
                         <span className="block text-[13px] text-muted">{indice === null ? t('Nessun confronto passato su questa tratta') : indice < 1.005 ? t('Sempre il più conveniente in {0} confronti', gare) : t('In media +{0}% sul migliore, {1} confronti', Math.round((indice - 1) * 100), gare)}</span>
-                        {r && <span className={`block text-[13px] font-semibold ${r.stato === 'errore' ? 'text-red-700' : 'text-amber'}`}>{t('Già chiesto: {0}', STATO[r.stato])}</span>}
+                        {r && <span className={`block text-[13px] font-semibold ${r.stato === 'errore' ? 'text-red-700' : 'text-amber'}`}>{t('Già chiesto: {0}', STATO_RICHIESTA[r.stato])}</span>}
                         {r?.nota && <span className="block text-[13px] text-muted">{ts(r.nota)}</span>}
                       </span>
                     </label>
