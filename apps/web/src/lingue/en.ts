@@ -587,6 +587,8 @@ export const en = {
   'Tutto quello che serve c’è: chiudi lo step per passare al successivo.': 'Everything needed is here: close the step to move on to the next one.',
   'Ricevi da CargoWise': 'Receive from CargoWise',
   'Torna agli step': 'Back to the steps',
+  'Schede della pratica': 'File tabs',
+  'Commerciale': 'Commercial',
   'Dati': 'Details',
   'Documenti {0}': 'Documents {0}',
   'Economia': 'Finance',
