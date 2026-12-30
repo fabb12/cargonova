@@ -6,7 +6,7 @@
  */
 import { sql } from 'drizzle-orm';
 import { index, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
-import type { OffertaDati, QuoteInput, RfqExtraction, TradeDocument } from '@cargonova/core';
+import type { OffertaDati, QuotazioneAgente, QuoteInput, TransportMode, RfqExtraction, TradeDocument } from '@cargonova/core';
 
 const id = () => text('id').primaryKey().$defaultFn(() => crypto.randomUUID());
 const createdAt = () => text('created_at').notNull().default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ','now'))`);
@@ -216,6 +216,51 @@ export const posizioni = sqliteTable(
     fonte: text('fonte').notNull(),
   },
   (t) => [uniqueIndex('posizioni_pratica_ora').on(t.praticaId, t.mezzo, t.rilevataAt)],
+);
+
+/** Agenti a cui si chiedono i noli. */
+export const agenti = sqliteTable('agenti', {
+  id: id(),
+  nome: text('nome').notNull(),
+  email: text('email').notNull(),
+  lingua: text('lingua', { enum: ['it', 'en'] }).notNull().default('en'),
+  /** Vuoto = tutte */
+  modalita: text('modalita', { mode: 'json' }).$type<TransportMode[]>().notNull(),
+  /** Codici ISO; vuoto = tutti */
+  paesi: text('paesi', { mode: 'json' }).$type<string[]>().notNull(),
+  attivo: integer('attivo', { mode: 'boolean' }).notNull().default(true),
+  note: text('note'),
+  createdAt: createdAt(),
+});
+
+/** Una richiesta di nolo per agente e modalità, con la quotazione ricevuta. È anche lo storico dei prezzi. */
+export const richiesteAgenti = sqliteTable(
+  'richieste_agenti',
+  {
+    id: id(),
+    praticaId: text('pratica_id').notNull().references(() => pratiche.id, { onDelete: 'cascade' }),
+    agenteId: text('agente_id').references(() => agenti.id, { onDelete: 'set null' }),
+    agenteNome: text('agente_nome').notNull(),
+    email: text('email').notNull(),
+    /** Sta nell'oggetto della mail e collega la risposta */
+    codice: text('codice').notNull().unique(),
+    modalita: text('modalita').$type<TransportMode>().notNull(),
+    oggetto: text('oggetto').notNull(),
+    corpo: text('corpo').notNull(),
+    stato: text('stato', { enum: ['in_invio', 'errore', 'inviata', 'risposta', 'scaduta'] }).notNull(),
+    inviataAt: text('inviata_at'),
+    /** YYYY-MM-DD */
+    scadenza: text('scadenza').notNull(),
+    rispostaAt: text('risposta_at'),
+    quotazione: text('quotazione', { mode: 'json' }).$type<QuotazioneAgente>(),
+    /** Costo totale al momento della risposta: serve allo storico */
+    costo: real('costo'),
+    valuta: text('valuta'),
+    /** Avviso per l'operatore, per esempio gli allegati non letti */
+    nota: text('nota'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('richieste_pratica_idx').on(t.praticaId), index('richieste_scadenza_idx').on(t.stato, t.scadenza)],
 );
 
 /** Offerte emesse: contenuto congelato per il cliente + dati interni (preventivo, costo, margine). */

@@ -26,6 +26,7 @@ Funzioni trasversali:
 
 - **Mare, aereo, terra**: Panoramica, Pratiche e Preventivo si dividono per macro area; le pratiche e le mail sono distinte in import ed export.
 - **Posta in arrivo**: si collega un account Gmail da Impostazioni; le richieste dei clienti aprono da sole pratica, preventivo e offerta da controllare. L'AI legge anche i PDF allegati e valuta le mail dubbie dei clienti in anagrafica. Al cliente non parte nulla senza conferma.
+- **Noli dagli agenti**: allo step 2 si scrive agli agenti adatti a modalità e Paesi. Le risposte entrano nel confronto dei prezzi con le tariffe dei vettori, e il migliore si usa nel preventivo con un clic o da solo.
 - **Clienti**: ogni richiesta crea o aggiorna il profilo del cliente, riconosciuto da indirizzo, dominio aziendale e ragione sociale. Il profilo raccoglie contatti, note, mail, pratiche, offerte e storico; i doppioni si uniscono a mano. Le mail inviate da Gmail non vengono lette.
 - **Riquota**: margine in % più importo addizionale, sempre in evidenza e mai visibile al cliente. I costi in valuta estera usano il cambio del giorno più una maggiorazione (2% di partenza).
 - **Via aerea**: offerta in tre voci, A nolo, B sbarco, C consegna, con transit time precompilato «7/10 giorni door to door».

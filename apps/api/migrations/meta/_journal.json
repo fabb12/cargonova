@@ -43,6 +43,13 @@
       "when": 1798559703984,
       "tag": "0005_tracking",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1798639509770,
+      "tag": "0006_agenti",
+      "breakpoints": true
     }
   ]
 }

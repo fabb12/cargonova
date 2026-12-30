@@ -30,7 +30,8 @@ import { and, desc, eq, gte, inArray, like, or, sql } from 'drizzle-orm';
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { getDb, type DB } from './db/client';
-import { checklistStep, clienti, clientiContatti, documenti, emailInbox, llmRuns, offerte, pratiche, tariffari, utenti, vociEconomiche } from './db/schema';
+import { AgenteInput, InvioInput, MODALITA, SceltaInput, elencoAgenti, getScelta, giroAgenti, inviaRichieste, schedaNoli, usaQuotazione } from './agenti';
+import { agenti, checklistStep, clienti, clientiContatti, documenti, emailInbox, llmRuns, offerte, pratiche, tariffari, utenti, vociEconomiche } from './db/schema';
 import { EmailSchema, PasswordSchema, checkLogin, countUtenti, currentUser, endSession, hashPassword, pubblico, purgeExpired, revokeSessions, startSession, verifyPassword, type Utente } from './auth';
 import { aggiungiContatto, allineaClienti, assegnaCliente, clienteDaMittente, elencoClienti, modificaCliente, schedaCliente, spostaPratica, unisciClienti } from './clienti';
 import type { Env } from './env';
@@ -211,11 +212,39 @@ app.put('/settings/tracking', soloAdmin, async (c) => {
   return c.json({ ok: true });
 });
 
+/* ---------------------------- Agenti e richiesta noli --------------------------- */
+
+app.get('/agenti', async (c) => c.json({ agenti: await elencoAgenti(db(c)), scelta: await getScelta(db(c)) }));
+app.post('/agenti', soloAdmin, async (c) => c.json((await db(c).insert(agenti).values(AgenteInput.parse(await c.req.json())).returning())[0], 201));
+app.put('/agenti/:id', soloAdmin, async (c) => {
+  const [a] = await db(c).update(agenti).set(AgenteInput.parse(await c.req.json())).where(eq(agenti.id, c.req.param('id')!)).returning();
+  return a ? c.json(a) : c.json({ error: 'Agente non trovato' }, 404);
+});
+app.delete('/agenti/:id', soloAdmin, async (c) => {
+  await db(c).delete(agenti).where(eq(agenti.id, c.req.param('id')!));
+  return c.json({ ok: true });
+});
+
+const ModoInput = z.enum(MODALITA);
+app.get('/pratiche/:id/noli', async (c) => {
+  const s = await schedaNoli(c.env, db(c), c.req.param('id'), ModoInput.optional().parse(c.req.query('mode') || undefined));
+  return s ? c.json(s) : c.json({ error: 'Pratica non trovata' }, 404);
+});
+app.post('/pratiche/:id/noli/richieste', async (c) => {
+  const r = await inviaRichieste(c.env, db(c), c.req.param('id'), InvioInput.parse(await c.req.json()));
+  return r.ok ? c.json(r) : c.json({ error: r.error }, r.status);
+});
+app.post('/pratiche/:id/noli/usa', async (c) => {
+  const id = c.req.param('id');
+  const r = await usaQuotazione(c.env, db(c), id, z.object({ id: z.string().max(80), mode: ModoInput }).parse(await c.req.json()));
+  return r.ok ? c.json(await loadPratica(db(c), id)) : c.json({ error: r.error }, r.status);
+});
+
 app.put('/settings/:key', soloAdmin, async (c) => {
   const key = c.req.param('key')!;
-  if (!['llm_routing', 'pricing', 'connettori', 'automazione'].includes(key)) return c.json({ error: 'Impostazione sconosciuta' }, 400);
+  if (!['llm_routing', 'pricing', 'connettori', 'automazione', 'agenti'].includes(key)) return c.json({ error: 'Impostazione sconosciuta' }, 400);
   const corpo = await c.req.json();
-  await putSetting(db(c), key, key === 'connettori' ? ConnettoriInput.parse(corpo) : key === 'automazione' ? z.object({ livello: z.enum(AUTOMAZIONI), tutti: z.boolean().default(false) }).parse(corpo) : corpo);
+  await putSetting(db(c), key, key === 'connettori' ? ConnettoriInput.parse(corpo) : key === 'agenti' ? SceltaInput.parse(corpo) : key === 'automazione' ? z.object({ livello: z.enum(AUTOMAZIONI), tutti: z.boolean().default(false) }).parse(corpo) : corpo);
   return c.json({ ok: true });
 });
 
@@ -320,7 +349,7 @@ app.post('/quote/calculate', async (c) => {
 /** Step 2: noli dei vettori per la tratta. Senza API collegate risponde il simulatore, se attivo. */
 app.post('/quote/noli', async (c) => {
   const r = z
-    .object({ mode: z.enum(['air', 'sea_lcl', 'sea_fcl', 'road', 'express']), grossKg: z.number().min(0), cbm: z.number().min(0), origine: z.string().max(120).nullish(), destinazione: z.string().max(120).nullish() })
+    .object({ mode: z.enum(MODALITA), grossKg: z.number().min(0), cbm: z.number().min(0), origine: z.string().max(120).nullish(), destinazione: z.string().max(120).nullish() })
     .parse(await c.req.json());
   return c.json(await cercaNoli(c.env, { ...r, oggi: oggi() }, (await getConnettori(db(c))).noli === 'simulato'));
 });
@@ -895,6 +924,7 @@ export default {
     const minuto = new Date(event.scheduledTime).getUTCMinutes();
     if (minuto === 0) ctx.waitUntil(purgeExpired(d).catch(() => {}));
     if (minuto % 15 === 0) ctx.waitUntil(pulisciPosta(d).catch((e) => console.error('Pulizia posta', e)));
+    if (minuto % 15 === 4) ctx.waitUntil(giroAgenti(env, d).catch((e) => console.error('Agenti', e)));
     if (minuto % 30 === 7) ctx.waitUntil(giroTracking(d).catch((e) => console.error('Tracking', e)));
     ctx.waitUntil(giroPosta(env, d, minuto).catch((e) => console.error('Posta', e)));
   },

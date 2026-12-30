@@ -6,12 +6,13 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { api, ApiError, type PraticaFull } from '../api';
 import { CargoWisePanel, prossimoDa } from '../components/CargoWisePanel';
+import { NoliPanel } from '../components/NoliPanel';
 import { AnteprimaPdf, OffertaPanel } from '../components/OffertaPanel';
 import { PhaseProgress } from '../components/Phases';
 import { TrackingDati, TrackingMappa } from '../components/Tracking';
 import { ActorTag, ask, DirezioneTag, EngineNote, ErrorNote, Lane, ModeIcon, Modal, SimulatoTag, Spinner, fmtDate, fmtNum, modeLabel, money, useAsync, useToast } from '../components/ui';
 
-type Tab = 'dati' | 'offerta' | 'cargowise' | 'documenti' | 'economia' | 'bozze';
+type Tab = 'dati' | 'noli' | 'offerta' | 'cargowise' | 'documenti' | 'economia' | 'bozze';
 
 export function PraticaPage() {
   const { id = '' } = useParams();
@@ -242,6 +243,7 @@ export function PraticaPage() {
             {(
               [
                 ['dati', t('Dati')],
+                ['noli', t('Noli')],
                 ['offerta', t('Offerta')],
                 ['cargowise', 'CargoWise'],
                 ['documenti', t('Documenti {0}', q.data.documenti.length)],
@@ -256,6 +258,7 @@ export function PraticaPage() {
           </div>
           {tab === 'dati' && <TrackingDati data={q.data} onSaved={set} />}
           {tab === 'dati' && <DatiPanel data={q.data} onSaved={set} />}
+          {tab === 'noli' && <NoliPanel data={q.data} onChanged={set} />}
           {tab === 'offerta' && <OffertaPanel data={q.data} onChanged={set} />}
           {tab === 'cargowise' && <CargoWisePanel data={q.data} onChanged={set} />}
           {tab === 'documenti' && <DocumentiPanel data={q.data} intent={docIntent} onChanged={q.reload} />}
@@ -339,6 +342,11 @@ function StepHelpers({ stepN, data, busy, act, go, onPreventivo }: { stepN: numb
   if (stepN === 2 || stepN === 3)
     return (
       <>
+        {stepN === 2 && (
+          <button className="btn-ghost" onClick={() => go('noli')}>
+            <Mail size={15} aria-hidden /> {t('Chiedi agli agenti')}
+          </button>
+        )}
         <button className="btn-ghost" onClick={onPreventivo}>
           {data.pratica.totaleOfferta == null ? t('Calcola preventivo') : t('Riquota')}
         </button>

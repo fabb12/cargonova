@@ -3,7 +3,9 @@ import { VaiAlManuale } from '../components/Aiuto';
 import { ArrowRight, Calculator, Contact, FilePlus2, MailPlus, RefreshCw } from 'lucide-react';
 import { Fragment, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { leggiMittente } from '@cargonova/core';
 import { api, type InboxMail } from '../api';
+import { useAuth } from '../auth';
 import { DirezioneTag, ErrorNote, PageHeader, Spinner, fmtDate, useAsync, useToast } from '../components/ui';
 
 const CLASS: Record<string, { label: string; cls: string }> = {
@@ -15,6 +17,7 @@ const CLASS: Record<string, { label: string; cls: string }> = {
 export function InboxPage() {
   const toast = useToast();
   const nav = useNavigate();
+  const isAdmin = useAuth().utente.ruolo === 'admin';
   const list = useAsync(() => api.inbox());
   const settings = useAsync(() => api.settings());
   const [busy, setBusy] = useState<string>();
@@ -220,6 +223,11 @@ export function InboxPage() {
               <pre className="code max-h-[420px] overflow-auto whitespace-pre-wrap rounded-md bg-mint/50 p-4 text-[13px] leading-6">{sel.corpo}</pre>
               {sel.stato !== 'in_corso' && sel.esito && <p className={`mt-4 text-[14px] font-semibold ${sel.stato === 'errore' ? 'text-red-700' : ''}`}>{ts(sel.esito)}</p>}
               <div className="mt-4 flex flex-wrap gap-2">
+                {sel.classificazione === 'quotazione_agente' && isAdmin && leggiMittente(sel.mittente).email && (
+                  <button className="btn-ghost" onClick={() => nav('/impostazioni', { state: { agente: leggiMittente(sel.mittente) } })}>
+                    <Contact size={16} aria-hidden /> {t('Salva tra gli agenti')}
+                  </button>
+                )}
                 {sel.stato === 'in_corso' ? (
                   <Spinner label={t('Leggo la mail e preparo la pratica')} />
                 ) : sel.praticaId ? (

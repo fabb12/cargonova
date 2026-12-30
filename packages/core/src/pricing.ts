@@ -4,7 +4,7 @@
  * calcola_costo_trasporto), resa generica: più modalità, più valute, voci tracciate per fonte.
  */
 
-export type TransportMode = 'air' | 'sea_lcl' | 'sea_fcl' | 'road' | 'express';
+export type TransportMode = 'air' | 'sea_lcl' | 'sea_fcl' | 'road' | 'rail' | 'express';
 export type Currency = string; // ISO 4217: 'CHF', 'EUR', 'USD', ...
 
 export const MODE_LABELS: Record<TransportMode, string> = {
@@ -12,6 +12,7 @@ export const MODE_LABELS: Record<TransportMode, string> = {
   sea_lcl: 'Mare LCL',
   sea_fcl: 'Mare FCL',
   road: 'Strada',
+  rail: 'Treno',
   express: 'Express',
 };
 
@@ -20,6 +21,7 @@ export const VOLUMETRIC_FACTOR: Record<TransportMode, number> = {
   air: 167, // IATA 1:6000 (v1 usava 167)
   express: 200, // corrieri 1:5000
   road: 333, // groupage stradale 1 m³ = 333 kg
+  rail: 500, // groupage ferroviario Cina-Europa 1 m³ = 500 kg
   sea_lcl: 1000, // W/M: 1 m³ = 1 t
   sea_fcl: 0, // a container: peso tassabile non applicabile
 };

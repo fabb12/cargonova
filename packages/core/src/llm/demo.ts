@@ -58,6 +58,7 @@ function place(raw: string | null) {
 
 function detectMode(t: string): RfqExtraction['mode'] {
   const l = t.toLowerCase();
+  if (/\b(treno|ferrovi\w*|via rail|by rail|rail ?freight|railway)\b/.test(l)) return 'rail';
   if (/\b(fcl|20'|40'|20 ?ft|40 ?ft|40hc|container completo)\b/.test(l)) return 'sea_fcl';
   if (/\b(mare|marittim|nave|sea|ocean|lcl|groupage mare|porto)\b/.test(l)) return 'sea_lcl';
   if (/\b(aereo|aerea|air ?freight|awb|aeroporto|airport|\baf\b|volo)\b/.test(l)) return 'air';
@@ -136,7 +137,7 @@ export function demoExtractRfq(text: string): RfqExtraction {
     summary: '',
   };
   result.missingFields = rfqMissingFields(result);
-  result.summary = `Richiesta ${({ air: 'aerea', sea_lcl: 'mare LCL', sea_fcl: 'mare FCL', road: 'stradale', express: 'express', unknown: 'di trasporto' } as const)[mode]} da ${result.origin.city ?? '?'} a ${result.destination.city ?? '?'}, ${totalGrossKg ?? '?'} kg.`;
+  result.summary = `Richiesta ${({ air: 'aerea', sea_lcl: 'mare LCL', sea_fcl: 'mare FCL', road: 'stradale', rail: 'ferroviaria', express: 'express', unknown: 'di trasporto' } as const)[mode]} da ${result.origin.city ?? '?'} a ${result.destination.city ?? '?'}, ${totalGrossKg ?? '?'} kg.`;
   return result;
 }
 

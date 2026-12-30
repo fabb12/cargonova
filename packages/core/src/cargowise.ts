@@ -113,7 +113,7 @@ export function stepAutomatici(ctx: GateContext, o: { eventi: string[]; offertaA
 
 /* ------------------------------------ simulatore ------------------------------------ */
 
-const DURATA: Record<string, number> = { air: 4, express: 2, sea_lcl: 30, sea_fcl: 28, road: 3 };
+const DURATA: Record<string, number> = { air: 4, express: 2, sea_lcl: 30, sea_fcl: 28, road: 3, rail: 18 };
 const FORNITORE: Record<string, string> = { freight: 'Vettore simulato', origin: 'Agente origine simulato', destination: 'Agente destino simulato', customs: 'Dogana simulata', transport: 'Trasportatore simulato', insurance: 'Assicurazione simulata', other: 'Fornitore simulato' };
 
 /** AWB con cifra di controllo corretta e prefisso 000, che non appartiene a nessuna compagnia. */

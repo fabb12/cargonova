@@ -184,7 +184,7 @@ export function PreventivoPage() {
             <NumField label={t('Peso lordo kg')} value={grossKg} onChange={setGrossKg} />
             <NumField label={t('Volume m³')} value={cbm} onChange={setCbm} />
             <div>
-              <div className="label">{t('Peso tassabile')} <Aiuto su={t('Peso tassabile')}>{t('Il maggiore tra peso lordo e peso volumetrico. 1 m³ vale 167 kg in aereo, 200 express, 333 su strada, 1.000 via mare LCL. Per i container non si applica.')}</Aiuto></div>
+              <div className="label">{t('Peso tassabile')} <Aiuto su={t('Peso tassabile')}>{t('Il maggiore tra peso lordo e peso volumetrico. 1 m³ vale 167 kg in aereo, 200 express, 333 su strada, 500 in treno, 1.000 via mare LCL. Per i container non si applica.')}</Aiuto></div>
               <div className="num py-2 text-[17px] font-semibold text-pine">{fmtNum(kg)} kg</div>
             </div>
             <NumField label={t('Valore merce')} aiuto={t('Serve solo per le voci calcolate in percentuale sul valore, come l’assicurazione.')} value={goodsValue ?? 0} onChange={(v) => setGoodsValue(v || undefined)} />

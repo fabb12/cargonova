@@ -46,6 +46,7 @@ const TARIFFE: Record<TransportMode, { transit: [number, number]; voci: Tariffa[
   express: { transit: [2, 3], voci: [['EX', 'Express door to door', 'freight', 'per_kg', 6.4, 'EUR', 60], ['FSC', 'Fuel', 'freight', 'percent_of_freight', 18, 'EUR']] },
   sea_lcl: { transit: [28, 34], voci: [['OF', 'Nolo mare LCL', 'freight', 'per_cbm', 72, 'USD', 150], ['THC', 'THC e banchina origine', 'origin', 'per_cbm', 16, 'EUR', 45], ['BL', 'Emissione B/L', 'origin', 'flat', 55, 'EUR'], ['DTHC', 'Sbarco e THC destino', 'destination', 'per_cbm', 24, 'EUR', 65], ['CO', 'Consegna', 'transport', 'per_kg', 0.14, 'EUR', 110]] },
   sea_fcl: { transit: [26, 32], voci: [['OF', "Nolo mare container 20'", 'freight', 'per_unit', 1850, 'USD'], ['THC', 'THC origine', 'origin', 'per_unit', 210, 'EUR'], ['BL', 'Emissione B/L', 'origin', 'flat', 60, 'EUR'], ['DTHC', 'THC destino', 'destination', 'per_unit', 235, 'EUR'], ['CO', 'Consegna container', 'transport', 'per_unit', 480, 'EUR']] },
+  rail: { transit: [16, 22], voci: [['RF', 'Nolo ferroviario', 'freight', 'per_cbm', 165, 'USD', 280], ['THC', 'Terminal origine', 'origin', 'per_cbm', 18, 'EUR', 50], ['CIM', 'Lettera di vettura CIM/SMGS', 'origin', 'flat', 60, 'EUR'], ['DTHC', 'Terminal destino', 'destination', 'per_cbm', 26, 'EUR', 70], ['CO', 'Consegna', 'transport', 'per_kg', 0.14, 'EUR', 110]] },
   road: { transit: [2, 4], voci: [['RD', 'Groupage stradale', 'freight', 'per_kg', 0.21, 'EUR', 160], ['TOLL', 'Pedaggi e gasolio', 'freight', 'percent_of_freight', 11, 'EUR']] },
 };
 

@@ -5,11 +5,13 @@
  */
 import clienti from '../migrations/0004_clienti.sql';
 import tracking from '../migrations/0005_tracking.sql';
+import agenti from '../migrations/0006_agenti.sql';
 
 /** `tabella` è creata dalla migrazione: se esiste, la migrazione è già stata applicata. */
 const MIGRAZIONI = [
   { nome: '0004_clienti.sql', tabella: 'clienti', sql: clienti },
   { nome: '0005_tracking.sql', tabella: 'posizioni', sql: tracking },
+  { nome: '0006_agenti.sql', tabella: 'agenti', sql: agenti },
 ];
 let fatta: Promise<boolean> | undefined;
 
