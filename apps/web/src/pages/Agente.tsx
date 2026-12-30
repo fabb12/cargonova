@@ -1,4 +1,4 @@
-import { t, ts } from '../i18n';
+import { LOCALE, t, ts } from '../i18n';
 import { demoExtractCarrierQuote, daApplicare, MODE_LABELS } from '@cargonova/core';
 import { ArrowLeft, Check, ExternalLink, RefreshCw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -112,11 +112,11 @@ function Informazioni({ data, onChanged }: { data: AgenteScheda; onChanged: () =
   const d = info?.dati;
   const nuovi = d && daApplicare(a, d);
   const quotate = tratteQuotate(data);
-  async function applica() {
+  async function rispondi(azione: () => Promise<unknown>, fatto: string) {
     setBusy(true);
     try {
-      await api.salvaAgente({ nome: a.nome, email: a.email, altreEmail: a.altreEmail, lingua: a.lingua, attivo: a.attivo, note: a.note, modalita: [...a.modalita, ...nuovi!.modalita], paesi: [...a.paesi, ...nuovi!.paesi] }, a.id);
-      toast(t('Agente salvato'));
+      await azione();
+      toast(fatto);
       onChanged();
     } catch (e) {
       toast(ts((e as Error).message), 'error');
@@ -124,6 +124,31 @@ function Informazioni({ data, onChanged }: { data: AgenteScheda; onChanged: () =
       setBusy(false);
     }
   }
+  const aggiungi = (x: Partial<Pick<typeof a, 'modalita' | 'paesi'>>) =>
+    rispondi(
+      () => api.salvaAgente({ nome: a.nome, email: a.email, altreEmail: a.altreEmail, lingua: a.lingua, attivo: a.attivo, note: a.note, modalita: a.modalita, paesi: a.paesi, ...x }, a.id),
+      t('Agente salvato'),
+    );
+  const nomiPaesi = new Intl.DisplayNames(LOCALE, { type: 'region' });
+  const modi = nuovi?.modalita.map((m) => ts(MODE_LABELS[m])).join(', ') ?? '';
+  const proposte = nuovi
+    ? [
+        {
+          voci: nuovi.modalita as string[],
+          testo: a.modalita.length
+            ? t('Il sito dice che fa anche: {0}. Vuoi chiedergli prezzi anche per questi?', modi)
+            : t('Ora gli chiedi prezzi per ogni modalità, ma il sito parla solo di: {0}. Vuoi chiedergli solo questi?', modi),
+          si: a.modalita.length ? t('Sì, aggiungi') : t('Sì, solo questi'),
+          applica: () => aggiungi({ modalita: [...a.modalita, ...nuovi.modalita] }),
+        },
+        {
+          voci: nuovi.paesi,
+          testo: t('Il sito dice che ha sedi anche in: {0}. Vuoi chiedergli prezzi anche per questi Paesi?', nuovi.paesi.map((p) => nomiPaesi.of(p) ?? p).join(', ')),
+          si: t('Sì, aggiungi'),
+          applica: () => aggiungi({ paesi: [...a.paesi, ...nuovi.paesi] }),
+        },
+      ].filter((p) => p.voci.length)
+    : [];
   const righe: [string, string[]][] = [
     [t('Tratte quotate a voi'), quotate],
     [t('Tratte indicate nel sito'), d?.tratte ?? []],
@@ -150,18 +175,20 @@ function Informazioni({ data, onChanged }: { data: AgenteScheda; onChanged: () =
           </div>
         ))}
       </dl>
-      {isAdmin && nuovi && nuovi.modalita.length + nuovi.paesi.length > 0 && (
-        <div className="mt-4 flex flex-wrap items-center gap-3 rounded-md bg-mint px-4 py-3 text-[14px]">
-          <span className="min-w-0 flex-1">
-            {a.modalita.length || !nuovi.modalita.length
-              ? t('Dal sito si può aggiungere alla scheda: {0}', [...nuovi.modalita.map((m) => ts(MODE_LABELS[m])), ...nuovi.paesi].join(', '))
-              : t('Ora la scheda vale per tutte le modalità. Il sito indica solo: {0}', [...nuovi.modalita.map((m) => ts(MODE_LABELS[m])), ...nuovi.paesi].join(', '))}
-          </span>
-          <button className="btn-primary" disabled={busy} onClick={applica}>
-            <Check size={16} aria-hidden /> {t('Applica alla scheda')}
-          </button>
-        </div>
-      )}
+      {isAdmin &&
+        proposte.map((p) => (
+          <div key={p.testo} className="mt-4 flex flex-wrap items-center gap-3 rounded-md bg-mint px-4 py-3 text-[14px]">
+            <p className="min-w-[220px] flex-1">{p.testo}</p>
+            <div className="flex flex-wrap gap-2">
+              <button className="btn-primary" disabled={busy} onClick={p.applica}>
+                <Check size={16} aria-hidden /> {p.si}
+              </button>
+              <button className="btn-ghost" disabled={busy} onClick={() => rispondi(() => api.ignoraProposte(a.id, p.voci), t('Non te lo propongo più'))}>
+                {t('Ignora')}
+              </button>
+            </div>
+          </div>
+        ))}
       {!!info?.fonti.length && (
         <p className="mt-4 break-words text-[13px] text-muted">
           {t('Letto il {0} da:', fmtDate(info.aggiornatoAt))}{' '}

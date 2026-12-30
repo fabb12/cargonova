@@ -373,6 +373,7 @@ export const api = {
   agenti: () => req<{ agenti: AgenteRiga[]; scelta: SceltaAgenti }>('GET', '/agenti'),
   agente: (id: string) => req<AgenteScheda>('GET', `/agenti/${id}`),
   salvaAgente: (a: Omit<Agente, 'id'>, id?: string) => req<{ id: string }>(id ? 'PUT' : 'POST', `/agenti${id ? `/${id}` : ''}`, a),
+  ignoraProposte: (id: string, voci: string[]) => req<{ ok: true }>('POST', `/agenti/${id}/ignora`, { voci }),
   cercaInfoAgente: (id: string, sito?: string) => req<InfoAgente>('POST', `/agenti/${id}/info`, { sito }),
   eliminaAgente: (id: string) => req<{ ok: true }>('DELETE', `/agenti/${id}`),
   cargowiseRicevi: (id: string) => req<{ messaggio: string; pratica: PraticaFull }>('POST', `/pratiche/${id}/cargowise/ricevi`),

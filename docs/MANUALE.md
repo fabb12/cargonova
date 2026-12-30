@@ -232,7 +232,7 @@ L'anagrafica di chi vi dà i prezzi: nome, email, lingua, modalità, Paesi coper
 - **Solo l'email**: se lasci vuoto il nome, l'app legge il sito del dominio e compila nome, modalità e Paesi delle sedi. Controllali: li puoi correggere quando vuoi.
 - **Più indirizzi**: un'email principale, a cui partono le richieste, e altri indirizzi da cui l'agente può rispondere.
 - **Scheda**: richieste inviate, prezzi ricevuti, tratte già quotate e mail dell'agente.
-- **Informazioni dal sito**: l'app legge da sola il sito dell'agente e ne ricava modalità, tratte, sedi, servizi, certificazioni e contatti. Se il nome l'hai scritto tu, modalità e Paesi entrano nella scheda solo se premi *Applica alla scheda*. Con le caselle pubbliche (gmail, qq, 163) scrivi tu il sito e premi *Cerca informazioni*.
+- **Informazioni dal sito**: l'app legge da sola il sito dell'agente e ne ricava modalità, tratte, sedi, servizi, certificazioni e contatti. Se il nome l'hai scritto tu, modalità e Paesi entrano nella scheda solo se rispondi *Sì, aggiungi*; con *Ignora* l'app non te li propone più, e puoi sempre aggiungerli modificando la scheda. Con le caselle pubbliche (gmail, qq, 163) scrivi tu il sito e premi *Cerca informazioni*.
 - **Inbox**: la categoria *Agenti* raccoglie le mail degli agenti in anagrafica e tutte le quotazioni.
 - Le mail di un agente non aprono pratiche da sole. Se un agente vi chiede un prezzo, apri tu la pratica dalla sua mail.
 - L'agente si riconosce dagli indirizzi email esatti della sua scheda.

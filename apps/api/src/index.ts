@@ -41,7 +41,7 @@ import { caselle, collega, creaBozzaGmail, getAccount, indirizzoRitorno, oauthPr
 import { DEFAULT_PRICING, getSetting, putSetting } from './impostazioni';
 import { elaboraMail, elaboraProssima, elencoInbox, getAutomazione, getConnettori, getPosta, giroPosta, importaPosta, pulisciPosta, salvaPreventivo } from './posta';
 import { migra } from './migra';
-import { aggiornaInfo, giroSiti } from './sito';
+import { aggiornaInfo, giroSiti, ignoraProposte } from './sito';
 import { getRouting, keyFor, logRun, providerStatus, resolveTask, runTask } from './llm';
 import { PAGINA_HEADERS, accettaOfferta, emettiOfferta, getAzienda, oggi, paginaMessaggio, paginaOfferta } from './offerte';
 import { azzeraSimulazione, simulaInvioDocumenti, simulaProssimo } from './connettori/cargowise';
@@ -235,6 +235,10 @@ app.post('/agenti/:id/info', soloAdmin, async (c) => {
   if (sito && !sitoAgente('', sito)) return c.json({ error: 'Indirizzo del sito non valido' }, 400);
   const r = await aggiornaInfo(c.env, db(c), c.req.param('id')!, sito);
   return r ? c.json(r) : c.json({ error: 'Agente non trovato' }, 404);
+});
+app.post('/agenti/:id/ignora', soloAdmin, async (c) => {
+  const { voci } = z.object({ voci: z.array(z.string().max(10)).min(1).max(50) }).parse(await c.req.json());
+  return (await ignoraProposte(db(c), c.req.param('id')!, voci)) ? c.json({ ok: true }) : c.json({ error: 'Agente non trovato' }, 404);
 });
 app.delete('/agenti/:id', soloAdmin, async (c) => {
   await db(c).delete(agenti).where(eq(agenti.id, c.req.param('id')!));
