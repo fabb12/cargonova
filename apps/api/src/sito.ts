@@ -75,14 +75,25 @@ export async function aggiornaInfo(env: Env, d: DB, id: string, scritto?: string
   const a = await d.select().from(agenti).where(eq(agenti.id, id)).get();
   if (!a) return null;
   const sito = sitoAgente(a.email, scritto);
-  const riga = { sito, ...(await cerca(env, d, a, sito)), aggiornatoAt: new Date().toISOString() };
+  const trovato = await cerca(env, d, a, sito);
+  const prec = await d.select({ sito: agentiInfo.sito, dati: agentiInfo.dati }).from(agentiInfo).where(eq(agentiInfo.agenteId, id)).get();
+  // Ciò che l'operatore ha ignorato resta ignorato anche dopo una nuova lettura
+  const ignorati = prec?.dati?.ignorati;
+  const riga = { sito, ...trovato, dati: trovato.dati && ignorati ? { ...trovato.dati, ignorati } : trovato.dati, aggiornatoAt: new Date().toISOString() };
   const completa = riga.dati ? daCompletare(a, riga.dati) : {};
   if (Object.keys(completa).length) await d.update(agenti).set(completa).where(eq(agenti.id, id));
   // Una ricerca fallita non cancella quello che si era già trovato sullo stesso sito
   const { dati, fonti, ...resto } = riga;
-  const prec = dati ? undefined : await d.select({ sito: agentiInfo.sito, dati: agentiInfo.dati }).from(agentiInfo).where(eq(agentiInfo.agenteId, id)).get();
-  const set = prec?.dati && prec.sito === sito ? resto : riga;
+  const set = !dati && prec?.dati && prec.sito === sito ? resto : riga;
   return (await d.insert(agentiInfo).values({ agenteId: id, ...riga }).onConflictDoUpdate({ target: agentiInfo.agenteId, set }).returning())[0];
+}
+
+/** Non propone più queste modalità o questi Paesi per l'agente. */
+export async function ignoraProposte(d: DB, id: string, voci: string[]) {
+  const i = await d.select({ dati: agentiInfo.dati }).from(agentiInfo).where(eq(agentiInfo.agenteId, id)).get();
+  if (!i?.dati) return false;
+  await d.update(agentiInfo).set({ dati: { ...i.dati, ignorati: [...new Set([...(i.dati.ignorati ?? []), ...voci])] } }).where(eq(agentiInfo.agenteId, id));
+  return true;
 }
 
 /** Giro automatico: un agente per volta tra quelli mai cercati. */

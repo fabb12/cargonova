@@ -23,6 +23,10 @@ describe('sito di un agente', () => {
     expect(daApplicare({ modalita: ['air'], paesi: ['CN'] }, i)).toEqual({ modalita: ['rail'], paesi: ['HK'] });
     expect(daApplicare({ modalita: [], paesi: [] }, i)).toEqual({ modalita: ['air', 'rail'], paesi: [] });
   });
+  it('non ripropone ciò che è stato ignorato', () => {
+    const i = { modalita: ['air', 'rail', 'road'], paesiSedi: ['CN', 'HK'], ignorati: ['rail', 'HK'] } as unknown as InfoSito;
+    expect(daApplicare({ modalita: ['air'], paesi: ['CN'] }, i)).toEqual({ modalita: ['road'], paesi: [] });
+  });
   it('con la sola email compila la scheda, altrimenti non la tocca', () => {
     const i = { ragioneSociale: 'Delta Freight Ltd', modalita: ['rail', 'air'], paesiSedi: ['CN'] } as InfoSito;
     const a = { nome: 'delta.example', email: 'x@delta.example', lingua: 'en' as const, modalita: [], paesi: [] };

@@ -3,9 +3,12 @@ import { dominioAziendale } from './clienti';
 import type { InfoSito } from './schemas';
 import { MODE_LABELS, type TransportMode } from './pricing';
 
+/** `ignorati`: modalità e Paesi che l'operatore non vuole più vedersi proporre. */
+export type DatiSito = InfoSito & { ignorati?: string[] };
+
 export interface InfoAgente {
   sito: string | null;
-  dati: InfoSito | null;
+  dati: DatiSito | null;
   /** Pagine lette */
   fonti: string[];
   errore: string | null;
@@ -93,7 +96,8 @@ export function daCompletare(a: Scheda, i: InfoSito): Partial<Scheda> {
  * Cosa si può aggiungere alla scheda. Un elenco vuoto vale già «tutte»: per le modalità si propone di limitarlo a
  * quelle del sito, per i Paesi no, perché le sedi non dicono dove l'agente non lavora.
  */
-export function daApplicare(a: { modalita: TransportMode[]; paesi: string[] }, i: InfoSito): { modalita: TransportMode[]; paesi: string[] } {
+export function daApplicare(a: { modalita: TransportMode[]; paesi: string[] }, i: DatiSito): { modalita: TransportMode[]; paesi: string[] } {
+  const nuovo = (x: string) => !i.ignorati?.includes(x);
   const modi = (Object.keys(MODE_LABELS) as TransportMode[]).filter((m) => i.modalita.includes(m));
-  return { modalita: modi.filter((m) => !a.modalita.includes(m)), paesi: a.paesi.length ? [...new Set(i.paesiSedi)].filter((p) => !a.paesi.includes(p)) : [] };
+  return { modalita: modi.filter((m) => !a.modalita.includes(m) && nuovo(m)), paesi: a.paesi.length ? [...new Set(i.paesiSedi)].filter((p) => !a.paesi.includes(p) && nuovo(p)) : [] };
 }

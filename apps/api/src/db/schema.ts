@@ -6,7 +6,7 @@
  */
 import { sql } from 'drizzle-orm';
 import { index, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
-import type { OffertaDati, InfoSito, QuotazioneAgente, QuoteInput, TransportMode, RfqExtraction, TradeDocument } from '@cargonova/core';
+import type { OffertaDati, DatiSito, QuotazioneAgente, QuoteInput, TransportMode, RfqExtraction, TradeDocument } from '@cargonova/core';
 
 const id = () => text('id').primaryKey().$defaultFn(() => crypto.randomUUID());
 const createdAt = () => text('created_at').notNull().default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ','now'))`);
@@ -247,7 +247,7 @@ export const agentiEmail = sqliteTable(
 export const agentiInfo = sqliteTable('agenti_info', {
   agenteId: text('agente_id').primaryKey().references(() => agenti.id, { onDelete: 'cascade' }),
   sito: text('sito'),
-  dati: text('dati', { mode: 'json' }).$type<InfoSito>(),
+  dati: text('dati', { mode: 'json' }).$type<DatiSito>(),
   fonti: text('fonti', { mode: 'json' }).$type<string[]>().notNull(),
   errore: text('errore'),
   aggiornatoAt: text('aggiornato_at').notNull(),

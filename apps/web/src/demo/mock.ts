@@ -596,6 +596,11 @@ on('POST', '/api/agenti/:id/info', (m, b) => {
   Object.assign(a, daCompletare(a as Agente, a.info.dati));
   return a.info;
 });
+on('POST', '/api/agenti/:id/ignora', (m, b) => {
+  const dati = db.agenti.find((x) => x.id === m[1])!.info!.dati!;
+  dati.ignorati = [...(dati.ignorati ?? []), ...b.voci];
+  return { ok: true };
+});
 on('DELETE', '/api/agenti/:id', (m) => ((db.agenti = db.agenti.filter((a) => a.id !== m[1])), { ok: true }));
 on('GET', '/api/pratiche/:id/noli', (m, _b, url) => {
   const p = praticaDi(m[1]);
