@@ -78,7 +78,7 @@ async function importaCasella(env: Env, d: DB, c: Casella, max: number) {
     const mail = await leggiMail(token, c, m.id);
     const messageId = codice(c, m);
     const forzata = forzate.has(m.id);
-    const classe = mail ? classificaMail({ oggetto: mail.subject, corpo: mail.body, massiva: mail.massiva && !forzata }) : 'altro';
+    const classe = mail ? classificaMail({ oggetto: mail.subject, corpo: mail.body, massiva: mail.massiva && !forzata, allegati: mail.allegati.map((a) => a.nome) }) : 'altro';
     const rif = riferimentiMail(mail ? `${mail.subject}\n${mail.body}` : '');
     const cliente = mail && !mail.massiva ? await clienteDaMittente(d, mail.from) : undefined;
     const daValutare = mail && !mail.massiva && ai && (cliente || tutti);
@@ -269,7 +269,7 @@ async function procedi(k: Contesto, m: Mail, manuale: boolean): Promise<Esito> {
     if (v === 'quotazione_vettore') return quotazione;
     if (typeof v === 'object') return m.classificazione === 'quotazione_agente' ? quotazione : v;
   }
-  const res = await runTask(k.env, k.d, 'rfq_extraction', pdf.esegui((cfg, parti) => extractRfq(cfg, m.corpo!, parti)));
+  const res = await runTask(k.env, k.d, 'rfq_extraction', pdf.esegui((cfg, parti) => extractRfq(cfg, cfg.provider !== 'demo' && m.oggetto ? `Oggetto: ${m.oggetto}\n\n${m.corpo}` : m.corpo!, parti)));
   if (res.clientSide) return { clientSide: true, model: res.model, esito: 'Lettura affidata al modello locale: apri la pratica da Nuova richiesta' };
   const nota = pdf.nota() + (res.fallback ? SENZA_AI : '');
   if (!manuale && !eRichiesta(res.data)) return { esito: `Pochi dati su tratta e merce: controlla e, se serve, apri tu la pratica${nota}` };
