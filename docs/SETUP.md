@@ -41,7 +41,7 @@ npx wrangler secret put GMAIL_CLIENT_ID
 npx wrangler secret put GMAIL_CLIENT_SECRET
 ```
 
-**Poi, nell'app:** *Impostazioni → Posta in arrivo → Collega Gmail*, scegli l'account e lascia entrambi i permessi, lettura e bozze.
+**Poi, nell'app:** *Impostazioni → Posta in arrivo → Collega Gmail*, scegli l'account e lascia entrambi i permessi, lettura e bozze. Il secondo serve anche a inviare le richieste agli agenti, che partono solo quando premi *Invia*.
 
 **Cosa succede.** Ogni minuto l'app controlla le mail arrivate dopo il collegamento:
 

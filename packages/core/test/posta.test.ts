@@ -14,7 +14,7 @@ describe('classificazione della posta', () => {
     [{ oggetto: 'Fattura luce', corpo: 'Importo da pagare 84,20 EUR entro il 15/01.' }, 'altro'],
     [{ oggetto: 'richiesta quotazione import Cina - Svizzera', corpo: '(mail senza testo)' }, 'rfq_cliente'],
     [{ oggetto: 'Richiesta di quotazione', corpo: 'Vedi allegato', allegati: ['dati.pdf'] }, 'rfq_cliente'],
-    [{ oggetto: 'richiesta quotazione import Cina - Svizzera', corpo: 'Ti prego di quotarmi come da allegato, destinazione finale Cadro Svizzera' }, 'rfq_cliente'],
+    [{ oggetto: 'richiesta quotazione import Cina - Svizzera', corpo: 'Ti prego di quotarmi come da allegato, destinazione finale Lugano Svizzera' }, 'rfq_cliente'],
     [{ oggetto: 'Cina - Svizzera', corpo: 'Ti prego di quotarmi come da allegato', allegati: ['dati.pdf'] }, 'rfq_cliente'],
     [{ oggetto: 'Nuovo ordine', corpo: 'In allegato i dettagli', allegati: ['Packing_List_123.PDF'] }, 'rfq_cliente'],
     [{ oggetto: 'Preventivo dentista', corpo: 'In allegato il preventivo', allegati: ['preventivo.pdf'] }, 'altro'],
@@ -22,7 +22,7 @@ describe('classificazione della posta', () => {
   ])('%o', (m, atteso) => expect(classificaMail(m)).toBe(atteso));
   it('le newsletter non aprono pratiche nemmeno se parlano di trasporti', () => expect(classificaMail({ corpo: RFQ, massiva: true })).toBe('altro'));
   it('trova i numeri di offerta e pratica nelle risposte', () =>
-    expect(riferimentiMail('Re: Offerta off-2026-0012 rev. 2, pratica CN-2026-0003 e OFF-2026-0012')).toEqual({ offerte: ['OFF-2026-0012'], pratiche: ['CN-2026-0003'] }));
+    expect(riferimentiMail('Re: Offerta off-2026-0012 rev. 2, pratica CN-2026-0003 e OFF-2026-0012')).toEqual({ offerte: ['OFF-2026-0012'], pratiche: ['CN-2026-0003'], richieste: [] }));
 });
 
 describe('avvio automatico', () => {

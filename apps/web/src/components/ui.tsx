@@ -1,6 +1,6 @@
 import { LOCALE, lingua, t, ts } from '../i18n';
 import { ACTOR_LABELS, DIREZIONE_LABELS, MACROS, MODE_LABELS, type Actor, type TransportMode } from '@cargonova/core';
-import { Bot, Database, Eye, Plane, Plug, Ship, Truck, User, X, Zap, Container, LoaderCircle } from 'lucide-react';
+import { Bot, Database, Eye, Plane, Plug, Ship, TrainFront, Truck, User, X, Zap, Container, LoaderCircle } from 'lucide-react';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 
 /* ------------------------------ dati asincroni ------------------------------ */
@@ -90,7 +90,7 @@ export function ActorTag({ actor }: { actor: Actor }) {
   );
 }
 
-const MODE_ICON: Record<string, typeof Plane> = { air: Plane, sea_lcl: Ship, sea_fcl: Container, road: Truck, express: Zap };
+const MODE_ICON: Record<string, typeof Plane> = { air: Plane, sea_lcl: Ship, sea_fcl: Container, road: Truck, rail: TrainFront, express: Zap };
 
 export function ModeIcon({ mode, size = 16, className = '' }: { mode?: string | null; size?: number; className?: string }) {
   const Icon = (mode && MODE_ICON[mode]) || Ship;

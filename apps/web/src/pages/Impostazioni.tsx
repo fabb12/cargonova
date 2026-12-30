@@ -7,6 +7,7 @@ import { api } from '../api';
 import { useAuth } from '../auth';
 import { LOCAL_DEFAULT_URL, listLocalModels, localBaseUrl } from '../local-llm';
 import { PostaInArrivo } from '../components/PostaInArrivo';
+import { Agenti } from '../components/Agenti';
 import { Connettori } from '../components/Connettori';
 import { CartaIntestata } from '../components/CartaIntestata';
 import { ErrorNote, PageHeader, Spinner, useAsync, useToast } from '../components/ui';
@@ -82,6 +83,8 @@ export function ImpostazioniPage() {
           <PostaInArrivo gmail={settings.data!.gmail} isAdmin={isAdmin} onChanged={settings.reload} />
 
           <CartaIntestata isAdmin={isAdmin} />
+
+          <Agenti isAdmin={isAdmin} />
 
           <Connettori iniziali={settings.data!.connettori} isAdmin={isAdmin} />
         </div>

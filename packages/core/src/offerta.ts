@@ -317,21 +317,23 @@ function codificaIntestazione(s: string) {
 }
 
 /** Messaggio completo con PDF allegato. `bozza` lo fa aprire come mail da inviare nei client desktop. */
-export function creaMime(m: { to: string; subject: string; body: string; allegato: { nome: string; base64: string }; bozza?: boolean }): string {
+export function creaMime(m: { to: string; subject: string; body: string; allegato?: { nome: string; base64: string }; bozza?: boolean }): string {
   const b = `cn_${crypto.randomUUID().replace(/-/g, '')}`;
-  const nome = m.allegato.nome.replace(/[^\w.-]/g, '_');
-  return [
+  const testa = [
     ...(m.to ? [`To: ${riga(m.to)}`] : []),
     `Subject: ${codificaIntestazione(riga(m.subject))}`,
     ...(m.bozza ? ['X-Unsent: 1'] : []),
     'MIME-Version: 1.0',
+  ];
+  const testo = ['Content-Type: text/plain; charset="UTF-8"', 'Content-Transfer-Encoding: base64', '', aCapo(b64Utf8(m.body))];
+  if (!m.allegato) return [...testa, ...testo, ''].join('\r\n');
+  const nome = m.allegato.nome.replace(/[^\w.-]/g, '_');
+  return [
+    ...testa,
     `Content-Type: multipart/mixed; boundary="${b}"`,
     '',
     `--${b}`,
-    'Content-Type: text/plain; charset="UTF-8"',
-    'Content-Transfer-Encoding: base64',
-    '',
-    aCapo(b64Utf8(m.body)),
+    ...testo,
     `--${b}`,
     `Content-Type: application/pdf; name="${nome}"`,
     `Content-Disposition: attachment; filename="${nome}"`,

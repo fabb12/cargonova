@@ -12,7 +12,7 @@ export type ClasseMail = 'quotazione_agente' | 'rfq_cliente' | 'altro';
 const TECNICI = [
   /\d\s*(KGS?|CBM|M3|M³|MC|PALLETS?|BANCAL[EI]|COLL[IO]|CASS[AE]|CARTON[IS]?)\b/,
   /\b(EXW|FCA|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)\b/,
-  /\b(FCL|LCL|FTL|LTL|AWB|B\/L|CONTAINER|GROUPAGE|AIR ?FREIGHT|SEA ?FREIGHT|OCEAN FREIGHT|VIA (AEREA|MARE))\b/,
+  /\b(FCL|LCL|FTL|LTL|AWB|B\/L|CONTAINER|GROUPAGE|AIR ?FREIGHT|SEA ?FREIGHT|OCEAN FREIGHT|RAIL ?FREIGHT|(VIA|BY) RAIL|VIA (AEREA|MARE|TRENO)|FERROVIARI[OA])\b/,
 ];
 /** Termini comuni anche nella pubblicità («offerta, spedizione gratuita»): da soli serve una richiesta esplicita. */
 const GENERICI = /\b(SPEDIZION[EI](?! (GRATUIT|GRATIS|VELOCE|INCLUS))|SHIPMENT|TRASPORTO|NOLO|NOLI|SDOGANAMENTO|CUSTOMS CLEARANCE|PICK ?UP|RITIRO|IMPORT|EXPORT|IMPORTAZIONE|ESPORTAZIONE)\b/;
@@ -34,9 +34,9 @@ export function classificaMail(m: { oggetto?: string | null; corpo: string; mass
 }
 
 /** Numeri di offerta e di pratica citati nella mail: servono a riconoscere le risposte. */
-export function riferimentiMail(testo: string): { offerte: string[]; pratiche: string[] } {
+export function riferimentiMail(testo: string): { offerte: string[]; pratiche: string[]; richieste: string[] } {
   const trova = (r: RegExp) => [...new Set([...testo.toUpperCase().matchAll(r)].map((m) => m[0]))].slice(0, 5);
-  return { offerte: trova(/\bOFF-\d{4}-\d{4,}\b/g), pratiche: trova(/\bCN-\d{4}-\d{4,}\b/g) };
+  return { offerte: trova(/\bOFF-\d{4}-\d{4,}\b/g), pratiche: trova(/\bCN-\d{4}-\d{4,}\b/g), richieste: trova(/\bRN-[0-9A-F]{8}\b/g) };
 }
 
 /** Una mail diventa pratica solo se contiene almeno due informazioni utili su tratta e merce. */

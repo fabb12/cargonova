@@ -13,6 +13,7 @@ import { cambi } from './fx';
 import { ETICHETTA, accesso, caselle, elencoMail, getAccount, leggiMail, scaricaPdf, segnaCoda, segnaControllo, type Casella } from './gmail';
 import { DEFAULT_PRICING, getSetting } from './impostazioni';
 import { resolveTask, runTask } from './llm';
+import { registraRisposta, richiestaDaCodici, scegliMigliore } from './agenti';
 import { emettiOfferta, getAzienda, oggi } from './offerte';
 import { createPratica, loadPratica, praticaFromRfq, type Pratica } from './services';
 
@@ -82,7 +83,7 @@ async function importaCasella(env: Env, d: DB, c: Casella, max: number) {
     const rif = riferimentiMail(mail ? `${mail.subject}\n${mail.body}` : '');
     const cliente = mail && !mail.massiva ? await clienteDaMittente(d, mail.from) : undefined;
     const daValutare = mail && !mail.massiva && ai && (cliente || tutti);
-    const daElaborare = mail && (daValutare || forzata || classe !== 'altro' || rif.offerte.length > 0 || rif.pratiche.length > 0 || !!(await praticaDelThread(d, messageId)));
+    const daElaborare = mail && (daValutare || forzata || classe !== 'altro' || rif.offerte.length > 0 || rif.pratiche.length > 0 || rif.richieste.length > 0 || !!(await praticaDelThread(d, messageId)));
     // Di un cliente noto si conserva tutta la corrispondenza, anche quella che non apre procedure
     const interessa = mail && (daElaborare || cliente);
     if (!interessa) {
@@ -116,6 +117,8 @@ async function trovaPratica(d: DB, m: Mail): Promise<string | null> {
     const o = await d.selectDistinct({ id: offerte.praticaId }).from(offerte).where(inArray(offerte.numero, r.offerte)).limit(2).all();
     if (o.length === 1) return o[0].id;
   }
+  const chiesta = await richiestaDaCodici(d, r.richieste);
+  if (chiesta) return chiesta.praticaId;
   if (r.pratiche.length) {
     const p = await d.select({ id: pratiche.id }).from(pratiche).where(inArray(pratiche.numeroFile, r.pratiche)).limit(2).all();
     if (p.length === 1) return p[0].id;
@@ -128,7 +131,7 @@ const SENZA_AI = '. Letta senza AI: manca la chiave API';
 
 /** `fine`: archiviata nello storico del cliente, oppure scartata senza conservarne il contenuto. */
 type Esito = { praticaId?: string; esito: string; clientSide?: true; model?: string; fine?: 'archiviata' | 'scartata' };
-interface Contesto {
+export interface Contesto {
   env: Env;
   d: DB;
   livello: Automazione;
@@ -152,7 +155,7 @@ export async function salvaPreventivo(d: DB, praticaId: string, input: QuoteInpu
 }
 
 /** Preventivo e offerta per una pratica con i dati completi; `voci` arriva dalla quotazione di un agente. */
-async function preparaOfferta(k: Contesto, p: Pratica, voci?: { lines: CostLine[]; vettore?: string }): Promise<string> {
+export async function preparaOfferta(k: Contesto, p: Pratica, voci?: { lines: CostLine[]; vettore?: string }): Promise<string> {
   if (p.adr) return 'Merce pericolosa: il preventivo va fatto a mano';
   const manca = mancaPerQuotare(p);
   if (manca.length) return `Per il preventivo mancano: ${manca.join(', ')}`;
@@ -211,13 +214,42 @@ async function allegatiPdf(k: Contesto, m: Mail): Promise<Letture> {
   };
 }
 
+/** Legge i prezzi nella risposta a una nostra richiesta e li mette nel confronto. */
+async function leggiPrezzi(k: Contesto, m: Mail, r: NonNullable<Awaited<ReturnType<typeof richiestaDaCodici>>>): Promise<string> {
+  let nota = '';
+  try {
+    const pdf = await allegatiPdf(k, m);
+    const q = await runTask(k.env, k.d, 'carrier_quote', pdf.esegui((cfg, parti) => extractCarrierQuote(cfg, m.corpo!, parti)), r.praticaId);
+    if (!q.clientSide) {
+      nota = pdf.nota() + (q.fallback ? SENZA_AI : '');
+      const letta = await registraRisposta(k, r, q.data, nota);
+      return `${letta ? 'aggiunta al confronto' : 'da leggere a mano: nolo non trovato'}${nota}`;
+    }
+  } catch (e) {
+    console.error('Quotazione agente', (e as Error).message);
+  }
+  await registraRisposta(k, r, null, nota);
+  return 'da leggere a mano: i prezzi non sono stati letti';
+}
+
 async function risposta(k: Contesto, m: Mail, praticaId: string): Promise<Esito> {
+  const chiesta = await richiestaDaCodici(k.d, riferimentiMail(`${m.oggetto ?? ''}\n${m.corpo ?? ''}`).richieste);
+  if (chiesta?.praticaId === praticaId && m.classificazione !== 'quotazione_agente') {
+    m = { ...m, classificazione: 'quotazione_agente' };
+    await k.d.update(emailInbox).set({ classificazione: 'quotazione_agente' }).where(eq(emailInbox.id, m.id));
+  }
   const nome = m.classificazione === 'quotazione_agente' ? 'Quotazione' : 'Risposta';
   await k.d.batch([
     k.d.insert(documenti).values({ praticaId, tipo: 'altro', nomeFile: `${nome} - ${(m.oggetto || 'senza oggetto').slice(0, 120)}.txt`, mime: 'text/plain', dimensione: m.corpo!.length, estratto: { testo: m.corpo, mittente: m.mittente } }),
     k.d.update(emailInbox).set({ praticaId, clienteId: clienteDellaPratica(praticaId) }).where(eq(emailInbox.id, m.id)),
   ]);
   const collegata = `${nome} collegata alla pratica`;
+  if (chiesta?.praticaId === praticaId) {
+    const letta = await leggiPrezzi(k, m, chiesta);
+    // La mail è già collegata: un errore nella scelta automatica non deve farla risultare non elaborata
+    const scelta = await scegliMigliore(k, praticaId).catch((e) => (console.error('Scelta automatica', e), null));
+    return { praticaId, esito: `Quotazione di ${chiesta.agenteNome} ${letta}${scelta ? `. ${scelta}` : ''}` };
+  }
   if (m.classificazione !== 'quotazione_agente' || k.livello !== 'offerta') return { praticaId, esito: collegata };
   const data = await loadPratica(k.d, praticaId);
   const p = data!.pratica;

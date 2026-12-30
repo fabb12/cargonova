@@ -6,6 +6,14 @@
  */
 import {
   DEFAULT_AZIENDA,
+  DEFAULT_SCELTA_AGENTI,
+  codiceRichiesta,
+  confrontaQuotazioni,
+  mancaPerAgenti,
+  proponiAgenti,
+  type Agente,
+  type PraticaDaChiedere,
+  type TransportMode,
   DEFAULT_ROUTING,
   abbinaCliente,
   chiaveAzienda,
@@ -74,13 +82,15 @@ interface Store {
   documenti: Row[];
   voci: Row[];
   offerte: Row[];
+  agenti: Row[];
+  richieste: Row[];
   eventi: Row[];
   inbox: Row[];
   runs: Row[];
   settings: Row;
 }
 
-const KEY = 'cn.demo.v5';
+const KEY = 'cn.demo.v6';
 const now = () => new Date().toISOString();
 const uid = () => crypto.randomUUID();
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -99,6 +109,12 @@ const DEMO_AZIENDA: Azienda = {
   ...DEFAULT_AZIENDA, nome: 'Azienda di esempio SA', indirizzo: 'Via del Porto 1', localita: '6900 Lugano', email: 'spedizioni@example.com', web: 'www.example.com', piede: 'Dati dimostrativi: carta intestata e logo si impostano in Impostazioni.',
 };
 
+const DEMO_AGENTI: Agente[] = [
+  { id: 'ag-1', nome: 'Orient Bridge Logistics', email: 'rates@orient-bridge.example', lingua: 'en', modalita: [], paesi: ['CN', 'HK'], attivo: true, note: null },
+  { id: 'ag-2', nome: 'Silk Rail Forwarding', email: 'quotes@silk-rail.example', lingua: 'en', modalita: ['rail', 'sea_lcl', 'sea_fcl'], paesi: ['CN'], attivo: true, note: null },
+  { id: 'ag-3', nome: 'Alpina Trasporti', email: 'noli@alpina-trasporti.example', lingua: 'it', modalita: ['road', 'air', 'rail'], paesi: ['IT', 'CH', 'DE'], attivo: true, note: null },
+];
+
 function fresh(): Store {
   return {
     clienti: [],
@@ -107,6 +123,8 @@ function fresh(): Store {
     documenti: [],
     voci: [],
     offerte: [],
+    agenti: DEMO_AGENTI.map((a) => ({ ...a })),
+    richieste: [],
     eventi: [],
     inbox: [],
     runs: [],
@@ -552,6 +570,53 @@ on('POST', '/api/pratiche/:id/tracking', trackingDemo);
 
 /* CargoWise simulato: stessa logica di apps/api/src/connettori/cargowise.ts */
 on('POST', '/api/quote/noli', (_m, b) => (db.settings.connettori.noli === 'simulato' ? { offerte: simulaNoli({ ...b, oggi: giorno() }), simulati: true, errori: [] } : { offerte: [], simulati: false, errori: [] }));
+/* Agenti: come apps/api/src/agenti.ts. Nella demo non parte nessuna mail e le risposte sono inventate */
+const inputPer = (p: Row, mode: string) => inputAutomatico({ ...(p as unknown as PraticaDaQuotare), modalita: mode }, db.settings.pricing, db.settings.pricing.fx, []);
+const noliDemo = (p: Row, i: QuoteInput) => (db.settings.connettori.noli === 'simulato' && (i.grossKg || i.cbm) ? simulaNoli({ mode: i.mode, grossKg: i.grossKg, cbm: i.cbm, origine: p.origine?.city, destinazione: p.destinazione?.city, oggi: giorno() }) : []);
+const praticaDi = (id: string) => db.pratiche.find((x) => x.id === id) ?? (() => { throw new HttpError(404, 'Pratica non trovata'); })();
+on('GET', '/api/agenti', () => ({ agenti: db.agenti, scelta: db.settings.agenti ?? DEFAULT_SCELTA_AGENTI }));
+on('POST', '/api/agenti', (_m, b) => (db.agenti.push({ ...b, id: uid() }), db.agenti.at(-1)));
+on('PUT', '/api/agenti/:id', (m, b) => Object.assign(db.agenti.find((a) => a.id === m[1])!, b));
+on('DELETE', '/api/agenti/:id', (m) => ((db.agenti = db.agenti.filter((a) => a.id !== m[1])), { ok: true }));
+on('GET', '/api/pratiche/:id/noli', (m, _b, url) => {
+  const p = praticaDi(m[1]);
+  const mode = url.searchParams.get('mode') as TransportMode | null;
+  const scelta = db.settings.agenti ?? DEFAULT_SCELTA_AGENTI;
+  const richieste = db.richieste.filter((r) => r.praticaId === m[1]);
+  const comune = { scelta, manca: mancaPerAgenti(p as unknown as PraticaDaChiedere), firma: db.settings.azienda.nome, gmail: false, richieste, errori: [] };
+  if (!mode) return { ...comune, proposte: [], confronto: [], valuta: p.valuta };
+  const input = inputPer(p, mode);
+  const storico = db.richieste.filter((r) => r.praticaId !== m[1] && r.modalita === mode && r.costo).map((r) => ({ praticaId: r.praticaId, agenteId: r.agenteId, costo: r.costo, valuta: r.valuta }));
+  return {
+    ...comune, valuta: input.quoteCurrency,
+    proposte: proponiAgenti(db.agenti as Agente[], storico, { mode, paesi: [p.origine?.country, p.destinazione?.country] }, scelta.quanti),
+    confronto: confrontaQuotazioni(richieste.filter((r) => r.quotazione).map((r) => ({ id: r.id, nome: r.agenteNome, mode: r.modalita, quotazione: r.quotazione })), noliDemo(p, input), input, giorno()),
+  };
+});
+on('POST', '/api/pratiche/:id/noli/richieste', (m, b) => {
+  const p = praticaDi(m[1]);
+  const input = inputPer(p, b.mode);
+  b.messaggi.forEach((x: Row) => {
+    const a = db.agenti.find((y) => y.id === x.agenteId)!;
+    const [base] = simulaNoli({ mode: b.mode, grossKg: input.grossKg, cbm: input.cbm, origine: `${p.origine?.city}${a.id}`, destinazione: p.destinazione?.city, oggi: giorno() });
+    const quotazione = { lines: base.lines.map((l) => ({ ...l, source: 'llm' as const })), mode: b.mode, vettore: null, transito: `${base.transitGiorni.join('-')} giorni`, validita: base.validaFino };
+    const codice = codiceRichiesta(m[1], a.id, b.mode);
+    const [riga] = confrontaQuotazioni([{ id: '', nome: a.nome, mode: b.mode, quotazione }], [], input, giorno());
+    db.richieste = db.richieste.filter((r) => r.codice !== codice);
+    db.richieste.push({ id: uid(), praticaId: m[1], agenteId: a.id, agenteNome: a.nome, email: a.email, codice, modalita: b.mode, oggetto: x.oggetto, corpo: x.corpo, stato: 'risposta', inviataAt: now(), scadenza: b.scadenza, rispostaAt: now(), quotazione, costo: riga.costo, valuta: input.quoteCurrency, nota: 'Risposta di esempio della demo', createdAt: now() });
+  });
+  return { ok: true, inviate: b.messaggi.length, errori: [] };
+});
+on('POST', '/api/pratiche/:id/noli/usa', (m, b) => {
+  const p = praticaDi(m[1]);
+  if (db.offerte.some((o) => o.praticaId === m[1] && o.stato === 'accettata')) throw new HttpError(409, 'L’offerta è già stata accettata: il prezzo non si cambia da qui');
+  const r = db.richieste.find((x) => x.id === b.id);
+  const input = inputPer(p, r?.modalita ?? b.mode);
+  const nolo = r ? undefined : noliDemo(p, input).find((o) => o.id === b.id);
+  savePreventivo(m[1], { ...input, lines: r?.quotazione.lines ?? nolo!.lines, vettore: r?.agenteNome ?? nolo!.vettore });
+  p.modalita = input.mode;
+  return full(m[1]);
+});
 on('POST', '/api/pratiche/:id/cargowise/ricevi', (m) => {
   const id = m[1];
   const f = full(id)!;

@@ -103,7 +103,23 @@ Si apre dal menu oppure dalla pratica, con *Calcola preventivo* o *Riquota*. Sol
 
 - **Quotazione di un agente**: incolla la mail e premi *Importa le voci*. Le voci presenti vengono sostituite.
 - **Cerca noli**: per ora mostra solo tariffe simulate.
+- **Richiesta agli agenti**: dalla scheda *Noli* della pratica, vedi sotto.
 - **A mano**: *Nuova voce*, oppure *Inserisci le 3 voci* per l'aereo (nolo, sbarco, consegna).
+
+### Chiedere i noli agli agenti
+
+Prima inserisci gli agenti in *Impostazioni → Agenti per i noli*: nome, email, lingua, modalità e Paesi coperti. Da una quotazione nell'Inbox puoi usare *Salva tra gli agenti*. Poi, nella pratica allo step 2:
+
+1. Premi *Chiedi agli agenti*. Si apre la scheda *Noli*.
+2. Controlla la modalità (aereo, mare, strada, treno o express) e la data entro cui rispondere.
+3. L'app seleziona gli agenti adatti. Se ci sono prezzi passati sulla stessa tratta, vengono prima i più convenienti. Puoi cambiare la scelta.
+4. Premi *Prepara le mail*, rileggile e invia. Senza Gmail si aprono nel tuo programma di posta.
+5. Le risposte, PDF compresi, entrano nel *Confronto dei prezzi* insieme alle tariffe dei vettori. Premi *Usa* sul prezzo scelto.
+
+- Le mail non contengono il nome del cliente né i vostri prezzi. La descrizione della merce arriva dalla richiesta: controllala.
+- Il codice `RN-…` nell'oggetto collega la risposta alla pratica: non toglierlo.
+- **Prezzo migliore** è il più basso tra le quotazioni più complete. Un prezzo senza spese di destino non batte uno che le comprende.
+- Con *Usa da solo il prezzo migliore* la scelta è automatica quando hanno risposto tutti, o dopo la scadenza. Vale solo se la modalità è indicata e non c'è già un prezzo vero. L'offerta al cliente la invii sempre tu.
 
 ### Come si forma il prezzo
 
@@ -118,6 +134,7 @@ Il **peso tassabile** è il maggiore tra peso lordo e peso volumetrico:
 | Aereo | 167 kg |
 | Express | 200 kg |
 | Strada | 333 kg |
+| Treno | 500 kg |
 | Mare LCL | 1.000 kg |
 | Mare FCL (container intero) | Non si applica |
 
@@ -167,6 +184,7 @@ Ogni step si chiude solo quando ci sono i dati e i documenti richiesti. Le voci 
 ### Le schede della pratica
 
 - **Dati**: cliente, tratta, pesi, date e tracking.
+- **Noli**: richiesta agli agenti e confronto dei prezzi.
 - **Offerta**: revisioni, PDF e mail al cliente.
 - **CargoWise**: eventi ricevuti e documenti da allineare.
 - **Documenti**: carica PDF, immagini o testo fino a 15 MB. L'AI ne legge i dati.

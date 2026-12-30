@@ -7,7 +7,7 @@ export type Direzione = 'import' | 'export';
 export const MACROS: { id: Macro; label: string; modes: TransportMode[] }[] = [
   { id: 'mare', label: 'Mare', modes: ['sea_lcl', 'sea_fcl'] },
   { id: 'aereo', label: 'Aereo', modes: ['air', 'express'] },
-  { id: 'terra', label: 'Terra', modes: ['road'] },
+  { id: 'terra', label: 'Terra', modes: ['road', 'rail'] },
 ];
 
 export const DIREZIONE_LABELS: Record<Direzione, string> = { import: 'Import', export: 'Export' };

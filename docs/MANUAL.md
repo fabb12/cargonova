@@ -103,7 +103,23 @@ Open it from the menu, or from a file with *Calculate quote* or *Requote*. You c
 
 - **An agent's quotation**: paste the email and press *Import cost lines*. Existing lines are replaced.
 - **Search rates**: only shows simulated rates for now.
+- **Request to agents**: from the file's *Rates* tab, see below.
 - **By hand**: *New line*, or *Add the 3 lines* for air freight (freight, arrival handling, delivery).
+
+### Asking agents for rates
+
+First add your agents in *Settings → Agents for freight rates*: name, email, language, modes and countries covered. From a quotation in the Inbox you can use *Save as agent*. Then, in the file at step 2:
+
+1. Press *Ask the agents*. The *Rates* tab opens.
+2. Check the mode (air, sea, road, rail or express) and the date to reply by.
+3. The app selects suitable agents. If there are past prices on the same route, the cheapest come first. You can change the selection.
+4. Press *Prepare the emails*, read them and send. Without Gmail they open in your email program.
+5. Replies, including PDFs, go into the *Price comparison* together with carrier rates. Press *Use* on the price you choose.
+
+- The emails do not contain the customer's name or your prices. The goods description comes from the request: check it.
+- The `RN-…` code in the subject links the reply to the file: do not remove it.
+- **Best price** is the lowest among the most complete quotations. A price without destination charges does not beat one that includes them.
+- With *Use the best price automatically* the choice is made once everyone has replied, or after the deadline. It only applies if the mode is set and there is no real price yet. You always send the offer to the customer yourself.
 
 ### How the price is built
 
@@ -118,6 +134,7 @@ The **chargeable weight** is the higher of gross weight and volumetric weight:
 | Air | 167 kg |
 | Express | 200 kg |
 | Road | 333 kg |
+| Rail | 500 kg |
 | Sea LCL | 1,000 kg |
 | Sea FCL (full container) | Not applicable |
 
@@ -167,6 +184,7 @@ A step can only be closed when the required details and documents are there. The
 ### The tabs of a file
 
 - **Details**: customer, route, weights, dates and tracking.
+- **Rates**: requests to agents and price comparison.
 - **Offer**: revisions, PDF and email to the customer.
 - **CargoWise**: events received and documents to sync.
 - **Documents**: upload PDFs, images or text up to 15 MB. The AI reads the data.

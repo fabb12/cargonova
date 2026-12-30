@@ -1,6 +1,6 @@
 import { t } from './i18n';
 import type { DatiTracking } from '@cargonova/core';
-import type { Azienda, VoceStorico, Blocker, EsitoFatture, Automazione, OffertaDati, OffertaNolo, CarrierQuote, CostLine, Draft, LevelDef, ProviderInfo, QuoteInput, QuoteResult, RfqExtraction, TaskRouting } from './types';
+import type { Agente, Proposta, QuotazioneAgente, RigaConfronto, SceltaAgenti, TransportMode, Azienda, VoceStorico, Blocker, EsitoFatture, Automazione, OffertaDati, OffertaNolo, CarrierQuote, CostLine, Draft, LevelDef, ProviderInfo, QuoteInput, QuoteResult, RfqExtraction, TaskRouting } from './types';
 
 export class ApiError extends Error {
   constructor(message: string, public status: number, public data: any) {
@@ -268,6 +268,34 @@ export interface ClienteScheda {
   storico: VoceStorico[];
 }
 
+export interface RichiestaAgente {
+  id: string;
+  agenteId: string | null;
+  agenteNome: string;
+  email: string;
+  codice: string;
+  modalita: TransportMode;
+  stato: 'in_invio' | 'errore' | 'inviata' | 'risposta' | 'scaduta';
+  inviataAt: string | null;
+  scadenza: string;
+  rispostaAt: string | null;
+  quotazione: QuotazioneAgente | null;
+  nota: string | null;
+}
+
+export interface SchedaNoli {
+  scelta: SceltaAgenti;
+  /** Dati della pratica necessari per scrivere agli agenti */
+  manca: string[];
+  firma: string;
+  gmail: boolean;
+  richieste: RichiestaAgente[];
+  proposte: Proposta[];
+  confronto: RigaConfronto[];
+  errori: string[];
+  valuta: string;
+}
+
 export interface Settings {
   llm_routing: TaskRouting;
   pricing: { quoteCurrency: string; fx: Record<string, number>; marginPct: number; marginFixed: number; fxMarkupPct: number; zrh: { transpedDoganaChf: number; speseImportZrhChf: number; taxZrhChf: number } };
@@ -327,6 +355,12 @@ export const api = {
   deleteVoce: (id: string) => req<{ ok: true }>('DELETE', `/voci/${id}`),
   savePreventivo: (id: string, input: QuoteInput) => req<{ quote: QuoteResult; pratica: PraticaFull }>('POST', `/pratiche/${id}/preventivo`, input),
   noli: (b: { mode: string; grossKg: number; cbm: number; origine?: string | null; destinazione?: string | null }) => req<{ offerte: OffertaNolo[]; simulati: boolean; errori: string[] }>('POST', '/quote/noli', b),
+  schedaNoli: (id: string, mode: string) => req<SchedaNoli>('GET', `/pratiche/${id}/noli${mode ? `?mode=${mode}` : ''}`),
+  chiediNoli: (id: string, b: { mode: string; scadenza: string; via: 'gmail' | 'manuale'; messaggi: { agenteId: string; oggetto: string; corpo: string }[] }) => req<{ inviate: number; errori: string[] }>('POST', `/pratiche/${id}/noli/richieste`, b),
+  usaQuotazione: (id: string, b: { id: string; mode: string }) => req<PraticaFull>('POST', `/pratiche/${id}/noli/usa`, b),
+  agenti: () => req<{ agenti: Agente[]; scelta: SceltaAgenti }>('GET', '/agenti'),
+  salvaAgente: (a: Omit<Agente, 'id'>, id?: string) => req<Agente>(id ? 'PUT' : 'POST', `/agenti${id ? `/${id}` : ''}`, a),
+  eliminaAgente: (id: string) => req<{ ok: true }>('DELETE', `/agenti/${id}`),
   cargowiseRicevi: (id: string) => req<{ messaggio: string; pratica: PraticaFull }>('POST', `/pratiche/${id}/cargowise/ricevi`),
   cargowiseInvia: (id: string) => req<{ messaggio: string; pratica: PraticaFull }>('POST', `/pratiche/${id}/cargowise/invia`),
   cargowiseAzzera: (id: string) => req<{ messaggio: string; pratica: PraticaFull }>('DELETE', `/pratiche/${id}/cargowise/simulazione`),

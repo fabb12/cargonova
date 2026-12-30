@@ -1,4 +1,5 @@
 export type {
+  Agente,
   Azienda,
   Blocker,
   CarrierQuote,
@@ -8,7 +9,12 @@ export type {
   Automazione,
   OffertaDati,
   OffertaNolo,
+  Proposta,
   ProviderInfo,
+  QuotazioneAgente,
+  RigaConfronto,
+  SceltaAgenti,
+  TransportMode,
   QuoteInput,
   QuoteResult,
   RfqExtraction,

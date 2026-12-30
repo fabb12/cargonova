@@ -29,7 +29,7 @@ export const PackageSchema = z.object({
 
 export const RfqExtractionSchema = z.object({
   customer: z.object({ name: nstr(), company: nstr(), email: nstr(), phone: nstr() }),
-  mode: z.enum(['air', 'sea_lcl', 'sea_fcl', 'road', 'express', 'unknown']),
+  mode: z.enum(['air', 'sea_lcl', 'sea_fcl', 'road', 'rail', 'express', 'unknown']),
   incoterm: nstr().describe('EXW, FCA, FOB, CIF, DAP, DDP...'),
   origin: PlaceSchema,
   destination: PlaceSchema,
@@ -67,7 +67,7 @@ export type ValutazioneMail = z.infer<typeof ValutazioneMailSchema>;
 /** Email di quotazione di un agente/vettore (il caso d'uso principale della v1). */
 export const CarrierQuoteSchema = z.object({
   agent: nstr(),
-  mode: z.enum(['air', 'sea_lcl', 'sea_fcl', 'road', 'express', 'unknown']),
+  mode: z.enum(['air', 'sea_lcl', 'sea_fcl', 'road', 'rail', 'express', 'unknown']),
   origin: nstr(),
   destination: nstr(),
   routing: nstr().describe('es. PVG-BKK-ZRH'),

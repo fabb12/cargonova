@@ -257,16 +257,31 @@ export async function scaricaPdf(token: string, casella: Casella, id: string): P
   return out;
 }
 
+const casellaPer = (tutte: Casella[], direzione: Direzione | null) => tutte.find((c) => c.id === direzione) ?? tutte.find((c) => c.id === 'generale') ?? tutte[0];
+// Il messaggio MIME è solo ASCII: btoa basta
+const grezzo = (m: Parameters<typeof creaMime>[0]) => btoa(creaMime(m)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+/** Invia una mail già riletta dall'operatore. Il permesso «bozze» di Gmail comprende l'invio. Restituisce la funzione per spedire con un solo accesso. */
+export async function postino(env: Env, tutte: Casella[], direzione: Direzione | null) {
+  const token = await accesso(env, casellaPer(tutte, direzione));
+  return async (m: { to: string; subject: string; body: string }) => {
+    const res = await fetch(`${API}/messages/send`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ raw: grezzo(m) }),
+    });
+    if (!res.ok) throw new Error(res.status === 403 ? 'Manca il permesso di inviare: ricollega l’account Gmail e accetta entrambi i permessi' : `Mail non inviata (${res.status})`);
+  };
+}
+
 /** Crea nella casella giusta una bozza con il PDF già allegato: l'operatore la rilegge e preme Invia. */
 export async function creaBozzaGmail(env: Env, tutte: Casella[], direzione: Direzione | null, m: Parameters<typeof creaMime>[0]) {
-  const casella = tutte.find((c) => c.id === direzione) ?? tutte.find((c) => c.id === 'generale') ?? tutte[0];
+  const casella = casellaPer(tutte, direzione);
   const token = await accesso(env, casella);
-  // Il messaggio MIME è solo ASCII: btoa basta
-  const raw = btoa(creaMime(m)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   const res = await fetch(`${API}/drafts`, {
     method: 'POST',
     headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ message: { raw } }),
+    body: JSON.stringify({ message: { raw: grezzo(m) } }),
   });
   if (!res.ok) throw new Error(res.status === 403 ? 'Manca il permesso di creare bozze: ricollega l’account Gmail e accetta entrambi i permessi' : `Bozza Gmail non creata: ${res.status} ${(await res.text()).slice(0, 200)}`);
   return casella.id;
