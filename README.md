@@ -24,7 +24,7 @@ Ogni step ha **blocchi operativi**: non si chiude se mancano lo step precedente,
 
 Funzioni trasversali:
 
-- **Mare, aereo, terra**: Panoramica, Pratiche e Preventivo si dividono per macro area; le pratiche e le mail sono distinte in import ed export.
+- **Mare, aereo, terra, treno**: Panoramica, Pratiche e Preventivo si dividono per macro area; le pratiche e le mail sono distinte in import ed export.
 - **Posta in arrivo**: si collega un account Gmail da Impostazioni; le richieste dei clienti aprono da sole pratica, preventivo e offerta da controllare. L'AI legge anche i PDF allegati e valuta le mail dubbie dei clienti in anagrafica. Al cliente non parte nulla senza conferma.
 - **Noli dagli agenti**: allo step 2 si scrive agli agenti adatti a modalità e Paesi. Le risposte entrano nel confronto dei prezzi con le tariffe dei vettori, e il migliore si usa nel preventivo con un clic o da solo.
 - **Clienti**: ogni richiesta crea o aggiorna il profilo del cliente, riconosciuto da indirizzo, dominio aziendale e ragione sociale. Il profilo raccoglie contatti, note, mail, pratiche, offerte e storico; i doppioni si uniscono a mano. Le mail inviate da Gmail non vengono lette.

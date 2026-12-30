@@ -370,6 +370,7 @@ export const enServer: Record<string, string> = {
   Veloce: 'Fast',
   'Linea {0} (simulato)': 'Line {0} (simulated)',
   'Aerea {0} (simulato)': 'Air {0} (simulated)',
+  'Ferrovia {0} (simulato)': 'Railway {0} (simulated)',
   'Trasporti {0} (simulato)': 'Transport {0} (simulated)',
 
   // Storico cliente

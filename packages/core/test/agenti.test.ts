@@ -9,8 +9,8 @@ const pratica = {
 };
 
 describe('treno', () => {
-  it('è una modalità di terra con peso volumetrico 1 m³ = 500 kg', () => {
-    expect(macroOf('rail')).toBe('terra');
+  it('è una categoria a sé, con peso volumetrico 1 m³ = 500 kg', () => {
+    expect(macroOf('rail')).toBe('treno');
     expect(chargeableWeight('rail', 400, 2)).toBe(1000);
     expect(simulaNoli({ mode: 'rail', grossKg: 400, cbm: 2, oggi: '2027-01-10' })).toHaveLength(3);
     expect(demoExtractRfq('Richiesta quotazione via treno da Shanghai a Zurigo, 400 kg').mode).toBe('rail');

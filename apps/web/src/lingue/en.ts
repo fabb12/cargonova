@@ -690,7 +690,7 @@ export const en = {
   'Bozza copiata': 'Draft copied',
   'Copia': 'Copy',
   'Apri nel client email': 'Open in email client',
-  'Mare, aereo e terra: cerca per cliente o numero file, filtra per direzione, stato e fase.': 'Sea, air and road: search by customer or file number, filter by direction, status and phase.',
+  'Mare, aereo, terra e treno: cerca per cliente o numero file, filtra per direzione, stato e fase.': 'Sea, air, road and rail: search by customer or file number, filter by direction, status and phase.',
   'Cliente o numero file': 'Customer or file number',
   'Import ed export': 'Import and export',
   'Stato': 'Status',

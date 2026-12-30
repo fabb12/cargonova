@@ -59,7 +59,7 @@ const PROFILI = [
 
 export function simulaNoli(r: RichiestaNolo): OffertaNolo[] {
   const t = TARIFFE[r.mode];
-  const tipo = { mare: 'Linea', aereo: 'Aerea', terra: 'Trasporti' }[macroOf(r.mode)!];
+  const tipo = { mare: 'Linea', aereo: 'Aerea', terra: 'Trasporti', treno: 'Ferrovia' }[macroOf(r.mode)!];
   return PROFILI.map((v) => {
     const seme = `${v.nome}|${r.mode}|${r.origine ?? ''}|${r.destinazione ?? ''}`.toLowerCase();
     const k = v.prezzo * (0.92 + (hash(seme) % 1700) / 10000);
