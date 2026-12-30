@@ -56,6 +56,7 @@ npx wrangler secret put GMAIL_CLIENT_SECRET
 
 - Nulla parte verso il cliente: l'offerta si controlla e si invia a mano. In *Quando arriva una richiesta* si può limitare l'automatismo alla sola pratica o alla sola lettura.
 - La casella non viene modificata: le mail non vengono segnate come lette né spostate.
+- Se i dati sono solo nel PDF, basta che oggetto, testo o nome del file parlino di quotazione, richiesta di offerta o packing list.
 - Una richiesta non riconosciuta si recupera assegnandole in Gmail l'etichetta `cargonova`.
 - I PDF allegati a richieste e quotazioni vengono letti dall'AI insieme al testo: al massimo 3 per mail e 5 MB in tutto. L'esito dice quali sono stati letti. Non vengono conservati: si riaprono da Gmail. Gli altri allegati compaiono solo per nome.
 - Le mail dubbie di mittenti sconosciuti restano escluse, a meno di attivare *Fai valutare all'AI anche i mittenti sconosciuti*: in quel caso il provider AI riceve anche la posta personale, e l'app cancella il contenuto di ciò che non è lavoro.

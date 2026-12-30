@@ -15,14 +15,18 @@ const TECNICI = [
   /\b(FCL|LCL|FTL|LTL|AWB|B\/L|CONTAINER|GROUPAGE|AIR ?FREIGHT|SEA ?FREIGHT|OCEAN FREIGHT|VIA (AEREA|MARE))\b/,
 ];
 /** Termini comuni anche nella pubblicità («offerta, spedizione gratuita»): da soli serve una richiesta esplicita. */
-const GENERICI = /\b(SPEDIZION[EI](?! (GRATUIT|GRATIS|VELOCE|INCLUS))|SHIPMENT|TRASPORTO|NOLO|NOLI|SDOGANAMENTO|CUSTOMS CLEARANCE|PICK ?UP|RITIRO)\b/;
-const RICHIESTA = /(QUOTAZION|PREVENTIV|\bRFQ\b|\bQUOT(E|ATION)\b|RATE REQUEST|TARIFF)/;
+const GENERICI = /\b(SPEDIZION[EI](?! (GRATUIT|GRATIS|VELOCE|INCLUS))|SHIPMENT|TRASPORTO|NOLO|NOLI|SDOGANAMENTO|CUSTOMS CLEARANCE|PICK ?UP|RITIRO|IMPORT|EXPORT|IMPORTAZIONE|ESPORTAZIONE)\b/;
+const RICHIESTA = /(QUOTAZION|\bQUOTA(RE|RMI|RCI|TEMI|TECI)\b|PREVENTIV|\bRFQ\b|\bQUOT(E|ATION)\b|RATE REQUEST|TARIFF)/;
+/** Con un PDF allegato i dati possono essere tutti lì: basta che testo o nome del file chiedano una quotazione. «Preventivo» da solo no: è comune anche nella posta personale. */
+const RICHIESTA_CON_PDF = /(QUOTAZION|\bQUOTA(RE|RMI|RCI|TEMI|TECI)\b|\bRFQ\b|\bQUOTATION\b|RATE REQUEST|REQUEST FOR QUOTE|RICHIESTA (DI )?(PREVENTIVO|OFFERTA)|PACKING ?LIST)/;
 const RICHIESTA_VAGA = /(OFFERTA|COSTO|PREZZ|SPEDIRE|TRASPORTARE)/;
 
-export function classificaMail(m: { oggetto?: string | null; corpo: string; massiva?: boolean }): ClasseMail {
+export function classificaMail(m: { oggetto?: string | null; corpo: string; massiva?: boolean; allegati?: string[] }): ClasseMail {
   if (m.massiva) return 'altro';
   const t = `${m.oggetto ?? ''}\n${m.corpo}`.toUpperCase();
   if (/\b(USD|EUR|CHF|GBP)\s*\d|\d\s*(USD|EUR|CHF|GBP)\b/.test(t) && /(LOCAL CHARGES|TERMINAL|\/ ?(KG|CBM|W\/M|AWB|CNTR)\b|TRANSIT TIME)/.test(t)) return 'quotazione_agente';
+  const pdf = (m.allegati ?? []).filter((n) => /\.pdf$/i.test(n));
+  if (pdf.length && RICHIESTA_CON_PDF.test(`${t}\n${pdf.join('\n').toUpperCase().replace(/[_-]+/g, ' ')}`)) return 'rfq_cliente';
   const tecnici = TECNICI.filter((r) => r.test(t)).length;
   const generico = GENERICI.test(t);
   const chiede = RICHIESTA.test(t);
