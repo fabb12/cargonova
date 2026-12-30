@@ -16,9 +16,9 @@ const TECNICI = [
 ];
 /** Termini comuni anche nella pubblicità («offerta, spedizione gratuita»): da soli serve una richiesta esplicita. */
 const GENERICI = /\b(SPEDIZION[EI](?! (GRATUIT|GRATIS|VELOCE|INCLUS))|SHIPMENT|TRASPORTO|NOLO|NOLI|SDOGANAMENTO|CUSTOMS CLEARANCE|PICK ?UP|RITIRO|IMPORT|EXPORT|IMPORTAZIONE|ESPORTAZIONE)\b/;
-const RICHIESTA = /(QUOTAZION|PREVENTIV|\bRFQ\b|\bQUOT(E|ATION)\b|RATE REQUEST|TARIFF)/;
+const RICHIESTA = /(QUOTAZION|\bQUOTA(RE|RMI|RCI|TEMI|TECI)\b|PREVENTIV|\bRFQ\b|\bQUOT(E|ATION)\b|RATE REQUEST|TARIFF)/;
 /** Con un PDF allegato i dati possono essere tutti lì: basta che testo o nome del file chiedano una quotazione. «Preventivo» da solo no: è comune anche nella posta personale. */
-const RICHIESTA_CON_PDF = /(QUOTAZION|\bRFQ\b|\bQUOTATION\b|RATE REQUEST|REQUEST FOR QUOTE|RICHIESTA (DI )?(PREVENTIVO|OFFERTA)|PACKING ?LIST)/;
+const RICHIESTA_CON_PDF = /(QUOTAZION|\bQUOTA(RE|RMI|RCI|TEMI|TECI)\b|\bRFQ\b|\bQUOTATION\b|RATE REQUEST|REQUEST FOR QUOTE|RICHIESTA (DI )?(PREVENTIVO|OFFERTA)|PACKING ?LIST)/;
 const RICHIESTA_VAGA = /(OFFERTA|COSTO|PREZZ|SPEDIRE|TRASPORTARE)/;
 
 export function classificaMail(m: { oggetto?: string | null; corpo: string; massiva?: boolean; allegati?: string[] }): ClasseMail {
