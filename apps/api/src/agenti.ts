@@ -1,14 +1,14 @@
 /** Richiesta noli agli agenti: elenco, invio delle mail, risposte e scelta del prezzo. */
 import {
   DEFAULT_SCELTA_AGENTI, MAX_AGENTI, codiceRichiesta, conCodice, confrontaQuotazioni, haNoliSimulati, inputAutomatico, mancaPerAgenti, priceQuote, proponiAgenti, quotazioneDa, vociDaQuotazione,
-  type CarrierQuote, type CostLine, type QuoteInput, type TransportMode,
+  leggiMittente, type CarrierQuote, type CostLine, type QuoteInput, type TransportMode,
 } from '@cargonova/core';
-import { and, desc, eq, inArray, isNotNull, lt, ne } from 'drizzle-orm';
+import { and, count, desc, eq, getTableColumns, inArray, isNotNull, lt, max, ne, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { EmailSchema } from './auth';
 import { cercaNoli } from './connettori/noli';
 import type { DB } from './db/client';
-import { agenti, offerte, pratiche, richiesteAgenti } from './db/schema';
+import { agenti, emailInbox, offerte, pratiche, richiesteAgenti } from './db/schema';
 import type { Env } from './env';
 import { cambi } from './fx';
 import { caselle, getAccount, postino } from './gmail';
@@ -30,6 +30,43 @@ export const AgenteInput = z.object({
 export const SceltaInput = z.object({ auto: z.boolean(), quanti: z.number().int().min(1).max(MAX_AGENTI) });
 export const getScelta = (d: DB) => getSetting(d, 'agenti', DEFAULT_SCELTA_AGENTI);
 export const elencoAgenti = (d: DB) => d.select().from(agenti).orderBy(agenti.nome).all();
+
+/** L'agente che ha scritto la mail. Conta l'indirizzo esatto: allo stesso dominio possono scrivere altri. */
+export const agenteDi = <T extends { email: string }>(tutti: T[], mittente?: string | null) => {
+  const { email } = leggiMittente(mittente);
+  return email ? tutti.find((a) => a.email === email) : undefined;
+};
+
+export async function emailLibera(d: DB, email: string, id?: string) {
+  const altro = await d.select({ nome: agenti.nome }).from(agenti).where(and(eq(agenti.email, email), id ? ne(agenti.id, id) : undefined)).get();
+  return altro ? `${email} è già l’indirizzo di ${altro.nome}` : null;
+}
+
+export const anagraficaAgenti = (d: DB) =>
+  d
+    .select({ ...getTableColumns(agenti), richieste: count(richiesteAgenti.id), risposte: count(richiesteAgenti.quotazione), ultima: max(richiesteAgenti.createdAt) })
+    .from(agenti)
+    .leftJoin(richiesteAgenti, eq(richiesteAgenti.agenteId, agenti.id))
+    .groupBy(agenti.id)
+    .orderBy(agenti.nome)
+    .all();
+
+export async function schedaAgente(d: DB, id: string) {
+  const agente = await d.select().from(agenti).where(eq(agenti.id, id)).get();
+  if (!agente) return null;
+  const [richieste, mail] = await Promise.all([
+    d
+      .select({ ...getTableColumns(richiesteAgenti), numeroFile: pratiche.numeroFile, origine: pratiche.origine, destinazione: pratiche.destinazione })
+      .from(richiesteAgenti)
+      .innerJoin(pratiche, eq(pratiche.id, richiesteAgenti.praticaId))
+      .where(eq(richiesteAgenti.agenteId, id))
+      .orderBy(desc(richiesteAgenti.createdAt))
+      .limit(100)
+      .all(),
+    d.select().from(emailInbox).where(sql`instr(lower(${emailInbox.mittente}), ${agente.email}) > 0`).orderBy(desc(emailInbox.createdAt)).limit(100).all(),
+  ]);
+  return { agente, richieste, mail: mail.filter((m) => agenteDi([agente], m.mittente)) };
+}
 
 type Richiesta = typeof richiesteAgenti.$inferSelect;
 type Errore = { ok: false; status: 400 | 404 | 409; error: string };

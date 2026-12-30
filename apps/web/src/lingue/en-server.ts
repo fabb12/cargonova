@@ -380,6 +380,8 @@ export const enServer: Record<string, string> = {
   '{0}: completato': '{0}: completed',
 
   // Agenti e confronto noli
+  '{0} è già l’indirizzo di {1}': '{0} is already the address of {1}',
+  'Agente non trovato': 'Agent not found',
   'Treno': 'Rail',
   'spese di origine': 'origin charges',
   'spese di destino': 'destination charges',

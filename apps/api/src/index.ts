@@ -30,7 +30,7 @@ import { and, desc, eq, gte, inArray, like, or, sql } from 'drizzle-orm';
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { getDb, type DB } from './db/client';
-import { AgenteInput, InvioInput, MODALITA, SceltaInput, elencoAgenti, getScelta, giroAgenti, inviaRichieste, schedaNoli, usaQuotazione } from './agenti';
+import { AgenteInput, InvioInput, MODALITA, SceltaInput, agenteDi, anagraficaAgenti, elencoAgenti, emailLibera, schedaAgente, getScelta, giroAgenti, inviaRichieste, schedaNoli, usaQuotazione } from './agenti';
 import { agenti, checklistStep, clienti, clientiContatti, documenti, emailInbox, llmRuns, offerte, pratiche, tariffari, utenti, vociEconomiche } from './db/schema';
 import { EmailSchema, PasswordSchema, checkLogin, countUtenti, currentUser, endSession, hashPassword, pubblico, purgeExpired, revokeSessions, startSession, verifyPassword, type Utente } from './auth';
 import { aggiungiContatto, allineaClienti, assegnaCliente, clienteDaMittente, elencoClienti, modificaCliente, schedaCliente, spostaPratica, unisciClienti } from './clienti';
@@ -214,10 +214,21 @@ app.put('/settings/tracking', soloAdmin, async (c) => {
 
 /* ---------------------------- Agenti e richiesta noli --------------------------- */
 
-app.get('/agenti', async (c) => c.json({ agenti: await elencoAgenti(db(c)), scelta: await getScelta(db(c)) }));
-app.post('/agenti', soloAdmin, async (c) => c.json((await db(c).insert(agenti).values(AgenteInput.parse(await c.req.json())).returning())[0], 201));
+app.get('/agenti', async (c) => c.json({ agenti: await anagraficaAgenti(db(c)), scelta: await getScelta(db(c)) }));
+app.get('/agenti/:id', async (c) => {
+  const r = await schedaAgente(db(c), c.req.param('id'));
+  return r ? c.json(r) : c.json({ error: 'Agente non trovato' }, 404);
+});
+app.post('/agenti', soloAdmin, async (c) => {
+  const b = AgenteInput.parse(await c.req.json());
+  const errore = await emailLibera(db(c), b.email);
+  return errore ? c.json({ error: errore }, 409) : c.json((await db(c).insert(agenti).values(b).returning())[0], 201);
+});
 app.put('/agenti/:id', soloAdmin, async (c) => {
-  const [a] = await db(c).update(agenti).set(AgenteInput.parse(await c.req.json())).where(eq(agenti.id, c.req.param('id')!)).returning();
+  const b = AgenteInput.parse(await c.req.json());
+  const errore = await emailLibera(db(c), b.email, c.req.param('id')!);
+  if (errore) return c.json({ error: errore }, 409);
+  const [a] = await db(c).update(agenti).set(b).where(eq(agenti.id, c.req.param('id')!)).returning();
   return a ? c.json(a) : c.json({ error: 'Agente non trovato' }, 404);
 });
 app.delete('/agenti/:id', soloAdmin, async (c) => {
@@ -861,9 +872,10 @@ app.get('/inbox', async (c) => c.json(await elencoInbox(db(c))));
 /** Inserisce manualmente un'email (utile senza Gmail collegato, e per le prove). */
 app.post('/inbox', async (c) => {
   const b = z.object({ mittente: z.string().optional(), oggetto: z.string().optional(), corpo: z.string().min(5), direzione: z.enum(['import', 'export']).nullish() }).parse(await c.req.json());
+  const agente = agenteDi(await elencoAgenti(db(c)), b.mittente);
   const [row] = await db(c)
     .insert(emailInbox)
-    .values({ ...b, clienteId: (await clienteDaMittente(db(c), b.mittente))?.id, messageId: `manuale-${crypto.randomUUID()}`, ricevutaAt: new Date().toISOString(), classificazione: classificaMail(b) })
+    .values({ ...b, clienteId: agente ? null : (await clienteDaMittente(db(c), b.mittente))?.id, messageId: `manuale-${crypto.randomUUID()}`, ricevutaAt: new Date().toISOString(), classificazione: classificaMail(b) })
     .returning();
   return c.json(row, 201);
 });

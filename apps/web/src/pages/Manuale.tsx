@@ -8,7 +8,7 @@ import { lingua, t } from '../i18n';
 
 /** Il testo sta in docs/, una copia per lingua con le stesse sezioni nello stesso ordine. Si scarica solo quando serve. */
 const testo = () => (lingua === 'it' ? import('../../../../docs/MANUALE.md?raw') : import('../../../../docs/MANUAL.md?raw'));
-const SEZIONI = ['in-breve', 'configurazione', 'mail', 'nuova-richiesta', 'direzione', 'preventivo', 'offerta', 'step', 'tracking', 'fatture', 'clienti', 'impostazioni', 'lingua', 'problemi', 'glossario'];
+const SEZIONI = ['in-breve', 'configurazione', 'mail', 'nuova-richiesta', 'direzione', 'preventivo', 'offerta', 'step', 'tracking', 'fatture', 'clienti', 'agenti', 'impostazioni', 'lingua', 'problemi', 'glossario'];
 
 function impagina(md: string) {
   const [, introduzione, ...parti] = md.split(/^# .+$|^(?=## )/m).filter((x) => x !== undefined).map((x) => x.trim());

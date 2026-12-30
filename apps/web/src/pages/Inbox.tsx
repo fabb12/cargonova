@@ -1,6 +1,6 @@
 import { t, ts } from '../i18n';
 import { VaiAlManuale } from '../components/Aiuto';
-import { ArrowRight, Calculator, Contact, FilePlus2, MailPlus, RefreshCw } from 'lucide-react';
+import { ArrowRight, Calculator, Contact, FilePlus2, Handshake, MailPlus, RefreshCw } from 'lucide-react';
 import { Fragment, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { leggiMittente } from '@cargonova/core';
@@ -14,6 +14,9 @@ const CLASS: Record<string, { label: string; cls: string }> = {
   altro: { label: t('Altro'), cls: 'bg-stone-100 text-stone-600' },
 };
 
+/** Categoria: gli agenti in anagrafica e chi manda un prezzo; tutto il resto riguarda i clienti. */
+const daAgente = (m: InboxMail) => Boolean(m.agenteId) || m.classificazione === 'quotazione_agente';
+
 export function InboxPage() {
   const toast = useToast();
   const nav = useNavigate();
@@ -25,15 +28,16 @@ export function InboxPage() {
   const sel = list.data?.find((m) => m.id === selId);
   const [adding, setAdding] = useState(false);
   const [dir, setDir] = useState<'' | 'import' | 'export'>('');
+  const [chi, setChi] = useState<'' | 'clienti' | 'agenti'>('');
   const [perCliente, setPerCliente] = useState(false);
-  const mails = list.data?.filter((m) => !dir || m.direzione === dir);
+  const mails = list.data?.filter((m) => (!dir || m.direzione === dir) && (!chi || daAgente(m) === (chi === 'agenti')));
   // Un gruppo per cliente, nell'ordine dell'ultima mail; in fondo chi non è ancora in anagrafica
   const gruppi: { id: string; nome: string; mails: InboxMail[] }[] = [];
   for (const m of mails ?? []) {
-    const id = perCliente ? (m.clienteId ?? '') : 'tutte';
+    const id = perCliente ? (m.agenteId ?? m.clienteId ?? '') : 'tutte';
     const g = gruppi.find((x) => x.id === id);
     if (g) g.mails.push(m);
-    else gruppi.push({ id, nome: m.clienteNome ?? t('Mittenti senza profilo cliente'), mails: [m] });
+    else gruppi.push({ id, nome: m.agenteNome ?? m.clienteNome ?? t('Mittenti senza profilo'), mails: [m] });
   }
   gruppi.sort((a, b) => Number(!a.id) - Number(!b.id));
   const gmail = settings.data?.gmail;
@@ -143,6 +147,19 @@ export function InboxPage() {
         </form>
       )}
 
+      <div role="group" aria-label={t('Categoria')} className="mb-4 inline-grid grid-cols-3 gap-1 rounded-xl bg-mint p-1 sm:mr-3">
+        {(
+          [
+            ['', t('Tutti')],
+            ['clienti', t('Clienti')],
+            ['agenti', t('Agenti')],
+          ] as const
+        ).map(([k, l]) => (
+          <button key={k} type="button" aria-pressed={chi === k} onClick={() => setChi(k)} className={`rounded-lg px-4 py-2 text-[14px] font-semibold ${chi === k ? 'segmento' : 'text-muted hover:text-ink'}`}>
+            {l} <span className="num text-[12px] text-muted">{list.data?.filter((m) => m.stato === 'nuova' && (!k || daAgente(m) === (k === 'agenti'))).length ?? 0}</span>
+          </button>
+        ))}
+      </div>
       <div role="group" aria-label={t('Direzione')} className="mb-4 inline-grid grid-cols-3 gap-1 rounded-xl bg-mint p-1">
         {(
           [
@@ -159,7 +176,7 @@ export function InboxPage() {
       <div role="group" aria-label={t('Ordine')} className="mb-4 inline-grid grid-cols-2 gap-1 rounded-xl bg-mint p-1 sm:ml-3">
         {[false, true].map((x) => (
           <button key={String(x)} type="button" aria-pressed={perCliente === x} onClick={() => setPerCliente(x)} className={`rounded-lg px-4 py-2 text-[14px] font-semibold ${perCliente === x ? 'segmento' : 'text-muted hover:text-ink'}`}>
-            {x ? t('Per cliente') : t('Per data')}
+            {x ? t('Per mittente') : t('Per data')}
           </button>
         ))}
       </div>
@@ -178,14 +195,14 @@ export function InboxPage() {
                       {g.nome} <span className="num font-semibold text-muted">{g.mails.length}</span>
                     </span>
                     {g.id && (
-                      <Link to={`/clienti/${g.id}`} className="shrink-0 text-pine hover:underline">
+                      <Link to={`/${g.mails[0].agenteId ? 'agenti' : 'clienti'}/${g.id}`} className="shrink-0 text-pine hover:underline">
                         {t('Storico')}
                       </Link>
                     )}
                   </li>
                 )}
                 {g.mails.map((m) => {
-                  const c = CLASS[m.classificazione ?? 'altro'];
+                  const c = m.agenteId && m.classificazione !== 'quotazione_agente' ? { label: t('Agente'), cls: CLASS.quotazione_agente.cls } : CLASS[m.classificazione ?? 'altro'];
                   return (
                     <li key={m.id}>
                       <button onClick={() => setSelId(m.id)} className={`block w-full px-4 py-3 text-left hover:bg-mint/40 ${sel?.id === m.id ? 'bg-mint/50 shadow-[inset_3px_0_0_var(--color-teal)]' : ''}`}>
@@ -197,7 +214,7 @@ export function InboxPage() {
                           </span>
                         </div>
                         <div className="truncate text-[13px] text-muted">
-                          {!perCliente && m.clienteNome ? <span className="font-semibold text-ink">{m.clienteNome} · </span> : null}
+                          {!perCliente && (m.agenteNome ?? m.clienteNome) ? <span className="font-semibold text-ink">{m.agenteNome ?? m.clienteNome} · </span> : null}
                           {m.mittente} · {fmtDate(m.ricevutaAt)}
                         </div>
                         {(m.esito || m.stato === 'in_corso') && <div className={`mt-0.5 text-[13px] font-semibold ${m.stato === 'errore' ? 'text-red-700' : m.praticaId ? 'text-pine' : 'text-amber'}`}>{m.stato === 'in_corso' ? t('In lavorazione…') : ts(m.esito)}</div>}
@@ -214,7 +231,12 @@ export function InboxPage() {
               <h2 className="text-[18px] font-bold">{sel.oggetto}</h2>
               <p className="mb-4 text-[13px] text-muted">
                 {sel.mittente}
-                {sel.clienteId && (
+                {sel.agenteId && (
+                  <Link to={`/agenti/${sel.agenteId}`} className="ml-2 inline-flex items-center gap-1 font-semibold text-pine hover:underline">
+                    <Handshake size={14} aria-hidden /> {sel.agenteNome}
+                  </Link>
+                )}
+                {sel.clienteId && !sel.agenteId && (
                   <Link to={`/clienti/${sel.clienteId}`} className="ml-2 inline-flex items-center gap-1 font-semibold text-pine hover:underline">
                     <Contact size={14} aria-hidden /> {sel.clienteNome}
                   </Link>
@@ -223,9 +245,9 @@ export function InboxPage() {
               <pre className="code max-h-[420px] overflow-auto whitespace-pre-wrap rounded-md bg-mint/50 p-4 text-[13px] leading-6">{sel.corpo}</pre>
               {sel.stato !== 'in_corso' && sel.esito && <p className={`mt-4 text-[14px] font-semibold ${sel.stato === 'errore' ? 'text-red-700' : ''}`}>{ts(sel.esito)}</p>}
               <div className="mt-4 flex flex-wrap gap-2">
-                {sel.classificazione === 'quotazione_agente' && isAdmin && leggiMittente(sel.mittente).email && (
-                  <button className="btn-ghost" onClick={() => nav('/impostazioni', { state: { agente: leggiMittente(sel.mittente) } })}>
-                    <Contact size={16} aria-hidden /> {t('Salva tra gli agenti')}
+                {sel.classificazione === 'quotazione_agente' && isAdmin && !sel.agenteId && leggiMittente(sel.mittente).email && (
+                  <button className="btn-ghost" onClick={() => nav('/agenti', { state: { agente: leggiMittente(sel.mittente) } })}>
+                    <Handshake size={16} aria-hidden /> {t('Salva tra gli agenti')}
                   </button>
                 )}
                 {sel.stato === 'in_corso' ? (

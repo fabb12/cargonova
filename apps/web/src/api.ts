@@ -235,6 +235,9 @@ export interface InboxMail {
   praticaId: string | null;
   clienteId: string | null;
   clienteNome?: string | null;
+  /** Il mittente è un agente in anagrafica */
+  agenteId?: string | null;
+  agenteNome?: string | null;
   esito: string | null;
 }
 
@@ -281,6 +284,13 @@ export interface RichiestaAgente {
   rispostaAt: string | null;
   quotazione: QuotazioneAgente | null;
   nota: string | null;
+}
+
+export type AgenteRiga = Agente & { richieste: number; risposte: number; ultima: string | null };
+export interface AgenteScheda {
+  agente: Agente;
+  richieste: (RichiestaAgente & { praticaId: string; costo: number | null; valuta: string | null; createdAt: string; numeroFile: string | null; origine: { city: string | null } | null; destinazione: { city: string | null } | null })[];
+  mail: InboxMail[];
 }
 
 export interface SchedaNoli {
@@ -358,7 +368,8 @@ export const api = {
   schedaNoli: (id: string, mode: string) => req<SchedaNoli>('GET', `/pratiche/${id}/noli${mode ? `?mode=${mode}` : ''}`),
   chiediNoli: (id: string, b: { mode: string; scadenza: string; via: 'gmail' | 'manuale'; messaggi: { agenteId: string; oggetto: string; corpo: string }[] }) => req<{ inviate: number; errori: string[] }>('POST', `/pratiche/${id}/noli/richieste`, b),
   usaQuotazione: (id: string, b: { id: string; mode: string }) => req<PraticaFull>('POST', `/pratiche/${id}/noli/usa`, b),
-  agenti: () => req<{ agenti: Agente[]; scelta: SceltaAgenti }>('GET', '/agenti'),
+  agenti: () => req<{ agenti: AgenteRiga[]; scelta: SceltaAgenti }>('GET', '/agenti'),
+  agente: (id: string) => req<AgenteScheda>('GET', `/agenti/${id}`),
   salvaAgente: (a: Omit<Agente, 'id'>, id?: string) => req<Agente>(id ? 'PUT' : 'POST', `/agenti${id ? `/${id}` : ''}`, a),
   eliminaAgente: (id: string) => req<{ ok: true }>('DELETE', `/agenti/${id}`),
   cargowiseRicevi: (id: string) => req<{ messaggio: string; pratica: PraticaFull }>('POST', `/pratiche/${id}/cargowise/ricevi`),
