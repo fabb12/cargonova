@@ -240,21 +240,41 @@ export function PraticaPage() {
           <button className="mb-3 inline-flex items-center gap-1 text-[13px] font-semibold text-muted hover:text-ink xl:hidden" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>
             <ArrowUp size={14} aria-hidden /> {t('Torna agli step')}
           </button>
-          <div role="tablist" className="mb-3 flex gap-0.5 overflow-x-auto rounded-xl bg-mint p-1">
+          {/* Due gruppi su due righe: tutte le schede restano visibili senza scorrere */}
+          <div role="tablist" aria-label={t('Schede della pratica')} className="mb-3 space-y-1 rounded-xl bg-mint p-1.5">
             {(
               [
-                ['dati', t('Dati')],
-                ['noli', t('Noli')],
-                ['offerta', t('Offerta')],
-                ['cargowise', 'CargoWise'],
-                ['documenti', t('Documenti {0}', q.data.documenti.length)],
-                ['economia', t('Economia')],
-                ['bozze', t('Bozze')],
-              ] as [Tab, string][]
-            ).map(([k, l]) => (
-              <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`flex-1 whitespace-nowrap rounded-lg px-2 transition-colors py-1.5 text-[13px] font-semibold ${tab === k ? 'segmento' : 'text-muted'}`}>
-                {l}
-              </button>
+                [
+                  t('Spedizione'),
+                  [
+                    ['dati', t('Dati')],
+                    ['documenti', t('Documenti {0}', q.data.documenti.length)],
+                    ['cargowise', 'CargoWise'],
+                  ],
+                ],
+                [
+                  t('Commerciale'),
+                  [
+                    ['noli', t('Noli')],
+                    ['offerta', t('Offerta')],
+                    ['economia', t('Economia')],
+                    ['bozze', t('Bozze')],
+                  ],
+                ],
+              ] as [string, [Tab, string][]][]
+            ).map(([gruppo, voci]) => (
+              <div key={gruppo} role="presentation" className="sm:flex sm:items-center">
+                <span aria-hidden className="block px-2 py-1 text-[12px] text-muted sm:w-24 sm:shrink-0">
+                  {gruppo}
+                </span>
+                <div role="presentation" className="flex min-w-0 flex-1 gap-0.5">
+                  {voci.map(([k, l]) => (
+                    <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`flex-auto whitespace-nowrap rounded-lg px-2 py-1.5 text-[13px] font-semibold transition-colors ${tab === k ? 'segmento' : 'text-muted hover:text-ink'}`}>
+                      {l}
+                    </button>
+                  ))}
+                </div>
+              </div>
             ))}
           </div>
           {tab === 'dati' && <TrackingDati data={q.data} onSaved={set} />}

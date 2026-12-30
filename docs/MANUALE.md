@@ -183,11 +183,18 @@ Ogni step si chiude solo quando ci sono i dati e i documenti richiesti. Le voci 
 
 ### Le schede della pratica
 
+Sono divise in due gruppi.
+
+**Spedizione**
+
 - **Dati**: cliente, tratta, pesi, date e tracking.
+- **Documenti**: carica PDF, immagini o testo fino a 15 MB. L'AI ne legge i dati.
+- **CargoWise**: eventi ricevuti e documenti da allineare.
+
+**Commerciale**
+
 - **Noli**: richiesta agli agenti e confronto dei prezzi.
 - **Offerta**: revisioni, PDF e mail al cliente.
-- **CargoWise**: eventi ricevuti e documenti da allineare.
-- **Documenti**: carica PDF, immagini o testo fino a 15 MB. L'AI ne legge i dati.
 - **Economia**: costi e ricavi, previsti e reali, e controllo delle fatture.
 - **Bozze**: mail scritte dall'AI per dati mancanti, ritiro, Pre-Alert e aggiornamenti. La lingua è quella della richiesta del cliente. Rileggile prima di inviarle.
 
