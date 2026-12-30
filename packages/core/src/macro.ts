@@ -1,13 +1,14 @@
-/** Divisione macro delle pratiche (mare / aereo / terra) e direzione (import / export). */
+/** Divisione macro delle pratiche (mare / aereo / terra / treno) e direzione (import / export). */
 import type { TransportMode } from './pricing';
 
-export type Macro = 'mare' | 'aereo' | 'terra';
+export type Macro = 'mare' | 'aereo' | 'terra' | 'treno';
 export type Direzione = 'import' | 'export';
 
 export const MACROS: { id: Macro; label: string; modes: TransportMode[] }[] = [
   { id: 'mare', label: 'Mare', modes: ['sea_lcl', 'sea_fcl'] },
   { id: 'aereo', label: 'Aereo', modes: ['air', 'express'] },
-  { id: 'terra', label: 'Terra', modes: ['road', 'rail'] },
+  { id: 'terra', label: 'Terra', modes: ['road'] },
+  { id: 'treno', label: 'Treno', modes: ['rail'] },
 ];
 
 export const DIREZIONE_LABELS: Record<Direzione, string> = { import: 'Import', export: 'Export' };

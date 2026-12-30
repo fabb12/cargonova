@@ -1,6 +1,6 @@
 import { t } from './i18n';
 import type { DatiTracking } from '@cargonova/core';
-import type { Agente, Proposta, QuotazioneAgente, RigaConfronto, SceltaAgenti, TransportMode, Azienda, VoceStorico, Blocker, EsitoFatture, Automazione, OffertaDati, OffertaNolo, CarrierQuote, CostLine, Draft, LevelDef, ProviderInfo, QuoteInput, QuoteResult, RfqExtraction, TaskRouting } from './types';
+import type { Agente, Macro, Proposta, QuotazioneAgente, RigaConfronto, SceltaAgenti, TransportMode, Azienda, VoceStorico, Blocker, EsitoFatture, Automazione, OffertaDati, OffertaNolo, CarrierQuote, CostLine, Draft, LevelDef, ProviderInfo, QuoteInput, QuoteResult, RfqExtraction, TaskRouting } from './types';
 
 export class ApiError extends Error {
   constructor(message: string, public status: number, public data: any) {
@@ -182,7 +182,7 @@ export interface PraticaFull {
 }
 
 export interface Dashboard {
-  macro: Record<'mare' | 'aereo' | 'terra', number>;
+  macro: Record<Macro, number>;
   livelli: (LevelDef & { pratiche: number; steps: number[] })[];
   stati: Record<string, number>;
   attenzione: {

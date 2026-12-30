@@ -17,7 +17,7 @@ export function PratichePage() {
 
   return (
     <>
-      <PageHeader title={t('Pratiche')} subtitle={t('Mare, aereo e terra: cerca per cliente o numero file, filtra per direzione, stato e fase.')} actions={<VaiAlManuale sezione="step" />} />
+      <PageHeader title={t('Pratiche')} subtitle={t('Mare, aereo, terra e treno: cerca per cliente o numero file, filtra per direzione, stato e fase.')} actions={<VaiAlManuale sezione="step" />} />
       <div className="mb-4">
         <MacroTabs value={macro} onChange={setMacro} />
       </div>

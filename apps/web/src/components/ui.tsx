@@ -215,18 +215,18 @@ export function ask(msg: string): boolean {
 
 /* ------------------------------ macro divisione ----------------------------- */
 
-const MACRO_ICON = { mare: Ship, aereo: Plane, terra: Truck };
+const MACRO_ICON = { mare: Ship, aereo: Plane, terra: Truck, treno: TrainFront };
 
-/** Mare / Aereo / Terra, con conteggi facoltativi. Stringa vuota = tutte. */
+/** Mare / Aereo / Terra / Treno, con conteggi facoltativi. Stringa vuota = tutte. */
 export function MacroTabs({ value, onChange, counts, tutte = true }: { value: string; onChange: (v: string) => void; counts?: Record<string, number>; tutte?: boolean }) {
   return (
-    <div role="group" aria-label={t('Divisione')} className={`grid w-full gap-1 rounded-xl bg-mint p-1 sm:inline-grid sm:w-auto ${tutte ? 'grid-cols-4' : 'grid-cols-3'}`}>
+    <div role="group" aria-label={t('Divisione')} className={`grid w-full gap-1 rounded-xl bg-mint p-1 sm:inline-grid sm:w-auto ${tutte ? 'grid-cols-5' : 'grid-cols-4'}`}>
       {[...(tutte ? [{ id: '', label: t('Tutte') }] : []), ...MACROS].map((m) => {
         const Icon = MACRO_ICON[m.id as keyof typeof MACRO_ICON];
         const on = value === m.id;
         return (
-          <button key={m.id} type="button" aria-pressed={on} onClick={() => onChange(m.id)} className={`inline-flex items-center justify-center gap-2 rounded-lg px-2 py-2 text-[14px] font-semibold transition-colors sm:px-4 ${on ? 'segmento' : 'text-muted hover:text-ink'}`}>
-            {Icon && <Icon size={16} aria-hidden />}
+          <button key={m.id} type="button" aria-pressed={on} onClick={() => onChange(m.id)} className={`inline-flex items-center justify-center gap-1 rounded-lg px-1 py-2 text-[14px] font-semibold transition-colors sm:gap-2 sm:px-4 ${on ? 'segmento' : 'text-muted hover:text-ink'}`}>
+            {Icon && <Icon size={16} className="hidden sm:block" aria-hidden />}
             {ts(m.label)}
             {counts && m.id && <span className="num text-[12px] text-muted">{counts[m.id] ?? 0}</span>}
           </button>
