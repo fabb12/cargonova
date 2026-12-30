@@ -1,7 +1,7 @@
 /** Richiesta noli agli agenti: elenco, invio delle mail, risposte e scelta del prezzo. */
 import {
   DEFAULT_SCELTA_AGENTI, MAX_AGENTI, codiceRichiesta, conCodice, confrontaQuotazioni, haNoliSimulati, inputAutomatico, mancaPerAgenti, priceQuote, proponiAgenti, quotazioneDa, vociDaQuotazione,
-  leggiMittente, type CarrierQuote, type CostLine, type QuoteInput, type TransportMode,
+  leggiMittente, nomeProvvisorio, type CarrierQuote, type CostLine, type QuoteInput, type TransportMode,
 } from '@cargonova/core';
 import { and, count, desc, eq, getTableColumns, inArray, isNotNull, lt, max, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
@@ -19,7 +19,8 @@ import type { Pratica } from './services';
 
 export const MODALITA = ['air', 'sea_lcl', 'sea_fcl', 'road', 'rail', 'express'] as const;
 export const AgenteInput = z.object({
-  nome: z.string().trim().min(2, 'Scrivi il nome dell’agente').max(120),
+  /** Vuoto: lo si prende dal sito */
+  nome: z.string().trim().max(120),
   email: EmailSchema,
   altreEmail: z.array(EmailSchema).max(10, 'Al massimo 10 indirizzi in più').default([]),
   lingua: z.enum(['it', 'en']),
@@ -42,7 +43,8 @@ export const agenteDi = <T extends { email: string; altreEmail?: string[] }>(tut
 };
 
 /** Crea o modifica un agente. Un indirizzo può stare in una sola scheda, altrimenti non si sa di chi è la risposta. */
-export async function salvaAgente(d: DB, { altreEmail, ...b }: z.infer<typeof AgenteInput>, id?: string): Promise<{ ok: true; id: string } | { ok: false; status: 404 | 409; error: string }> {
+export async function salvaAgente(d: DB, { altreEmail, ...x }: z.infer<typeof AgenteInput>, id?: string): Promise<{ ok: true; id: string } | { ok: false; status: 404 | 409; error: string }> {
+  const b = { ...x, nome: x.nome || nomeProvvisorio(x.email) };
   const altri = (await elencoAgenti(d)).filter((a) => a.id !== id);
   const extra = [...new Set(altreEmail)].filter((e) => e !== b.email);
   for (const e of [b.email, ...extra]) {

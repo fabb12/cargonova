@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { daApplicare, pagineUtili, sitoAgente, testoPagina, type InfoSito } from '../src';
+import { daApplicare, daCompletare, pagineUtili, sitoAgente, testoPagina, type InfoSito } from '../src';
 
 describe('sito di un agente', () => {
   it('si ricava dal dominio della mail, non dalle caselle pubbliche', () => {
@@ -22,5 +22,12 @@ describe('sito di un agente', () => {
     const i = { modalita: ['air', 'rail'], paesiSedi: ['CN', 'HK'] } as InfoSito;
     expect(daApplicare({ modalita: ['air'], paesi: ['CN'] }, i)).toEqual({ modalita: ['rail'], paesi: ['HK'] });
     expect(daApplicare({ modalita: [], paesi: [] }, i)).toEqual({ modalita: ['air', 'rail'], paesi: [] });
+  });
+  it('con la sola email compila la scheda, altrimenti non la tocca', () => {
+    const i = { ragioneSociale: 'Delta Freight Ltd', modalita: ['rail', 'air'], paesiSedi: ['CN'] } as InfoSito;
+    const a = { nome: 'delta.example', email: 'x@delta.example', lingua: 'en' as const, modalita: [], paesi: [] };
+    expect(daCompletare(a, i)).toEqual({ nome: 'Delta Freight Ltd', modalita: ['air', 'rail'], paesi: ['CN'] });
+    expect(daCompletare({ ...a, paesi: ['HK'] }, i)).toEqual({ nome: 'Delta Freight Ltd', modalita: ['air', 'rail'] });
+    expect(daCompletare({ ...a, nome: 'Delta' }, i)).toEqual({});
   });
 });

@@ -13,6 +13,8 @@ import {
   mancaPerAgenti,
   proponiAgenti,
   sitoAgente,
+  nomeProvvisorio,
+  daCompletare,
   type Agente,
   type PraticaDaChiedere,
   type TransportMode,
@@ -577,7 +579,7 @@ const inputPer = (p: Row, mode: string) => inputAutomatico({ ...(p as unknown as
 const noliDemo = (p: Row, i: QuoteInput) => (db.settings.connettori.noli === 'simulato' && (i.grossKg || i.cbm) ? simulaNoli({ mode: i.mode, grossKg: i.grossKg, cbm: i.cbm, origine: p.origine?.city, destinazione: p.destinazione?.city, oggi: giorno() }) : []);
 const praticaDi = (id: string) => db.pratiche.find((x) => x.id === id) ?? (() => { throw new HttpError(404, 'Pratica non trovata'); })();
 on('GET', '/api/agenti', () => ({ agenti: db.agenti.map((a) => { const r = db.richieste.filter((x) => x.agenteId === a.id); return { ...a, richieste: r.length, risposte: r.filter((x) => x.quotazione).length, ultima: r.map((x) => x.createdAt).sort().at(-1) ?? null }; }), scelta: db.settings.agenti ?? DEFAULT_SCELTA_AGENTI }));
-on('POST', '/api/agenti', (_m, b) => (db.agenti.push({ ...b, id: uid() }), db.agenti.at(-1)));
+on('POST', '/api/agenti', (_m, b) => (db.agenti.push({ ...b, nome: b.nome || nomeProvvisorio(b.email), id: uid() }), db.agenti.at(-1)));
 on('GET', '/api/agenti/:id', (m) => {
   const agente = db.agenti.find((a) => a.id === m[1]);
   if (!agente) throw new HttpError(404, 'Agente non trovato');
@@ -587,10 +589,12 @@ on('PUT', '/api/agenti/:id', (m, b) => Object.assign(db.agenti.find((a) => a.id 
 on('POST', '/api/agenti/:id/info', (m, b) => {
   const a = db.agenti.find((x) => x.id === m[1])!;
   const sito = sitoAgente(a.email, b.sito);
-  return (a.info = {
+  a.info = {
     sito, fonti: [], errore: 'Dati di esempio della demo', aggiornatoAt: now(),
-    dati: { pertinente: true, ragioneSociale: a.nome, descrizione: 'Spedizioniere con servizi aerei, marittimi e ferroviari tra Asia ed Europa.', modalita: ['air', 'sea_lcl', 'sea_fcl', 'rail'], tratte: ['Cina → Europa (treno)', 'Cina → Europa (aereo)'], paesiSedi: ['CN'], sedi: ['Shenzhen, CN'], servizi: ['Dogana', 'Magazzino', 'Ritiro'], reti: ['WCA'], telefono: null, indirizzo: null },
-  });
+    dati: { pertinente: true, ragioneSociale: 'Agente di esempio Ltd', descrizione: 'Spedizioniere con servizi aerei, marittimi e ferroviari tra Asia ed Europa.', modalita: ['air', 'sea_lcl', 'sea_fcl', 'rail'], tratte: ['Cina → Europa (treno)', 'Cina → Europa (aereo)'], paesiSedi: ['CN'], sedi: ['Shenzhen, CN'], servizi: ['Dogana', 'Magazzino', 'Ritiro'], reti: ['WCA'], telefono: null, indirizzo: null },
+  };
+  Object.assign(a, daCompletare(a as Agente, a.info.dati));
+  return a.info;
 });
 on('DELETE', '/api/agenti/:id', (m) => ((db.agenti = db.agenti.filter((a) => a.id !== m[1])), { ok: true }));
 on('GET', '/api/pratiche/:id/noli', (m, _b, url) => {

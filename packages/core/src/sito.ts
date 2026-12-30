@@ -69,6 +69,26 @@ export function pagineUtili(html: string, base: string, max: number): string[] {
   return [...punti].sort((a, b) => b[1] - a[1]).slice(0, max).map(([u]) => u);
 }
 
+/** Nome di chi è stato inserito con la sola email, finché il sito non dice quello vero. */
+export const nomeProvvisorio = (email: string) => dominioAziendale(email) ?? email;
+
+type Scheda = { nome: string; email: string; lingua: 'it' | 'en'; modalita: TransportMode[]; paesi: string[] };
+/**
+ * Agente inserito con la sola email: il sito compila ciò che è rimasto vuoto. Chi ha scritto il nome ha compilato la
+ * scheda di persona, quindi lì non si tocca nulla.
+ */
+export function daCompletare(a: Scheda, i: InfoSito): Partial<Scheda> {
+  if (a.nome !== nomeProvvisorio(a.email)) return {};
+  const nome = i.ragioneSociale?.trim().slice(0, 120);
+  const sedi = [...new Set(i.paesiSedi)];
+  return {
+    ...(nome && nome.length > 1 ? { nome } : {}),
+    ...(a.modalita.length ? {} : { modalita: daApplicare(a, i).modalita }),
+    ...(a.paesi.length ? {} : { paesi: sedi }),
+    ...(sedi.length === 1 && sedi[0] === 'IT' ? { lingua: 'it' as const } : {}),
+  };
+}
+
 /**
  * Cosa si può aggiungere alla scheda. Un elenco vuoto vale già «tutte»: per le modalità si propone di limitarlo a
  * quelle del sito, per i Paesi no, perché le sedi non dicono dove l'agente non lavora.

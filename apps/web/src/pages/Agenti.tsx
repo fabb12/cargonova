@@ -162,12 +162,13 @@ export function AgentiPage() {
             }}
           >
             <div>
-              <label className="label" htmlFor="ag-nome">{t('Nome')}</label>
-              <input id="ag-nome" className="field" required minLength={2} maxLength={120} value={form.dati.nome} onChange={(e) => cambia({ nome: e.target.value })} />
-            </div>
-            <div>
               <label className="label" htmlFor="ag-email">{t('Email principale')}</label>
               <input id="ag-email" type="email" className="field" required value={form.dati.email} onChange={(e) => cambia({ email: e.target.value })} />
+            </div>
+            <div>
+              <label className="label" htmlFor="ag-nome">{t('Nome (facoltativo)')}</label>
+              <input id="ag-nome" className="field" maxLength={120} value={form.dati.nome} onChange={(e) => cambia({ nome: e.target.value })} />
+              {!form.id && <p className="mt-1 text-[13px] text-muted">{t('Basta l’email: se lasci vuoto il nome, l’app legge il sito dell’agente e compila nome, modalità e Paesi. Con gmail, qq, 163 e simili scrivili tu.')}</p>}
             </div>
             <div>
               <label className="label" htmlFor="ag-altre">{t('Altri indirizzi email, uno per riga')}</label>
