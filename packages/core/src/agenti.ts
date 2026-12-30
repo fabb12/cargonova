@@ -9,7 +9,10 @@ import type { CarrierQuote, RfqExtraction } from './schemas';
 export interface Agente {
   id: string;
   nome: string;
+  /** A questo si scrive */
   email: string;
+  /** Da questi può rispondere */
+  altreEmail?: string[];
   lingua: 'it' | 'en';
   /** Vuoto = tutte */
   modalita: TransportMode[];

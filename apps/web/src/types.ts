@@ -9,6 +9,7 @@ export type {
   Automazione,
   OffertaDati,
   OffertaNolo,
+  InfoAgente,
   Macro,
   Proposta,
   ProviderInfo,

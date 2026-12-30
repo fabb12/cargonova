@@ -6,7 +6,7 @@
  */
 import { sql } from 'drizzle-orm';
 import { index, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
-import type { OffertaDati, QuotazioneAgente, QuoteInput, TransportMode, RfqExtraction, TradeDocument } from '@cargonova/core';
+import type { OffertaDati, InfoSito, QuotazioneAgente, QuoteInput, TransportMode, RfqExtraction, TradeDocument } from '@cargonova/core';
 
 const id = () => text('id').primaryKey().$defaultFn(() => crypto.randomUUID());
 const createdAt = () => text('created_at').notNull().default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ','now'))`);
@@ -231,6 +231,26 @@ export const agenti = sqliteTable('agenti', {
   attivo: integer('attivo', { mode: 'boolean' }).notNull().default(true),
   note: text('note'),
   createdAt: createdAt(),
+});
+
+/** Altri indirizzi da cui un agente può rispondere. */
+export const agentiEmail = sqliteTable(
+  'agenti_email',
+  {
+    email: text('email').primaryKey(),
+    agenteId: text('agente_id').notNull().references(() => agenti.id, { onDelete: 'cascade' }),
+  },
+  (t) => [index('agenti_email_agente_idx').on(t.agenteId)],
+);
+
+/** Informazioni pubbliche trovate sul sito dell'agente. La riga esiste anche se la ricerca non è riuscita, per non ripeterla. */
+export const agentiInfo = sqliteTable('agenti_info', {
+  agenteId: text('agente_id').primaryKey().references(() => agenti.id, { onDelete: 'cascade' }),
+  sito: text('sito'),
+  dati: text('dati', { mode: 'json' }).$type<InfoSito>(),
+  fonti: text('fonti', { mode: 'json' }).$type<string[]>().notNull(),
+  errore: text('errore'),
+  aggiornatoAt: text('aggiornato_at').notNull(),
 });
 
 /** Una richiesta di nolo per agente e modalità, con la quotazione ricevuta. È anche lo storico dei prezzi. */

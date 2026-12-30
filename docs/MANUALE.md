@@ -229,10 +229,12 @@ I profili nascono da soli dalle richieste. L'app riconosce un cliente da indiriz
 L'anagrafica di chi vi dà i prezzi: nome, email, lingua, modalità, Paesi coperti e note. Dal telefono si apre dalla pagina *Clienti*.
 
 - **Aggiungere**: con *Aggiungi agente*, oppure da una quotazione nell'Inbox con *Salva tra gli agenti*. Le modifiche le fa un amministratore.
-- **Scheda**: richieste inviate, prezzi ricevuti e mail dell'agente.
+- **Più indirizzi**: un'email principale, a cui partono le richieste, e altri indirizzi da cui l'agente può rispondere.
+- **Scheda**: richieste inviate, prezzi ricevuti, tratte già quotate e mail dell'agente.
+- **Informazioni dal sito**: l'app legge da sola il sito dell'agente e ne ricava modalità, tratte, sedi, servizi, certificazioni e contatti. Modalità e Paesi entrano nella scheda solo se premi *Applica alla scheda*. Con le caselle pubbliche (gmail, qq, 163) scrivi tu il sito e premi *Cerca informazioni*.
 - **Inbox**: la categoria *Agenti* raccoglie le mail degli agenti in anagrafica e tutte le quotazioni.
 - Le mail di un agente non aprono pratiche da sole. Se un agente vi chiede un prezzo, apri tu la pratica dalla sua mail.
-- L'agente si riconosce dall'indirizzo email esatto.
+- L'agente si riconosce dagli indirizzi email esatti della sua scheda.
 - Qui scegli anche quanti agenti preselezionare e se usare da solo il prezzo migliore.
 
 ## Impostazioni

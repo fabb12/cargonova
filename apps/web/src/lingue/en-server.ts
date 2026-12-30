@@ -381,6 +381,17 @@ export const enServer: Record<string, string> = {
   '{0}: completato': '{0}: completed',
 
   // Agenti e confronto noli
+  'Informazioni sugli agenti dal loro sito': 'Information about agents from their website',
+  'Una lettura per agente: basta un modello veloce.': 'One read per agent: a fast model is enough.',
+  'L’indirizzo email non indica un sito aziendale: scrivi tu il sito': 'The email address does not point to a company website: enter the website',
+  'Per leggere il sito serve un modello AI con chiave': 'Reading the website needs an AI model with a key',
+  'Il sito non risponde': 'The website does not respond',
+  'Il sito non contiene testo leggibile': 'The website has no readable text',
+  'Il sito non sembra quello di questo agente': 'The website does not seem to belong to this agent',
+  'La lettura del sito non è riuscita: riprova': 'Reading the website failed: try again',
+  'Indirizzo del sito non valido': 'Invalid website address',
+  'Al massimo 10 indirizzi in più': 'At most 10 additional addresses',
+  'Dati di esempio della demo': 'Sample data from the demo',
   '{0} è già l’indirizzo di {1}': '{0} is already the address of {1}',
   'Agente non trovato': 'Agent not found',
   'Treno': 'Rail',

@@ -3,12 +3,12 @@ import {
   DEFAULT_SCELTA_AGENTI, MAX_AGENTI, codiceRichiesta, conCodice, confrontaQuotazioni, haNoliSimulati, inputAutomatico, mancaPerAgenti, priceQuote, proponiAgenti, quotazioneDa, vociDaQuotazione,
   leggiMittente, type CarrierQuote, type CostLine, type QuoteInput, type TransportMode,
 } from '@cargonova/core';
-import { and, count, desc, eq, getTableColumns, inArray, isNotNull, lt, max, ne, sql } from 'drizzle-orm';
+import { and, count, desc, eq, getTableColumns, inArray, isNotNull, lt, max, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { EmailSchema } from './auth';
 import { cercaNoli } from './connettori/noli';
 import type { DB } from './db/client';
-import { agenti, emailInbox, offerte, pratiche, richiesteAgenti } from './db/schema';
+import { agenti, agentiEmail, agentiInfo, emailInbox, offerte, pratiche, richiesteAgenti } from './db/schema';
 import type { Env } from './env';
 import { cambi } from './fx';
 import { caselle, getAccount, postino } from './gmail';
@@ -21,6 +21,7 @@ export const MODALITA = ['air', 'sea_lcl', 'sea_fcl', 'road', 'rail', 'express']
 export const AgenteInput = z.object({
   nome: z.string().trim().min(2, 'Scrivi il nome dell’agente').max(120),
   email: EmailSchema,
+  altreEmail: z.array(EmailSchema).max(10, 'Al massimo 10 indirizzi in più').default([]),
   lingua: z.enum(['it', 'en']),
   modalita: z.array(z.enum(MODALITA)).max(6),
   paesi: z.array(z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/, 'I Paesi si scrivono con il codice di due lettere, es. CN')).max(60),
@@ -29,32 +30,49 @@ export const AgenteInput = z.object({
 });
 export const SceltaInput = z.object({ auto: z.boolean(), quanti: z.number().int().min(1).max(MAX_AGENTI) });
 export const getScelta = (d: DB) => getSetting(d, 'agenti', DEFAULT_SCELTA_AGENTI);
-export const elencoAgenti = (d: DB) => d.select().from(agenti).orderBy(agenti.nome).all();
+/** Una sola query anche con gli altri indirizzi: la lettura della posta ha poche query a disposizione. */
+const colonne = { ...getTableColumns(agenti), altre: sql<string | null>`(select group_concat(e.email) from agenti_email e where e.agente_id = "agenti"."id")` };
+const conEmail = <T extends { altre: string | null }>({ altre, ...a }: T) => ({ ...a, altreEmail: altre ? altre.split(',') : [] });
+export const elencoAgenti = async (d: DB) => (await d.select(colonne).from(agenti).orderBy(agenti.nome).all()).map(conEmail);
 
-/** L'agente che ha scritto la mail. Conta l'indirizzo esatto: allo stesso dominio possono scrivere altri. */
-export const agenteDi = <T extends { email: string }>(tutti: T[], mittente?: string | null) => {
+/** L'agente che ha scritto la mail. Contano gli indirizzi esatti: allo stesso dominio possono scrivere altri. */
+export const agenteDi = <T extends { email: string; altreEmail?: string[] }>(tutti: T[], mittente?: string | null) => {
   const { email } = leggiMittente(mittente);
-  return email ? tutti.find((a) => a.email === email) : undefined;
+  return email ? tutti.find((a) => a.email === email || a.altreEmail?.includes(email)) : undefined;
 };
 
-export async function emailLibera(d: DB, email: string, id?: string) {
-  const altro = await d.select({ nome: agenti.nome }).from(agenti).where(and(eq(agenti.email, email), id ? ne(agenti.id, id) : undefined)).get();
-  return altro ? `${email} è già l’indirizzo di ${altro.nome}` : null;
+/** Crea o modifica un agente. Un indirizzo può stare in una sola scheda, altrimenti non si sa di chi è la risposta. */
+export async function salvaAgente(d: DB, { altreEmail, ...b }: z.infer<typeof AgenteInput>, id?: string): Promise<{ ok: true; id: string } | { ok: false; status: 404 | 409; error: string }> {
+  const altri = (await elencoAgenti(d)).filter((a) => a.id !== id);
+  const extra = [...new Set(altreEmail)].filter((e) => e !== b.email);
+  for (const e of [b.email, ...extra]) {
+    const altro = agenteDi(altri, e);
+    if (altro) return { ok: false, status: 409, error: `${e} è già l’indirizzo di ${altro.nome}` };
+  }
+  const agenteId = id ?? crypto.randomUUID();
+  if (id && !(await d.select({ id: agenti.id }).from(agenti).where(eq(agenti.id, id)).get())) return { ok: false, status: 404, error: 'Agente non trovato' };
+  await d.batch([
+    id ? d.update(agenti).set(b).where(eq(agenti.id, id)) : d.insert(agenti).values({ ...b, id: agenteId }),
+    d.delete(agentiEmail).where(eq(agentiEmail.agenteId, agenteId)),
+    ...extra.map((email) => d.insert(agentiEmail).values({ email, agenteId })),
+  ]);
+  return { ok: true, id: agenteId };
 }
 
-export const anagraficaAgenti = (d: DB) =>
-  d
-    .select({ ...getTableColumns(agenti), richieste: count(richiesteAgenti.id), risposte: count(richiesteAgenti.quotazione), ultima: max(richiesteAgenti.createdAt) })
+export const anagraficaAgenti = async (d: DB) =>
+  (await d
+    .select({ ...colonne, richieste: count(richiesteAgenti.id), risposte: count(richiesteAgenti.quotazione), ultima: max(richiesteAgenti.createdAt) })
     .from(agenti)
     .leftJoin(richiesteAgenti, eq(richiesteAgenti.agenteId, agenti.id))
     .groupBy(agenti.id)
     .orderBy(agenti.nome)
-    .all();
+    .all()).map(conEmail);
 
 export async function schedaAgente(d: DB, id: string) {
-  const agente = await d.select().from(agenti).where(eq(agenti.id, id)).get();
-  if (!agente) return null;
-  const [richieste, mail] = await Promise.all([
+  const riga = await d.select(colonne).from(agenti).where(eq(agenti.id, id)).get();
+  if (!riga) return null;
+  const agente = conEmail(riga);
+  const [richieste, mail, info] = await Promise.all([
     d
       .select({ ...getTableColumns(richiesteAgenti), numeroFile: pratiche.numeroFile, origine: pratiche.origine, destinazione: pratiche.destinazione })
       .from(richiesteAgenti)
@@ -63,9 +81,10 @@ export async function schedaAgente(d: DB, id: string) {
       .orderBy(desc(richiesteAgenti.createdAt))
       .limit(100)
       .all(),
-    d.select().from(emailInbox).where(sql`instr(lower(${emailInbox.mittente}), ${agente.email}) > 0`).orderBy(desc(emailInbox.createdAt)).limit(100).all(),
+    d.select().from(emailInbox).where(or(...[agente.email, ...agente.altreEmail].map((e) => sql`instr(lower(${emailInbox.mittente}), ${e}) > 0`))).orderBy(desc(emailInbox.createdAt)).limit(100).all(),
+    d.select().from(agentiInfo).where(eq(agentiInfo.agenteId, id)).get(),
   ]);
-  return { agente, richieste, mail: mail.filter((m) => agenteDi([agente], m.mittente)) };
+  return { agente, richieste, info: info ?? null, mail: mail.filter((m) => agenteDi([agente], m.mittente)) };
 }
 
 type Richiesta = typeof richiesteAgenti.$inferSelect;

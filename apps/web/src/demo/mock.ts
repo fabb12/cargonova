@@ -12,6 +12,7 @@ import {
   leggiMittente,
   mancaPerAgenti,
   proponiAgenti,
+  sitoAgente,
   type Agente,
   type PraticaDaChiedere,
   type TransportMode,
@@ -580,9 +581,17 @@ on('POST', '/api/agenti', (_m, b) => (db.agenti.push({ ...b, id: uid() }), db.ag
 on('GET', '/api/agenti/:id', (m) => {
   const agente = db.agenti.find((a) => a.id === m[1]);
   if (!agente) throw new HttpError(404, 'Agente non trovato');
-  return { agente, mail: db.inbox.filter((x) => agenteDi(x.mittente) === agente), richieste: db.richieste.filter((r) => r.agenteId === m[1]).map((r) => { const p = db.pratiche.find((x) => x.id === r.praticaId); return { ...r, numeroFile: p?.numeroFile, origine: p?.origine, destinazione: p?.destinazione }; }) };
+  return { agente, info: agente.info ?? null, mail: db.inbox.filter((x) => agenteDi(x.mittente) === agente), richieste: db.richieste.filter((r) => r.agenteId === m[1]).map((r) => { const p = db.pratiche.find((x) => x.id === r.praticaId); return { ...r, numeroFile: p?.numeroFile, origine: p?.origine, destinazione: p?.destinazione }; }) };
 });
 on('PUT', '/api/agenti/:id', (m, b) => Object.assign(db.agenti.find((a) => a.id === m[1])!, b));
+on('POST', '/api/agenti/:id/info', (m, b) => {
+  const a = db.agenti.find((x) => x.id === m[1])!;
+  const sito = sitoAgente(a.email, b.sito);
+  return (a.info = {
+    sito, fonti: [], errore: 'Dati di esempio della demo', aggiornatoAt: now(),
+    dati: { pertinente: true, ragioneSociale: a.nome, descrizione: 'Spedizioniere con servizi aerei, marittimi e ferroviari tra Asia ed Europa.', modalita: ['air', 'sea_lcl', 'sea_fcl', 'rail'], tratte: ['Cina → Europa (treno)', 'Cina → Europa (aereo)'], paesiSedi: ['CN'], sedi: ['Shenzhen, CN'], servizi: ['Dogana', 'Magazzino', 'Ritiro'], reti: ['WCA'], telefono: null, indirizzo: null },
+  });
+});
 on('DELETE', '/api/agenti/:id', (m) => ((db.agenti = db.agenti.filter((a) => a.id !== m[1])), { ok: true }));
 on('GET', '/api/pratiche/:id/noli', (m, _b, url) => {
   const p = praticaDi(m[1]);
@@ -787,7 +796,7 @@ on('POST', '/api/clienti/:id/unisci', (m, b) => {
   db.clienti = db.clienti.filter((c) => c !== da);
   return { id: verso.id };
 });
-const agenteDi = (mittente?: string | null) => db.agenti.find((a) => a.email === leggiMittente(mittente).email);
+const agenteDi = (mittente?: string | null) => db.agenti.find((a) => [a.email, ...(a.altreEmail ?? [])].includes(leggiMittente(mittente).email));
 on('GET', '/api/inbox', () => [...db.inbox].sort((a, b) => b.ricevutaAt.localeCompare(a.ricevutaAt)).map((m) => ({ ...m, clienteNome: db.clienti.find((c) => c.id === m.clienteId)?.nome ?? null, agenteId: agenteDi(m.mittente)?.id ?? null, agenteNome: agenteDi(m.mittente)?.nome ?? null })));
 on('POST', '/api/inbox', (_m, b) => {
   const row = { id: uid(), clienteId: clienteDaMittente(b.mittente), messageId: `manuale-${uid()}`, ricevutaAt: now(), stato: 'nuova', direzione: null, classificazione: classificaMail(b), praticaId: null, esito: null, createdAt: now(), ...b };

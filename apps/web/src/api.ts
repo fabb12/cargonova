@@ -1,6 +1,6 @@
 import { t } from './i18n';
 import type { DatiTracking } from '@cargonova/core';
-import type { Agente, Macro, Proposta, QuotazioneAgente, RigaConfronto, SceltaAgenti, TransportMode, Azienda, VoceStorico, Blocker, EsitoFatture, Automazione, OffertaDati, OffertaNolo, CarrierQuote, CostLine, Draft, LevelDef, ProviderInfo, QuoteInput, QuoteResult, RfqExtraction, TaskRouting } from './types';
+import type { Agente, InfoAgente, Macro, Proposta, QuotazioneAgente, RigaConfronto, SceltaAgenti, TransportMode, Azienda, VoceStorico, Blocker, EsitoFatture, Automazione, OffertaDati, OffertaNolo, CarrierQuote, CostLine, Draft, LevelDef, ProviderInfo, QuoteInput, QuoteResult, RfqExtraction, TaskRouting } from './types';
 
 export class ApiError extends Error {
   constructor(message: string, public status: number, public data: any) {
@@ -289,6 +289,8 @@ export interface RichiestaAgente {
 export type AgenteRiga = Agente & { richieste: number; risposte: number; ultima: string | null };
 export interface AgenteScheda {
   agente: Agente;
+  /** null: sito non ancora cercato */
+  info: InfoAgente | null;
   richieste: (RichiestaAgente & { praticaId: string; costo: number | null; valuta: string | null; createdAt: string; numeroFile: string | null; origine: { city: string | null } | null; destinazione: { city: string | null } | null })[];
   mail: InboxMail[];
 }
@@ -370,7 +372,8 @@ export const api = {
   usaQuotazione: (id: string, b: { id: string; mode: string }) => req<PraticaFull>('POST', `/pratiche/${id}/noli/usa`, b),
   agenti: () => req<{ agenti: AgenteRiga[]; scelta: SceltaAgenti }>('GET', '/agenti'),
   agente: (id: string) => req<AgenteScheda>('GET', `/agenti/${id}`),
-  salvaAgente: (a: Omit<Agente, 'id'>, id?: string) => req<Agente>(id ? 'PUT' : 'POST', `/agenti${id ? `/${id}` : ''}`, a),
+  salvaAgente: (a: Omit<Agente, 'id'>, id?: string) => req<{ id: string }>(id ? 'PUT' : 'POST', `/agenti${id ? `/${id}` : ''}`, a),
+  cercaInfoAgente: (id: string, sito?: string) => req<InfoAgente>('POST', `/agenti/${id}/info`, { sito }),
   eliminaAgente: (id: string) => req<{ ok: true }>('DELETE', `/agenti/${id}`),
   cargowiseRicevi: (id: string) => req<{ messaggio: string; pratica: PraticaFull }>('POST', `/pratiche/${id}/cargowise/ricevi`),
   cargowiseInvia: (id: string) => req<{ messaggio: string; pratica: PraticaFull }>('POST', `/pratiche/${id}/cargowise/invia`),

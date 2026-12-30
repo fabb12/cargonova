@@ -10,7 +10,7 @@ import { Anagrafiche } from '../components/Anagrafiche';
 import { ErrorNote, Modal, PageHeader, Spinner, ask, fmtDate, useAsync, useToast } from '../components/ui';
 
 export const MODI = Object.keys(MODE_LABELS) as TransportMode[];
-const NUOVO: Omit<Agente, 'id'> = { nome: '', email: '', lingua: 'en', modalita: [], paesi: [], attivo: true, note: null };
+const NUOVO: Omit<Agente, 'id'> = { nome: '', email: '', altreEmail: [], lingua: 'en', modalita: [], paesi: [], attivo: true, note: null };
 
 export const copertura = (a: Agente) => `${a.modalita.length ? a.modalita.map((m) => ts(MODE_LABELS[m])).join(', ') : t('Tutte le modalità')} · ${a.paesi.length ? a.paesi.join(', ') : t('tutti i Paesi')}`;
 
@@ -28,7 +28,7 @@ export function AgentiPage() {
   const isAdmin = useAuth().utente.ruolo === 'admin';
   const toast = useToast();
   const q = useAsync(() => api.agenti());
-  const [form, setForm] = useState<{ id?: string; dati: Omit<Agente, 'id'>; paesi: string }>();
+  const [form, setForm] = useState<{ id?: string; dati: Omit<Agente, 'id'>; paesi: string; altre: string }>();
   const [busy, setBusy] = useState(false);
   const scelta = q.data?.scelta;
 
@@ -40,7 +40,7 @@ export function AgentiPage() {
     const noto = q.data.agenti.find((a) => a.email.toLowerCase() === nuovo.email.toLowerCase());
     if (noto) toast(t('{0} è già tra gli agenti', noto.nome));
     else if (!isAdmin) toast(t('Gli agenti li aggiunge un amministratore'), 'error');
-    else setForm({ dati: { ...NUOVO, nome: nuovo.nome, email: nuovo.email, modalita: nuovo.modalita }, paesi: nuovo.paesi });
+    else setForm({ dati: { ...NUOVO, nome: nuovo.nome, email: nuovo.email, modalita: nuovo.modalita }, paesi: nuovo.paesi, altre: '' });
     nav(loc.pathname, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nuovo?.email, q.data]);
@@ -60,9 +60,13 @@ export function AgentiPage() {
   async function salva() {
     setBusy(true);
     try {
-      await api.salvaAgente({ ...form!.dati, paesi: form!.paesi.toUpperCase().split(/[\s,;]+/).filter(Boolean) }, form!.id);
+      const voci = (x: string) => x.split(/[\s,;]+/).filter(Boolean);
+      const { id } = await api.salvaAgente({ ...form!.dati, altreEmail: voci(form!.altre), paesi: voci(form!.paesi.toUpperCase()) }, form!.id);
+      const nuovoAgente = !form!.id;
       setForm(undefined);
       toast(t('Agente salvato'));
+      // La scheda cerca subito le informazioni sul sito
+      if (nuovoAgente) return nav(`/agenti/${id}`);
       await q.reload();
     } catch (e) {
       toast(ts((e as Error).message), 'error');
@@ -97,7 +101,7 @@ export function AgentiPage() {
                 <div className="truncate font-semibold">
                   <Link to={`/agenti/${a.id}`} className="hover:text-pine hover:underline">{a.nome}</Link> {!a.attivo && <span className="text-[12px] font-normal text-muted">({t('disattivato')})</span>}
                 </div>
-                <div className="truncate text-[13px] text-muted">{a.email}</div>
+                <div className="truncate text-[13px] text-muted">{[a.email, ...(a.altreEmail ?? [])].join(', ')}</div>
                 <div className="text-[13px] text-muted">
                   {copertura(a)}
                 </div>
@@ -108,7 +112,7 @@ export function AgentiPage() {
               </div>
               {isAdmin && (
                 <>
-                  <button className="p-2 text-muted hover:text-ink" aria-label={t('Modifica {0}', a.nome)} onClick={() => setForm({ id: a.id, dati: { nome: a.nome, email: a.email, lingua: a.lingua, modalita: a.modalita, paesi: a.paesi, attivo: a.attivo, note: a.note }, paesi: a.paesi.join(', ') })}>
+                  <button className="p-2 text-muted hover:text-ink" aria-label={t('Modifica {0}', a.nome)} onClick={() => setForm({ id: a.id, dati: { nome: a.nome, email: a.email, lingua: a.lingua, modalita: a.modalita, paesi: a.paesi, attivo: a.attivo, note: a.note }, paesi: a.paesi.join(', '), altre: (a.altreEmail ?? []).join('\n') })}>
                     <Pencil size={16} aria-hidden />
                   </button>
                   <button className="p-2 text-muted hover:text-red-700" aria-label={t('Elimina {0}', a.nome)} onClick={() => elimina(a)}>
@@ -121,7 +125,7 @@ export function AgentiPage() {
         </ul>
         <div className="space-y-3 border-t border-rule p-4">
           {isAdmin && (
-            <button className="btn-ghost" onClick={() => setForm({ dati: NUOVO, paesi: '' })}>
+            <button className="btn-ghost" onClick={() => setForm({ dati: NUOVO, paesi: '', altre: '' })}>
               <Plus size={15} aria-hidden /> {t('Aggiungi agente')}
             </button>
           )}
@@ -162,8 +166,13 @@ export function AgentiPage() {
               <input id="ag-nome" className="field" required minLength={2} maxLength={120} value={form.dati.nome} onChange={(e) => cambia({ nome: e.target.value })} />
             </div>
             <div>
-              <label className="label" htmlFor="ag-email">Email</label>
+              <label className="label" htmlFor="ag-email">{t('Email principale')}</label>
               <input id="ag-email" type="email" className="field" required value={form.dati.email} onChange={(e) => cambia({ email: e.target.value })} />
+            </div>
+            <div>
+              <label className="label" htmlFor="ag-altre">{t('Altri indirizzi email, uno per riga')}</label>
+              <textarea id="ag-altre" className="field" rows={3} value={form.altre} onChange={(e) => setForm({ ...form, altre: e.target.value })} />
+              <p className="mt-1 text-[13px] text-muted">{t('Le richieste partono verso l’email principale. Le risposte sono riconosciute da tutti gli indirizzi.')}</p>
             </div>
             <div>
               <label className="label" htmlFor="ag-lingua">{t('Lingua della mail')}</label>
