@@ -78,7 +78,7 @@ export const PROVIDERS: ProviderInfo[] = [
   },
 ];
 
-export type TaskId = 'rfq_extraction' | 'carrier_quote' | 'document_extraction' | 'cross_check' | 'drafting' | 'pod_vision';
+export type TaskId = 'rfq_extraction' | 'carrier_quote' | 'document_extraction' | 'cross_check' | 'drafting' | 'pod_vision' | 'agent_profile';
 
 export const TASKS: { id: TaskId; label: string; steps: number[]; hint: string }[] = [
   { id: 'rfq_extraction', label: 'Lettura richieste cliente (RFQ)', steps: [1], hint: 'Volume alto: un modello veloce basta.' },
@@ -87,6 +87,7 @@ export const TASKS: { id: TaskId; label: string; steps: number[]; hint: string }
   { id: 'cross_check', label: 'Controllo incrociato documenti', steps: [8], hint: 'Ragionamento: modello top.' },
   { id: 'drafting', label: 'Bozze email (offerte, pick-up, pre-alert)', steps: [3, 6, 10], hint: 'Ottimo anche un modello locale.' },
   { id: 'pod_vision', label: 'Verifica POD (immagine)', steps: [12], hint: 'Serve un modello vision.' },
+  { id: 'agent_profile', label: 'Informazioni sugli agenti dal loro sito', steps: [2], hint: 'Una lettura per agente: basta un modello veloce.' },
 ];
 
 export type TaskRouting = Record<TaskId, { provider: ProviderId; model: string }>;
@@ -98,6 +99,7 @@ export const DEFAULT_ROUTING: TaskRouting = {
   cross_check: { provider: 'anthropic', model: 'claude-sonnet-5-5' },
   drafting: { provider: 'anthropic', model: 'claude-haiku-5-5' },
   pod_vision: { provider: 'gemini', model: 'gemini-3.8-flash' },
+  agent_profile: { provider: 'anthropic', model: 'claude-haiku-5-5' },
 };
 
 /**

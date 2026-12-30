@@ -13,6 +13,7 @@ import {
   macroOf,
   modesOf,
   MACROS,
+  sitoAgente,
   priceQuote,
   vociDaQuotazione,
   complete,
@@ -30,7 +31,7 @@ import { and, desc, eq, gte, inArray, like, or, sql } from 'drizzle-orm';
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { getDb, type DB } from './db/client';
-import { AgenteInput, InvioInput, MODALITA, SceltaInput, agenteDi, anagraficaAgenti, elencoAgenti, emailLibera, schedaAgente, getScelta, giroAgenti, inviaRichieste, schedaNoli, usaQuotazione } from './agenti';
+import { AgenteInput, InvioInput, MODALITA, SceltaInput, agenteDi, anagraficaAgenti, elencoAgenti, salvaAgente, schedaAgente, getScelta, giroAgenti, inviaRichieste, schedaNoli, usaQuotazione } from './agenti';
 import { agenti, checklistStep, clienti, clientiContatti, documenti, emailInbox, llmRuns, offerte, pratiche, tariffari, utenti, vociEconomiche } from './db/schema';
 import { EmailSchema, PasswordSchema, checkLogin, countUtenti, currentUser, endSession, hashPassword, pubblico, purgeExpired, revokeSessions, startSession, verifyPassword, type Utente } from './auth';
 import { aggiungiContatto, allineaClienti, assegnaCliente, clienteDaMittente, elencoClienti, modificaCliente, schedaCliente, spostaPratica, unisciClienti } from './clienti';
@@ -40,6 +41,7 @@ import { caselle, collega, creaBozzaGmail, getAccount, indirizzoRitorno, oauthPr
 import { DEFAULT_PRICING, getSetting, putSetting } from './impostazioni';
 import { elaboraMail, elaboraProssima, elencoInbox, getAutomazione, getConnettori, getPosta, giroPosta, importaPosta, pulisciPosta, salvaPreventivo } from './posta';
 import { migra } from './migra';
+import { aggiornaInfo, giroSiti } from './sito';
 import { getRouting, keyFor, logRun, providerStatus, resolveTask, runTask } from './llm';
 import { PAGINA_HEADERS, accettaOfferta, emettiOfferta, getAzienda, oggi, paginaMessaggio, paginaOfferta } from './offerte';
 import { azzeraSimulazione, simulaInvioDocumenti, simulaProssimo } from './connettori/cargowise';
@@ -220,16 +222,19 @@ app.get('/agenti/:id', async (c) => {
   return r ? c.json(r) : c.json({ error: 'Agente non trovato' }, 404);
 });
 app.post('/agenti', soloAdmin, async (c) => {
-  const b = AgenteInput.parse(await c.req.json());
-  const errore = await emailLibera(db(c), b.email);
-  return errore ? c.json({ error: errore }, 409) : c.json((await db(c).insert(agenti).values(b).returning())[0], 201);
+  const r = await salvaAgente(db(c), AgenteInput.parse(await c.req.json()));
+  return r.ok ? c.json({ id: r.id }, 201) : c.json({ error: r.error }, r.status);
 });
 app.put('/agenti/:id', soloAdmin, async (c) => {
-  const b = AgenteInput.parse(await c.req.json());
-  const errore = await emailLibera(db(c), b.email, c.req.param('id')!);
-  if (errore) return c.json({ error: errore }, 409);
-  const [a] = await db(c).update(agenti).set(b).where(eq(agenti.id, c.req.param('id')!)).returning();
-  return a ? c.json(a) : c.json({ error: 'Agente non trovato' }, 404);
+  const r = await salvaAgente(db(c), AgenteInput.parse(await c.req.json()), c.req.param('id')!);
+  return r.ok ? c.json({ id: r.id }) : c.json({ error: r.error }, r.status);
+});
+/** Cerca di nuovo le informazioni sul sito dell'agente, o su quello indicato. */
+app.post('/agenti/:id/info', soloAdmin, async (c) => {
+  const { sito } = z.object({ sito: z.string().trim().max(200).nullish() }).parse(await c.req.json());
+  if (sito && !sitoAgente('', sito)) return c.json({ error: 'Indirizzo del sito non valido' }, 400);
+  const r = await aggiornaInfo(c.env, db(c), c.req.param('id')!, sito);
+  return r ? c.json(r) : c.json({ error: 'Agente non trovato' }, 404);
 });
 app.delete('/agenti/:id', soloAdmin, async (c) => {
   await db(c).delete(agenti).where(eq(agenti.id, c.req.param('id')!));
@@ -937,6 +942,7 @@ export default {
     if (minuto === 0) ctx.waitUntil(purgeExpired(d).catch(() => {}));
     if (minuto % 15 === 0) ctx.waitUntil(pulisciPosta(d).catch((e) => console.error('Pulizia posta', e)));
     if (minuto % 15 === 4) ctx.waitUntil(giroAgenti(env, d).catch((e) => console.error('Agenti', e)));
+    if (minuto % 5 === 2) ctx.waitUntil(giroSiti(env, d).catch((e) => console.error('Siti agenti', e)));
     if (minuto % 30 === 7) ctx.waitUntil(giroTracking(d).catch((e) => console.error('Tracking', e)));
     ctx.waitUntil(giroPosta(env, d, minuto).catch((e) => console.error('Posta', e)));
   },

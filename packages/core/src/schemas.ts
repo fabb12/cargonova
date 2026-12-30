@@ -64,6 +64,22 @@ export const ValutazioneMailSchema = z.object({
 });
 export type ValutazioneMail = z.infer<typeof ValutazioneMailSchema>;
 
+/** Cosa dice di sé un agente sul proprio sito. */
+export const InfoSitoSchema = z.object({
+  pertinente: z.boolean().describe('true solo se il sito è di questo agente e parla di trasporti o logistica'),
+  ragioneSociale: nstr(),
+  descrizione: nstr().describe('In italiano, al massimo due frasi, senza toni pubblicitari'),
+  modalita: z.array(z.enum(['air', 'sea_lcl', 'sea_fcl', 'road', 'rail', 'express'])).describe('Solo modalità offerte in modo esplicito'),
+  tratte: z.array(z.string()).describe('In italiano, es. "Cina → Europa (treno)". Solo tratte o aree scritte nel sito'),
+  paesiSedi: z.array(z.string().regex(/^[A-Z]{2}$/)).describe('Codici ISO dei Paesi in cui ha sedi proprie'),
+  sedi: z.array(z.string()).describe('Città e Paese delle sedi, es. "Shenzhen, CN"'),
+  servizi: z.array(z.string()).describe('In italiano, voci brevi: dogana, magazzino, ritiro, merce pericolosa...'),
+  reti: z.array(z.string()).describe('Reti e certificazioni: IATA, FIATA, WCA, NVOCC, AEO...'),
+  telefono: nstr(),
+  indirizzo: nstr(),
+});
+export type InfoSito = z.infer<typeof InfoSitoSchema>;
+
 /** Email di quotazione di un agente/vettore (il caso d'uso principale della v1). */
 export const CarrierQuoteSchema = z.object({
   agent: nstr(),

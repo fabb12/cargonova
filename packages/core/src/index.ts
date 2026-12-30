@@ -10,6 +10,7 @@ export * from './tracking';
 export * from './luoghi';
 export * from './posta';
 export * from './agenti';
+export * from './sito';
 export * from './clienti';
 export * from './schemas';
 export * from './llm/types';

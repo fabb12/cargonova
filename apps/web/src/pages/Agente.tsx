@@ -1,10 +1,12 @@
 import { t, ts } from '../i18n';
-import { ArrowLeft } from 'lucide-react';
-import { useState } from 'react';
+import { demoExtractCarrierQuote, daApplicare, MODE_LABELS } from '@cargonova/core';
+import { ArrowLeft, Check, ExternalLink, RefreshCw } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { api } from '../api';
+import { api, type AgenteScheda } from '../api';
+import { useAuth } from '../auth';
 import { STATO_RICHIESTA } from '../components/NoliPanel';
-import { ErrorNote, Spinner, fmtDate, modeLabel, money, useAsync } from '../components/ui';
+import { ErrorNote, Spinner, fmtDate, modeLabel, money, useAsync, useToast } from '../components/ui';
 import { copertura } from './Agenti';
 
 /** Scheda di un agente: dati, prezzi dati finora e mail ricevute. */
@@ -23,11 +25,13 @@ export function AgentePage() {
       <header className="mb-6">
         <h1 className="break-words text-[28px] font-extrabold leading-tight tracking-tight md:text-[32px]">{a.nome}</h1>
         <p className="mt-1 text-muted">
-          <a href={`mailto:${a.email}`} className="text-pine hover:underline">{a.email}</a> · {a.lingua === 'it' ? 'Italiano' : 'English'} · {copertura(a)}
+          <a href={`mailto:${a.email}`} className="text-pine hover:underline">{a.email}</a>
+          {a.altreEmail?.map((e) => <span key={e}>, {e}</span>)} · {a.lingua === 'it' ? 'Italiano' : 'English'} · {copertura(a)}
           {!a.attivo && ` · ${t('disattivato')}`}
         </p>
         {a.note && <p className="mt-3 max-w-2xl whitespace-pre-wrap text-[14px]">{a.note}</p>}
       </header>
+      <Informazioni key={a.id} data={q.data} onChanged={q.reload} />
       <div className="grid grid-cols-1 gap-8 xl:grid-cols-2">
         <section className="min-w-0">
           <h2 className="mb-3 text-[19px] font-bold">{t('Richieste e prezzi')}</h2>
@@ -63,5 +67,126 @@ export function AgentePage() {
         </section>
       </div>
     </>
+  );
+}
+
+/** Tratte che l'agente ha davvero quotato: dalle nostre richieste e dalle sue mail. */
+function tratteQuotate({ richieste, mail }: AgenteScheda) {
+  const v = richieste.filter((r) => r.quotazione).map((r) => `${r.origine?.city ?? '?'} → ${r.destinazione?.city ?? '?'} (${modeLabel(r.modalita)})`);
+  for (const m of mail) {
+    if (m.classificazione !== 'quotazione_agente' || !m.corpo) continue;
+    const x = demoExtractCarrierQuote(m.corpo);
+    if (x.origin && x.destination) v.push(`${x.origin} → ${x.destination} (${modeLabel(x.mode)})`);
+  }
+  return [...new Set(v)].slice(0, 12);
+}
+
+/** Cosa dice il sito dell'agente. Si cerca da sola la prima volta; le modifiche alla scheda le conferma l'operatore. */
+function Informazioni({ data, onChanged }: { data: AgenteScheda; onChanged: () => void }) {
+  const { agente: a, info } = data;
+  const isAdmin = useAuth().utente.ruolo === 'admin';
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const [sito, setSito] = useState(info?.sito ?? '');
+  const avviata = useRef(false);
+
+  async function cerca(scritto?: string) {
+    setBusy(true);
+    try {
+      const r = await api.cercaInfoAgente(a.id, scritto);
+      setSito(r.sito ?? '');
+      onChanged();
+    } catch (e) {
+      toast(ts((e as Error).message), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+  useEffect(() => {
+    if (info || !isAdmin || avviata.current) return;
+    avviata.current = true;
+    cerca();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const d = info?.dati;
+  const nuovi = d && daApplicare(a, d);
+  const quotate = tratteQuotate(data);
+  async function applica() {
+    setBusy(true);
+    try {
+      await api.salvaAgente({ nome: a.nome, email: a.email, altreEmail: a.altreEmail, lingua: a.lingua, attivo: a.attivo, note: a.note, modalita: [...a.modalita, ...nuovi!.modalita], paesi: [...a.paesi, ...nuovi!.paesi] }, a.id);
+      toast(t('Agente salvato'));
+      onChanged();
+    } catch (e) {
+      toast(ts((e as Error).message), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+  const righe: [string, string[]][] = [
+    [t('Tratte quotate a voi'), quotate],
+    [t('Tratte indicate nel sito'), d?.tratte ?? []],
+    [t('Modalità'), d?.modalita.map((m) => ts(MODE_LABELS[m])) ?? []],
+    [t('Sedi'), d?.sedi ?? []],
+    [t('Servizi'), d?.servizi ?? []],
+    [t('Reti e certificazioni'), d?.reti ?? []],
+    [t('Ragione sociale'), d?.ragioneSociale ? [d.ragioneSociale] : []],
+    [t('Telefono'), d?.telefono ? [d.telefono] : []],
+    [t('Indirizzo'), d?.indirizzo ? [d.indirizzo] : []],
+  ];
+  return (
+    <section className="panel mb-8 p-5">
+      <h2 className="text-[19px] font-bold">{t('Informazioni')}</h2>
+      {d?.descrizione && <p className="mt-1 max-w-3xl text-[14px]">{d.descrizione}</p>}
+      {busy && <div className="mt-3"><Spinner label={t('Leggo il sito dell’agente')} /></div>}
+      {!busy && info?.errore && <p className="mt-2 text-[14px] text-amber">{ts(info.errore)}</p>}
+      {!busy && !info && !isAdmin && <p className="mt-2 text-[14px] text-muted">{t('Il sito dell’agente non è ancora stato letto.')}</p>}
+      <dl className="mt-4 grid gap-x-8 gap-y-3 md:grid-cols-2">
+        {righe.filter(([, v]) => v.length).map(([l, v]) => (
+          <div key={l} className="min-w-0">
+            <dt className="text-[13px] font-semibold text-muted">{l}</dt>
+            <dd className="break-words text-[14px]">{v.join(' · ')}</dd>
+          </div>
+        ))}
+      </dl>
+      {isAdmin && nuovi && nuovi.modalita.length + nuovi.paesi.length > 0 && (
+        <div className="mt-4 flex flex-wrap items-center gap-3 rounded-md bg-mint px-4 py-3 text-[14px]">
+          <span className="min-w-0 flex-1">
+            {a.modalita.length || !nuovi.modalita.length
+              ? t('Dal sito si può aggiungere alla scheda: {0}', [...nuovi.modalita.map((m) => ts(MODE_LABELS[m])), ...nuovi.paesi].join(', '))
+              : t('Ora la scheda vale per tutte le modalità. Il sito indica solo: {0}', [...nuovi.modalita.map((m) => ts(MODE_LABELS[m])), ...nuovi.paesi].join(', '))}
+          </span>
+          <button className="btn-primary" disabled={busy} onClick={applica}>
+            <Check size={16} aria-hidden /> {t('Applica alla scheda')}
+          </button>
+        </div>
+      )}
+      {!!info?.fonti.length && (
+        <p className="mt-4 break-words text-[13px] text-muted">
+          {t('Letto il {0} da:', fmtDate(info.aggiornatoAt))}{' '}
+          {info.fonti.map((u) => (
+            <a key={u} href={u} target="_blank" rel="noreferrer" className="mr-3 inline-flex items-center gap-1 text-pine hover:underline">
+              {u.replace(/^https?:\/\/(www\.)?/, '')} <ExternalLink size={12} aria-hidden />
+            </a>
+          ))}
+          {t('Sono dichiarazioni dell’agente: verificale.')}
+        </p>
+      )}
+      {isAdmin && (
+        <form
+          className="mt-4 flex flex-wrap items-center gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            cerca(sito);
+          }}
+        >
+          <input className="field max-w-xs" aria-label={t('Sito dell’agente')} placeholder={t('Sito dell’agente')} value={sito} onChange={(e) => setSito(e.target.value)} />
+          <button className="btn-ghost" disabled={busy}>
+            <RefreshCw size={15} aria-hidden /> {t('Cerca informazioni')}
+          </button>
+        </form>
+      )}
+    </section>
   );
 }
