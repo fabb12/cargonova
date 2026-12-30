@@ -1,7 +1,7 @@
 import { t, ts } from '../i18n';
 import { Aiuto, Etichetta } from '../components/Aiuto';
 import { CATEGORY_LABELS, DOC_LABELS, LEVELS, MODE_LABELS, STEPS, isSimulato, macroOf, stepsOfLevel, type DocType } from '@cargonova/core';
-import { AlertTriangle, ArrowLeft, ArrowUp, Bot, Check, CircleAlert, Contact, Copy, Download, FileText, FolderOpen, Mail, MapPin, Paperclip, RotateCcw, Save, ShieldCheck, Trash2, Upload } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ArrowUp, Bot, Briefcase, Check, CircleAlert, Contact, Copy, Download, FileText, FolderOpen, Mail, MapPin, Package, Paperclip, RotateCcw, Save, ShieldCheck, Trash2, Upload } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { api, ApiError, type PraticaFull } from '../api';
@@ -13,6 +13,11 @@ import { TrackingDati, TrackingMappa } from '../components/Tracking';
 import { ActorTag, ask, DirezioneTag, EngineNote, ErrorNote, Lane, ModeIcon, Modal, SimulatoTag, Spinner, fmtDate, fmtNum, modeLabel, money, useAsync, useToast } from '../components/ui';
 
 type Tab = 'dati' | 'noli' | 'offerta' | 'cargowise' | 'documenti' | 'economia' | 'bozze';
+
+const SEZIONI: { nome: 'Spedizione' | 'Commerciale'; icona: typeof Package; schede: Tab[] }[] = [
+  { nome: 'Spedizione', icona: Package, schede: ['dati', 'documenti', 'cargowise'] },
+  { nome: 'Commerciale', icona: Briefcase, schede: ['noli', 'offerta', 'economia', 'bozze'] },
+];
 
 export function PraticaPage() {
   const { id = '' } = useParams();
@@ -27,6 +32,12 @@ export function PraticaPage() {
   const [sp] = useSearchParams();
   const chiesta = (['offerta', 'noli'] as const).find((x) => x === sp.get('tab'));
   const [tab, setTab] = useState<Tab>(chiesta ?? 'dati');
+  const sezione = SEZIONI.find((s) => s.schede.includes(tab))!;
+  /** Tornando a una sezione si ritrova la scheda che era aperta. */
+  const ultima = useRef<Record<string, Tab>>({});
+  useEffect(() => {
+    ultima.current[sezione.nome] = tab;
+  }, [sezione, tab]);
   // Oggetto e non stringa: chiedere due volte lo stesso documento deve riselezionarlo
   const [docIntent, setDocIntent] = useState<{ tipo: DocType }>();
   const [apertura, setApertura] = useState(false);
@@ -64,6 +75,15 @@ export function PraticaPage() {
   const { pratica: p, steps, blockers } = q.data;
   const done = steps.filter((s) => s.stato === 'completato').map((s) => s.step);
   const next = STEPS.find((s) => !done.includes(s.n));
+  const nomi: Record<Tab, string> = {
+    dati: t('Dati'),
+    documenti: t('Documenti {0}', q.data.documenti.length),
+    cargowise: 'CargoWise',
+    noli: t('Noli'),
+    offerta: t('Offerta'),
+    economia: t('Economia'),
+    bozze: t('Bozze'),
+  };
 
   return (
     <>
@@ -240,41 +260,19 @@ export function PraticaPage() {
           <button className="mb-3 inline-flex items-center gap-1 text-[13px] font-semibold text-muted hover:text-ink xl:hidden" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>
             <ArrowUp size={14} aria-hidden /> {t('Torna agli step')}
           </button>
-          {/* Due gruppi su due righe: tutte le schede restano visibili senza scorrere */}
-          <div role="tablist" aria-label={t('Schede della pratica')} className="mb-3 space-y-1 rounded-xl bg-mint p-1.5">
-            {(
-              [
-                [
-                  t('Spedizione'),
-                  [
-                    ['dati', t('Dati')],
-                    ['documenti', t('Documenti {0}', q.data.documenti.length)],
-                    ['cargowise', 'CargoWise'],
-                  ],
-                ],
-                [
-                  t('Commerciale'),
-                  [
-                    ['noli', t('Noli')],
-                    ['offerta', t('Offerta')],
-                    ['economia', t('Economia')],
-                    ['bozze', t('Bozze')],
-                  ],
-                ],
-              ] as [string, [Tab, string][]][]
-            ).map(([gruppo, voci]) => (
-              <div key={gruppo} role="presentation" className="sm:flex sm:items-center">
-                <span aria-hidden className="block px-2 py-1 text-[12px] text-muted sm:w-24 sm:shrink-0">
-                  {gruppo}
-                </span>
-                <div role="presentation" className="flex min-w-0 flex-1 gap-0.5">
-                  {voci.map(([k, l]) => (
-                    <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`flex-auto whitespace-nowrap rounded-lg px-2 py-1.5 text-[13px] font-semibold transition-colors ${tab === k ? 'segmento' : 'text-muted hover:text-ink'}`}>
-                      {l}
-                    </button>
-                  ))}
-                </div>
-              </div>
+          {/* Due livelli: sopra la sezione (selettore pieno), sotto le sue schede (sottolineate) */}
+          <div role="group" aria-label={t('Sezioni della pratica')} className="grid grid-cols-2 gap-1 rounded-xl bg-mint p-1">
+            {SEZIONI.map((s) => (
+              <button key={s.nome} aria-pressed={s === sezione} onClick={() => s !== sezione && setTab(ultima.current[s.nome] ?? s.schede[0])} className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-[14px] font-bold transition-colors ${s === sezione ? 'segmento' : 'text-muted hover:text-ink'}`}>
+                <s.icona size={16} aria-hidden /> {t(s.nome)}
+              </button>
+            ))}
+          </div>
+          <div role="tablist" aria-label={t(sezione.nome)} className="mb-4 mt-1 flex border-b border-rule">
+            {sezione.schede.map((k) => (
+              <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`-mb-px flex-1 whitespace-nowrap border-b-2 px-1 py-2.5 text-[13px] font-semibold transition-colors ${tab === k ? 'border-pine text-pine' : 'border-transparent text-muted hover:text-ink'}`}>
+                {nomi[k]}
+              </button>
             ))}
           </div>
           {tab === 'dati' && <TrackingDati data={q.data} onSaved={set} />}

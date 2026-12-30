@@ -183,7 +183,7 @@ Ogni step si chiude solo quando ci sono i dati e i documenti richiesti. Le voci 
 
 ### Le schede della pratica
 
-Sono divise in due gruppi.
+In alto scegli la sezione, *Spedizione* o *Commerciale*. Sotto compaiono le sue schede.
 
 **Spedizione**
 
