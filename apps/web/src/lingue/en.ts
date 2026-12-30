@@ -890,6 +890,8 @@ export const en = {
   'Fatturazione: controlli le fatture dei fornitori, emetti la tua e chiudi la pratica.': 'Invoicing: you check supplier invoices, issue yours and close the file.',
 
   // Agenti e confronto noli
+  'Nome (facoltativo)': 'Name (optional)',
+  'Basta l’email: se lasci vuoto il nome, l’app legge il sito dell’agente e compila nome, modalità e Paesi. Con gmail, qq, 163 e simili scrivili tu.': 'The email is enough: if you leave the name empty, the app reads the agent’s website and fills in name, modes and countries. With gmail, qq, 163 and similar, enter them yourself.',
   'Altri indirizzi email, uno per riga': 'Other email addresses, one per line',
   'Le richieste partono verso l’email principale. Le risposte sono riconosciute da tutti gli indirizzi.': 'Requests go to the main email. Replies are recognised from every address.',
   'Email principale': 'Main email',

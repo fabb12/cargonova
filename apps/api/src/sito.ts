@@ -1,5 +1,5 @@
 /** Cerca sul sito di un agente servizi, tratte, sedi e contatti. Quello che trova si propone, non sostituisce la scheda. */
-import { leggiSito, pagineUtili, sitoAgente, testoPagina } from '@cargonova/core';
+import { daCompletare, leggiSito, pagineUtili, sitoAgente, testoPagina } from '@cargonova/core';
 import { eq, isNull } from 'drizzle-orm';
 import type { DB } from './db/client';
 import { agenti, agentiInfo } from './db/schema';
@@ -76,6 +76,8 @@ export async function aggiornaInfo(env: Env, d: DB, id: string, scritto?: string
   if (!a) return null;
   const sito = sitoAgente(a.email, scritto);
   const riga = { sito, ...(await cerca(env, d, a, sito)), aggiornatoAt: new Date().toISOString() };
+  const completa = riga.dati ? daCompletare(a, riga.dati) : {};
+  if (Object.keys(completa).length) await d.update(agenti).set(completa).where(eq(agenti.id, id));
   // Una ricerca fallita non cancella quello che si era già trovato sullo stesso sito
   const { dati, fonti, ...resto } = riga;
   const prec = dati ? undefined : await d.select({ sito: agentiInfo.sito, dati: agentiInfo.dati }).from(agentiInfo).where(eq(agentiInfo.agenteId, id)).get();

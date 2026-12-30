@@ -229,9 +229,10 @@ Profiles are created automatically from requests. The app recognises a customer 
 The records of who gives you prices: name, email, language, modes, countries covered and notes. On a phone, open it from the *Customers* page.
 
 - **Adding**: with *Add agent*, or from a quotation in the Inbox with *Save as agent*. Changes are made by an administrator.
+- **Email only**: if you leave the name empty, the app reads the website of the email's domain and fills in name, modes and office countries. Check them: you can correct them at any time.
 - **More addresses**: one main email, which requests go to, and other addresses the agent may reply from.
 - **Profile**: requests sent, prices received, routes already quoted and the agent's emails.
-- **Information from the website**: the app reads the agent's website on its own and extracts modes, routes, offices, services, certifications and contacts. Modes and countries go into the profile only if you press *Apply to profile*. With public mailboxes (gmail, qq, 163) enter the website yourself and press *Look up information*.
+- **Information from the website**: the app reads the agent's website on its own and extracts modes, routes, offices, services, certifications and contacts. If you entered the name yourself, modes and countries go into the profile only if you press *Apply to profile*. With public mailboxes (gmail, qq, 163) enter the website yourself and press *Look up information*.
 - **Inbox**: the *Agents* category collects emails from saved agents and all quotations.
 - An agent's emails do not open files on their own. If an agent asks you for a price, open the file yourself from their email.
 - An agent is recognised by the exact email addresses in the profile.
